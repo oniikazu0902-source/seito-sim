@@ -44,7 +44,7 @@ function newGame(key){
  const short=($("partyShort")?.value||"").trim()||p.short;
  const leader=($("leaderName")?.value||"").trim()||"党首";
  S={key,party,short,leader,axes:p.axes||[50,50,50,50,50],year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
- lower:0,upper:0,local:0,candidates:10,reform:"parallel",history:[p.support],rivals:[
+ lower:0,upper:0,local:0,candidates:10,reform:"parallel",bill:null,history:[p.support],rivals:[
  {name:"自由民主党",axes:[65, 70, 35, 45, 40],support:28.5,seats:196},{name:"立憲民主党",axes:[35, 30, 45, 40, 35],support:11.5,seats:148},{name:"日本維新の会",axes:[75, 55, 45, 65, 60],support:8.5,seats:38},
  {name:"国民民主党",axes:[50, 45, 40, 35, 55],support:7.5,seats:28},{name:"公明党",axes:[45, 55, 40, 20, 30],support:4.5,seats:24},{name:"れいわ新選組",axes:[15, 20, 55, 70, 75],support:3.5,seats:9},
  {name:"日本共産党",axes:[10, 15, 60, 30, 35],support:3.0,seats:8},{name:"参政党",axes:[45, 85, 80, 70, 80],support:3.2,seats:3},{name:"日本保守党",axes:[60, 90, 85, 75, 70],support:1.8,seats:3},{name:"チームみらい",axes:[60, 35, 45, 90, 85],support:1.2,seats:1}
@@ -113,18 +113,18 @@ const actions=[
  {id:"tour",name:"全国行脚",desc:"地方を回り、集会と対話で地域の信頼を作る。ティサ型の戦い方。",cost:250,run(){S.branches=clamp(S.branches+1,0,47);S.elder+=4;S.support+=rnd(.08,.2);S.members+=Math.round(rnd(200,520));return "全国行脚を行った。地方の集会で、直接話を聞く姿勢が評価された。"}},
  {id:"rally",name:"大規模集会",desc:"青年・地域ネットワークを動員し、勢いを見せる。",cost:350,run(){S.attention+=15;S.youth+=7;S.support+=rnd(.1,.3);S.trust+=rnd(-3,1);return "大規模集会を開いた。音楽と演説で青年層が集まり、勢いが報じられた。"}},
  {id:"sovereignty",name:"主権と移民を訴える",desc:"既存政党への怒りを票に変える。支持は伸びるが反発も強い。",cost:80,run(){S.support+=rnd(.12,.35);S.elder+=5;S.trust-=4;S.youth-=2;return "主権と移民政策を訴えた。既存政党への不満層が動き、同時に批判も強まった。"}},
- {id:"reformPR",name:"比例代表中心の改革を訴える",desc:"小政党の票が議席に反映されやすくなる。既存の大政党は反発する。",cost:150,run(){S.reform="pr";S.trust+=3;S.support+=rnd(.05,.18);return "比例代表中心の選挙制度改革を訴えた。小政党の票を死票にしない主張が広がった。"}},
- {id:"reformMid",name:"中選挙区制への改革を訴える",desc:"1選挙区から複数当選する。地域の多様な声が残りやすい。",cost:150,run(){S.reform="mid";S.trust+=2;S.support+=rnd(.03,.14);return "中選挙区制への改革を訴えた。地域ごとの競争が強まる見通しになった。"}},
- {id:"reformRunoff",name:"連用制を訴える",desc:"小選挙区の得票を比例にも活かす。日本で検討されてきた制度。",cost:150,run(){S.reform="renyo";S.trust+=2;S.support+=rnd(.03,.14);return "連用制を訴えた。小選挙区で敗れても、得票が比例議席につながる形になった。"}},
- {id:"reformRunoff",name:"決選投票制を訴える",desc:"過半数の支持を得た候補だけが勝つ。協力と票の集約が重要になる。",cost:150,run(){S.reform="runoff";S.trust+=2;S.support+=rnd(.03,.14);return "決選投票制を訴えた。他党との協力関係が選挙結果を左右するようになった。"}},
- {id:"reformHeiyo",name:"比例代表並用制を訴える",desc:"小選挙区と比例を切り離し、比例の比重を高める。",cost:150,run(){S.reform="heiyo";S.trust+=2;S.support+=rnd(.03,.14);return "比例代表並用制を訴えた。死票を減らす主張が広がった。"}},
- {id:"reformSainte",name:"修正サンラグ方式を訴える",desc:"比例議席の配分方法を変え、小政党の票が議席に反映されやすくする。",cost:150,run(){S.reform="sainte";S.support+=rnd(.03,.14);return "修正サンラグ方式を訴えた。比例配分の公平さが争点になった。"}},
- {id:"reformUnified",name:"比例統一名簿を訴える",desc:"近い政党と比例名簿を統一し、票の分散を防ぐ。",cost:150,run(){S.reform="unified";S.dpp+=1;S.support+=rnd(.03,.14);return "比例統一名簿を訴えた。近い政党との協力が進んだ。"}},
- {id:"reformGoku",name:"参院の合区解消を訴える",desc:"地方の声を国会に届ける。地方支部が強いほど効く。",cost:150,run(){S.reform="goku";S.branches=clamp(S.branches+1,0,47);S.support+=rnd(.03,.14);return "参院の合区解消を訴えた。地方の支持が広がった。"}},
+ {id:"reformPR",name:"比例代表中心の改革を訴える",desc:"小政党の票が議席に反映されやすくなる。既存の大政党は反発する。",cost:150,run(){startBill("pr");S.trust+=3;S.support+=rnd(.05,.18);return "比例代表中心の選挙制度改革を訴えた。小政党の票を死票にしない主張が広がった。"}},
+ {id:"reformMid",name:"中選挙区制への改革を訴える",desc:"1選挙区から複数当選する。地域の多様な声が残りやすい。",cost:150,run(){startBill("mid");S.trust+=2;S.support+=rnd(.03,.14);return "中選挙区制への改革を訴えた。地域ごとの競争が強まる見通しになった。"}},
+ {id:"reformRunoff",name:"連用制を訴える",desc:"小選挙区の得票を比例にも活かす。日本で検討されてきた制度。",cost:150,run(){startBill("renyo");S.trust+=2;S.support+=rnd(.03,.14);return "連用制を訴えた。小選挙区で敗れても、得票が比例議席につながる形になった。"}},
+ {id:"reformRunoff",name:"決選投票制を訴える",desc:"過半数の支持を得た候補だけが勝つ。協力と票の集約が重要になる。",cost:150,run(){startBill("runoff");S.trust+=2;S.support+=rnd(.03,.14);return "決選投票制を訴えた。他党との協力関係が選挙結果を左右するようになった。"}},
+ {id:"reformHeiyo",name:"比例代表並用制を訴える",desc:"小選挙区と比例を切り離し、比例の比重を高める。",cost:150,run(){startBill("heiyo");S.trust+=2;S.support+=rnd(.03,.14);return "比例代表並用制を訴えた。死票を減らす主張が広がった。"}},
+ {id:"reformSainte",name:"修正サンラグ方式を訴える",desc:"比例議席の配分方法を変え、小政党の票が議席に反映されやすくする。",cost:150,run(){startBill("sainte");S.support+=rnd(.03,.14);return "修正サンラグ方式を訴えた。比例配分の公平さが争点になった。"}},
+ {id:"reformUnified",name:"比例統一名簿を訴える",desc:"近い政党と比例名簿を統一し、票の分散を防ぐ。",cost:150,run(){startBill("unified");S.dpp+=1;S.support+=rnd(.03,.14);return "比例統一名簿を訴えた。近い政党との協力が進んだ。"}},
+ {id:"reformGoku",name:"参院の合区解消を訴える",desc:"地方の声を国会に届ける。地方支部が強いほど効く。",cost:150,run(){startBill("goku");S.branches=clamp(S.branches+1,0,47);S.support+=rnd(.03,.14);return "参院の合区解消を訴えた。地方の支持が広がった。"}},
  {id:"reformDeposit",name:"供託金引き下げを訴える",desc:"候補者を立てやすくし、新しい政党の参入を促す。",cost:100,run(){S.candidates=clamp(S.candidates+12,0,289);S.trust+=3;return "供託金引き下げを訴えた。候補者を立てやすくなった。"}},
  {id:"reformAge",name:"被選挙権年齢引き下げを訴える",desc:"若い世代が国政に挑戦しやすくなる。",cost:100,run(){S.youth+=8;S.support+=rnd(.05,.16);return "被選挙権年齢引き下げを訴えた。若年層の関心が高まった。"}},
  {id:"reformCampaign",name:"選挙運動の規制緩和を訴える",desc:"ネット選挙や戸別訪問など、訴え方の自由を広げる。",cost:100,run(){S.attention+=10;S.support+=rnd(.05,.16);return "選挙運動の規制緩和を訴えた。訴え方の自由が広がった。"}},
- {id:"reformNationwide",name:"衆院比例の全国一区化を訴える",desc:"比例ブロックをやめ、全国の票をそのまま議席に反映する。",cost:150,run(){S.reform="nationwide";S.support+=rnd(.03,.14);return "衆院比例の全国一区化を訴えた。地域による票の偏りが減る見通しになった。"}},
+ {id:"reformNationwide",name:"衆院比例の全国一区化を訴える",desc:"比例ブロックをやめ、全国の票をそのまま議席に反映する。",cost:150,run(){startBill("nationwide");S.support+=rnd(.03,.14);return "衆院比例の全国一区化を訴えた。地域による票の偏りが減る見通しになった。"}},
  {id:"reformEVote",name:"電子投票・記号式投票を訴える",desc:"投票しやすくし、投票率を上げる。",cost:150,run(){S.trust+=4;for(const seg of segments)seg.turnout=clamp(seg.turnout+.02,0,.9);return "電子投票と記号式投票を訴えた。投票率が上がる見通しになった。"}},
  {id:"dpp",name:"他党と協議",desc:"支持層の重なりを整理し、選挙協力や票割りを話し合う。",cost:40,run(){S.dpp++;S.union+=3;return S.dpp<3?"他党と票割りの協議を進めた。統一名簿は時期を待つことになった。":"他党との協議が深まった。将来の統一名簿も選択肢に残った。"}}
 ];
@@ -152,6 +152,17 @@ function render(){
  <p><button class="primary" onclick="nextMonth()">翌月へ進む</button></p></div></div><div id="tabStats" style="display:none">${stats()}</div><div id="tabParties" style="display:none"><div class="card"><h3>国会の勢力図</h3>${seatChart()}<h3 style="margin-top:18px">政党間の距離</h3><div class="mut">距離が近いほど、票を取り合いやすく、協力もしやすい。</div>${distanceList()}</div></div>`;
 }
 function showTab(t){for(const id of ["tabMain","tabStats","tabParties"])$(id).style.display="none";$("tab"+t[0].toUpperCase()+t.slice(1)).style.display="block";window.scrollTo({top:0,behavior:"smooth"});}
+function startBill(kind){const names={pr:"比例代表中心",mid:"中選挙区制",renyo:"連用制",runoff:"決選投票制",heiyo:"比例代表並用制",sainte:"修正サンラグ方式",unified:"比例統一名簿",goku:"参院合区解消",nationwide:"衆院比例全国一区化"};
+ const opp=S.rivals.reduce((a,r)=>a+(partyDistance(r)>45?r.seats*.7:r.seats*.25),0);
+ S.bill={kind,name:names[kind]||kind,progress:15,opposition:Math.round(opp)};}
+function advanceBill(){
+ if(!S.bill)return null; const b=S.bill;
+ const power=S.lower+S.upper*1.5+S.support*4+S.trust*.6+S.dpp*18;
+ b.progress+=clamp((power-b.opposition*.55)/8+rnd(-4,7),-8,22);
+ if(b.progress>=100){S.reform=b.kind;S.bill=null;S.trust+=5;return `法案「${b.name}」が成立した。反発を押し切って、選挙制度が変わる。`;}
+ if(b.progress<=0){S.bill=null;S.trust-=4;return `法案「${b.name}」は廃案になった。反発が強く、押し切れなかった。`;}
+ return `法案「${b.name}」は審議中。進み具合${Math.round(b.progress)}%。反発する勢力は約${b.opposition}議席分。`;
+}
 function doAction(i){const a=actions[i];if(S.ap<=0||S.funds<a.cost)return;S.ap--;S.funds-=a.cost;S.log=a.run();render();}
 function election(kind){
  let msg="";
@@ -185,13 +196,14 @@ function nextMonth(){
  for(const r of S.rivals){r.support=clamp(r.support+rnd(-.25,.25)-(S.support>5?.03:0),.5,40);}
  if(S.month===1){for(const seg of segments){seg.v[3]=clamp(seg.v[3]+1.2,0,100);seg.v[4]=clamp(seg.v[4]+1.5,0,100);seg.turnout=clamp(seg.turnout+.008,0,.85);} }
  S.history.push(S.support); if(S.history.length>40)S.history.shift();
+ const billLog=advanceBill();
  const key=S.year+"-"+S.month;
  if(key==="2027-3")election("bye");
  else if(key==="2027-4")election("local");
  else if(key==="2028-7")election("upper");
  else if(key==="2029-10")election("lower");
  else if(S.year>=2028&&Math.random()<.035)election("lower");
- else S.log=`${dateStr()}になった。${S.short}は支持率${S.support.toFixed(1)}%で、次の選挙へ向けて組織を固めている。`;
+ else S.log=billLog||`${dateStr()}になった。${S.short}は支持率${S.support.toFixed(1)}%で、次の選挙へ向けて組織を固めている。`;
  render();
 }
 render();
