@@ -62,6 +62,14 @@ function supportGraph(){
  const pts=h.map((v,i)=>`${(i/Math.max(1,h.length-1))*w},${hh-(v/max)*hh}`).join(" ");
  return `<svg viewBox="0 0 ${w} ${hh}" style="width:100%;height:150px;background:#f7f9fc;border-radius:12px"><polyline fill="none" stroke="#1450a0" stroke-width="4" points="${pts}"/>${h.map((v,i)=>`<circle cx="${(i/Math.max(1,h.length-1))*w}" cy="${hh-(v/max)*hh}" r="4" fill="#1450a0"/>`).join("")}<text x="10" y="22" fill="#64748b" font-size="16">最大 ${max.toFixed(1)}%</text><text x="10" y="${hh-10}" fill="#64748b" font-size="16">現在 ${S.support.toFixed(1)}%</text></svg>`;
 }
+function seatChart(){
+ const colors=["#1450a0","#c0392b","#2874a6","#e67e22","#f1c40f","#8e44ad","#d6336c","#14804a","#e67e22","#34495e","#16a085"];
+ const rows=[{name:S.short,seats:S.lower,me:true},...S.rivals].filter(r=>r.seats>0);
+ const total=rows.reduce((a,r)=>a+r.seats,0)||465;
+ return `<div style="display:flex;height:34px;border-radius:12px;overflow:hidden;background:#eaecf0">${rows.map((r,i)=>`<div title="${r.name} ${r.seats}" style="width:${r.seats/total*100}%;background:${r.me?"#1450a0":colors[(i+1)%colors.length]}"></div>`).join("")}</div>
+ <div style="display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:10px">${rows.map((r,i)=>`<span style="${r.me?"font-weight:800;color:var(--blue)":""}"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.me?"#1450a0":colors[(i+1)%colors.length]};margin-right:5px"></i>${r.name} ${r.seats}</span>`).join("")}</div>
+ <div class="mut" style="margin-top:8px">衆院465議席の勢力図。過半数は233議席。</div>`;
+}
 function stats(){
  const items=[["支持率",S.support.toFixed(1)+"%"],["党員・サポーター",S.members.toLocaleString()+"人"],["資金",S.funds.toLocaleString()+"万円"],["地域支部",S.branches+"都府県"],
  ["衆院",S.lower+"議席"],["参院",S.upper+"議席"],["地方議員",S.local+"人"],["信頼度",Math.round(S.trust)]];
@@ -71,7 +79,8 @@ function stats(){
  <div style="margin-top:8px" class="mut">若年・子育て層</div><div class="bar"><i style="width:${clamp(S.youth,0,100)}%"></i></div>
  <div style="margin-top:8px" class="mut">高齢層</div><div class="bar"><i style="width:${clamp(S.elder,0,100)}%"></i></div>
  <h3>支持率の推移</h3>${supportGraph()}
- <h3>政党支持率</h3><div class="mut" style="margin-bottom:6px">議席は選挙のときだけ動きます。支持率は毎月動きます。</div>${[{name:S.short,support:S.support,seats:S.lower,me:true},...S.rivals].sort((a,b)=>b.support-a.support).map(r=>`<div style="padding:6px 0;border-bottom:1px solid #eef2f7;${r.me?"font-weight:700;color:var(--blue)":""}"><div style="display:flex;justify-content:space-between"><span>${r.name}</span><span>${r.support.toFixed(1)}%／衆院${r.seats}</span></div><div class="bar" style="margin-top:4px"><i style="width:${clamp(r.support*3,0,100)}%;${r.me?"":"background:#94a3b8"}"></i></div></div>`).join("")}</div>`;
+ <h3>国会の勢力図</h3>${seatChart()}
+ <h3 style="margin-top:18px">政党支持率</h3><div class="mut" style="margin-bottom:6px">議席は選挙のときだけ動きます。支持率は毎月動きます。</div>${[{name:S.short,support:S.support,seats:S.lower,me:true},...S.rivals].sort((a,b)=>b.support-a.support).map(r=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eef2f7;${r.me?"font-weight:800;color:var(--blue)":""}"><span>${r.name}</span><span>${r.support.toFixed(1)}%</span></div>`).join("")}</div>`;
 }
 const actions=[
  {id:"speech",name:"街頭演説",desc:"注目度と支持率を上げる。",cost:80,run(){S.attention+=8;S.support+=rnd(.05,.18);S.members+=Math.round(rnd(80,260));return "駅前で演説した。くらしの不安をなくす訴えに、足を止める人が増えた。"}},
