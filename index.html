@@ -43,18 +43,18 @@ function newGame(key){
  const party=($("partyName")?.value||"").trim()||p.name;
  const short=($("partyShort")?.value||"").trim()||p.short;
  const leader=($("leaderName")?.value||"").trim()||"党首";
- S={key,party,short,leader,year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
+ S={key,party,short,leader,axes:p.axes||[50,50,50,50,50],year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
  lower:0,upper:0,local:0,history:[p.support],rivals:[
- {name:"自由民主党",support:28.5,seats:196},{name:"立憲民主党",support:11.5,seats:148},{name:"日本維新の会",support:8.5,seats:38},
- {name:"国民民主党",support:7.5,seats:28},{name:"公明党",support:4.5,seats:24},{name:"れいわ新選組",support:3.5,seats:9},
- {name:"日本共産党",support:3.0,seats:8},{name:"参政党",support:3.2,seats:3},{name:"日本保守党",support:1.8,seats:3},{name:"チームみらい",support:1.2,seats:1}
+ {name:"自由民主党",axes:[65, 70, 35, 45, 40],support:28.5,seats:196},{name:"立憲民主党",axes:[35, 30, 45, 40, 35],support:11.5,seats:148},{name:"日本維新の会",axes:[75, 55, 45, 65, 60],support:8.5,seats:38},
+ {name:"国民民主党",axes:[50, 45, 40, 35, 55],support:7.5,seats:28},{name:"公明党",axes:[45, 55, 40, 20, 30],support:4.5,seats:24},{name:"れいわ新選組",axes:[15, 20, 55, 70, 75],support:3.5,seats:9},
+ {name:"日本共産党",axes:[10, 15, 60, 30, 35],support:3.0,seats:8},{name:"参政党",axes:[45, 85, 80, 70, 80],support:3.2,seats:3},{name:"日本保守党",axes:[60, 90, 85, 75, 70],support:1.8,seats:3},{name:"チームみらい",axes:[60, 35, 45, 90, 85],support:1.2,seats:1}
 ],union:p.union,youth:p.youth,elder:p.elder,policy:0,transparency:false,dpp:0,flags:{},log:"結党宣言を行った。政権を目指して、組織と支持を広げていく。",over:false};
  render();
 }
 function customPreset(){
  const v=id=>Number($(id)?.value||50);
  const econ=v("axisEcon"),soc=v("axisSoc"),org=v("axisOrg"),media=v("axisMedia");
- return {name:"新党",short:"新党",support:0.7+media/90,trust:42+Math.abs(50-econ)/4,union:clamp(80-org,0,80),youth:clamp(20+media*.45+(100-soc)*.15,0,90),elder:clamp(15+soc*.4,0,85)};
+ return {name:"新党",short:"新党",axes:[econ,soc,v("axisDip"),org,media],support:0.7+media/90,trust:42+Math.abs(50-econ)/4,union:clamp(80-org,0,80),youth:clamp(20+media*.45+(100-soc)*.15,0,90),elder:clamp(15+soc*.4,0,85)};
 }
 function dateStr(){return `${S.year}年${S.month}月`}
 function nextElection(){
@@ -78,6 +78,8 @@ function seatChart(){
  return `<svg viewBox="0 0 640 300" style="width:100%;height:auto;background:#f8fbff;border-radius:16px">${dots.join("")}<text x="320" y="278" text-anchor="middle" font-size="20" font-weight="800" fill="#101828">衆院 ${S.lower} / 465</text><text x="320" y="298" text-anchor="middle" font-size="14" fill="#667085">過半数 233</text></svg>
  <div style="display:flex;flex-wrap:wrap;gap:7px 13px;margin-top:10px;font-size:14px">${rows.map((r,i)=>`<span style="${r.me?"font-weight:800;color:var(--blue)":""}"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${r.me?"#1450a0":colors[(i+1)%colors.length]};margin-right:5px"></i>${r.name} ${r.seats}</span>`).join("")}</div>`;
 }
+function partyDistance(r){return Math.round(Math.sqrt(S.axes.reduce((a,v,i)=>a+(v-(r.axes||[50,50,50,50,50])[i])**2,0))/2.2);}
+function distanceList(){return [...S.rivals].map(r=>({...r,d:partyDistance(r)})).sort((a,b)=>a.d-b.d).map(r=>`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #eef2f7"><span>${r.name}</span><span>距離 ${r.d}　${r.d<25?"協力しやすい":r.d<45?"条件次第":"協力は難しい"}</span></div>`).join("");}
 function stats(){
  const items=[["支持率",S.support.toFixed(1)+"%"],["党員・サポーター",S.members.toLocaleString()+"人"],["資金",S.funds.toLocaleString()+"万円"],["地域支部",S.branches+"都府県"],
  ["衆院",S.lower+"議席"],["参院",S.upper+"議席"],["地方議員",S.local+"人"],["信頼度",Math.round(S.trust)]];
@@ -110,10 +112,11 @@ function render(){
   <label>略称<input id="partyShort" placeholder="例：民社党"></label>
   <label>党首名<input id="leaderName" placeholder="例：ちぇっく"></label>
   <h3>路線</h3>
-  <label>経済　再分配 <input type="range" id="axisEcon" min="0" max="100" value="50"> 市場・成長</label>
-  <label>社会　進歩 <input type="range" id="axisSoc" min="0" max="100" value="50"> 保守・伝統</label>
-  <label>組織　労組・団体 <input type="range" id="axisOrg" min="0" max="100" value="50"> ネット・個人</label>
-  <label>訴え方　対面・地域 <input type="range" id="axisMedia" min="0" max="100" value="50"> SNS・集会</label>
+  <label>経済　暮らしを守る再分配 <input type="range" id="axisEcon" min="0" max="100" value="50"> 成長と市場</label>
+  <label>社会　多様性と変化 <input type="range" id="axisSoc" min="0" max="100" value="50"> 伝統と秩序</label>
+  <label>外交・安全保障　同盟と国際協調 <input type="range" id="axisDip" min="0" max="100" value="50"> 主権と自主防衛</label>
+  <label>組織　労組・団体 <input type="range" id="axisOrg" min="0" max="100" value="50"> 個人・ネット</label>
+  <label>戦略　地域を回る <input type="range" id="axisMedia" min="0" max="100" value="50"> SNSと集会で広げる</label>
   <p><button class="primary" onclick="newGame('custom')">この政党で始める</button></p></div>
   <details class="card"><summary><b>型から始める</b></summary><div class="grid" style="margin-top:12px">${Object.entries(presets).map(([k,p])=>`<button class="act" onclick="newGame('${k}')"><b>${p.name}</b><small>${p.desc}</small></button>`).join("")}</div></details>`;
   return;
@@ -123,7 +126,7 @@ function render(){
  if(S.over){$("app").innerHTML=stats()+`<div class="card"><div class="log">${S.log}</div><p><button class="primary" onclick="S=null;render()">最初から遊ぶ</button></p></div>`;return;}
  $("app").innerHTML=`<div class="card" style="padding:10px"><div class="grid" style="grid-template-columns:1fr 1fr 1fr"><button onclick="showTab('main')">行動</button><button onclick="showTab('stats')">状況</button><button onclick="showTab('parties')">政党</button></div></div><div id="tabMain">`+`<div class="card news"><div class="kicker">NEWS</div><div class="log">${S.log}</div></div>
  <div class="card"><h2>今月の行動</h2><div class="grid">${actions.map((a,i)=>`<button class="act" ${S.ap<=0||S.funds<a.cost?"disabled":""} onclick="doAction(${i})"><b>${a.name}</b><small>${a.desc}<br>費用 ${a.cost}万円</small></button>`).join("")}</div>
- <p><button class="primary" onclick="nextMonth()">翌月へ進む</button></p></div></div><div id="tabStats" style="display:none">${stats()}</div><div id="tabParties" style="display:none"><div class="card"><h3>国会の勢力図</h3>${seatChart()}</div></div>`;
+ <p><button class="primary" onclick="nextMonth()">翌月へ進む</button></p></div></div><div id="tabStats" style="display:none">${stats()}</div><div id="tabParties" style="display:none"><div class="card"><h3>国会の勢力図</h3>${seatChart()}<h3 style="margin-top:18px">政党間の距離</h3><div class="mut">距離が近いほど、票を取り合いやすく、協力もしやすい。</div>${distanceList()}</div></div>`;
 }
 function showTab(t){for(const id of ["tabMain","tabStats","tabParties"])$(id).style.display="none";$("tab"+t[0].toUpperCase()+t.slice(1)).style.display="block";window.scrollTo({top:0,behavior:"smooth"});}
 function doAction(i){const a=actions[i];if(S.ap<=0||S.funds<a.cost)return;S.ap--;S.funds-=a.cost;S.log=a.run();render();}
