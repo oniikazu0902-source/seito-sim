@@ -39,7 +39,7 @@ const presets={
  independent:{name:"無党派連合",short:"無党派",desc:"労組にも団体にも依存しない。個人寄付とボランティアだけで戦う。",support:1.0,trust:58,union:0,youth:42,elder:28}
 };
 function newGame(key){
- const p=presets[key];
+ const p=key==="custom"?customPreset():presets[key];
  const party=($("partyName")?.value||"").trim()||p.name;
  const short=($("partyShort")?.value||"").trim()||p.short;
  const leader=($("leaderName")?.value||"").trim()||"党首";
@@ -50,6 +50,11 @@ function newGame(key){
  {name:"日本共産党",support:3.0,seats:8},{name:"参政党",support:3.2,seats:3},{name:"日本保守党",support:1.8,seats:3},{name:"チームみらい",support:1.2,seats:1}
 ],union:p.union,youth:p.youth,elder:p.elder,policy:0,transparency:false,dpp:0,flags:{},log:"結党宣言を行った。政権を目指して、組織と支持を広げていく。",over:false};
  render();
+}
+function customPreset(){
+ const v=id=>Number($(id)?.value||50);
+ const econ=v("axisEcon"),soc=v("axisSoc"),org=v("axisOrg"),media=v("axisMedia");
+ return {name:"新党",short:"新党",support:0.7+media/90,trust:42+Math.abs(50-econ)/4,union:clamp(80-org,0,80),youth:clamp(20+media*.45+(100-soc)*.15,0,90),elder:clamp(15+soc*.4,0,85)};
 }
 function dateStr(){return `${S.year}年${S.month}月`}
 function nextElection(){
@@ -100,12 +105,17 @@ const actions=[
 ];
 function render(){
  if(!S){
-  $("app").innerHTML=`<div class="card"><h2>政党の名前を決める</h2>
+  $("app").innerHTML=`<div class="card"><h2>政党を作る</h2>
   <label>政党名<input id="partyName" placeholder="例：民主社会党"></label>
   <label>略称<input id="partyShort" placeholder="例：民社党"></label>
   <label>党首名<input id="leaderName" placeholder="例：ちぇっく"></label>
-  <p class="mut">名前を空欄にすると、選んだ型の名前が使われます。</p></div>
-  <div class="card"><h2>政党の型を選ぶ</h2><div class="grid">${Object.entries(presets).map(([k,p])=>`<button class="act" onclick="newGame('${k}')"><b>${p.name}</b><small>${p.desc}</small></button>`).join("")}</div></div>`;
+  <h3>路線</h3>
+  <label>経済　再分配 <input type="range" id="axisEcon" min="0" max="100" value="50"> 市場・成長</label>
+  <label>社会　進歩 <input type="range" id="axisSoc" min="0" max="100" value="50"> 保守・伝統</label>
+  <label>組織　労組・団体 <input type="range" id="axisOrg" min="0" max="100" value="50"> ネット・個人</label>
+  <label>訴え方　対面・地域 <input type="range" id="axisMedia" min="0" max="100" value="50"> SNS・集会</label>
+  <p><button class="primary" onclick="newGame('custom')">この政党で始める</button></p></div>
+  <details class="card"><summary><b>型から始める</b></summary><div class="grid" style="margin-top:12px">${Object.entries(presets).map(([k,p])=>`<button class="act" onclick="newGame('${k}')"><b>${p.name}</b><small>${p.desc}</small></button>`).join("")}</div></details>`;
   return;
  }
  $("title").textContent=S.short+"シミュレーション";
