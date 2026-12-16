@@ -34,7 +34,10 @@ const presets={
 };
 function newGame(key){
  const p=presets[key];
- S={key,party:p.name,short:p.short,year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
+ const party=($("partyName")?.value||"").trim()||p.name;
+ const short=($("partyShort")?.value||"").trim()||p.short;
+ const leader=($("leaderName")?.value||"").trim()||"党首";
+ S={key,party,short,leader,year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
  lower:0,upper:0,local:0,union:p.union,youth:p.youth,elder:p.elder,policy:0,transparency:false,dpp:0,flags:{},log:"結党宣言を行った。左右の全体主義を排し、くらしの不安なき社会を目指す。",over:false};
  render();
 }
@@ -69,7 +72,12 @@ const actions=[
 ];
 function render(){
  if(!S){
-  $("app").innerHTML=`<div class="card"><h2>政党を選ぶ</h2><div class="grid">${Object.entries(presets).map(([k,p])=>`<button class="act" onclick="newGame('${k}')"><b>${p.name}</b><small>${p.desc}</small></button>`).join("")}</div></div>`;
+  $("app").innerHTML=`<div class="card"><h2>政党の名前を決める</h2>
+  <label>政党名<input id="partyName" placeholder="例：民主社会党"></label>
+  <label>略称<input id="partyShort" placeholder="例：民社党"></label>
+  <label>党首名<input id="leaderName" placeholder="例：ちぇっく"></label>
+  <p class="mut">名前を空欄にすると、選んだ型の名前が使われます。</p></div>
+  <div class="card"><h2>政党の型を選ぶ</h2><div class="grid">${Object.entries(presets).map(([k,p])=>`<button class="act" onclick="newGame('${k}')"><b>${p.name}</b><small>${p.desc}</small></button>`).join("")}</div></div>`;
   return;
  }
  $("title").textContent=S.short+"シミュレーション";
