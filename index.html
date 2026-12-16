@@ -63,23 +63,25 @@ function supportGraph(){
  return `<svg viewBox="0 0 ${w} ${hh}" style="width:100%;height:150px;background:#f7f9fc;border-radius:12px"><polyline fill="none" stroke="#1450a0" stroke-width="4" points="${pts}"/>${h.map((v,i)=>`<circle cx="${(i/Math.max(1,h.length-1))*w}" cy="${hh-(v/max)*hh}" r="4" fill="#1450a0"/>`).join("")}<text x="10" y="22" fill="#64748b" font-size="16">最大 ${max.toFixed(1)}%</text><text x="10" y="${hh-10}" fill="#64748b" font-size="16">現在 ${S.support.toFixed(1)}%</text></svg>`;
 }
 function seatChart(){
- const colors=["#1450a0","#c0392b","#2874a6","#e67e22","#f1c40f","#8e44ad","#d6336c","#14804a","#e67e22","#34495e","#16a085"];
+ const colors=["#1450a0","#c0392b","#2874a6","#e67e22","#b7950b","#8e44ad","#d6336c","#14804a","#ca6f1e","#34495e","#16a085"];
  const rows=[{name:S.short,seats:S.lower,me:true},...S.rivals].filter(r=>r.seats>0);
- const total=rows.reduce((a,r)=>a+r.seats,0)||465;
- return `<div style="display:flex;height:34px;border-radius:12px;overflow:hidden;background:#eaecf0">${rows.map((r,i)=>`<div title="${r.name} ${r.seats}" style="width:${r.seats/total*100}%;background:${r.me?"#1450a0":colors[(i+1)%colors.length]}"></div>`).join("")}</div>
- <div style="display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:10px">${rows.map((r,i)=>`<span style="${r.me?"font-weight:800;color:var(--blue)":""}"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.me?"#1450a0":colors[(i+1)%colors.length]};margin-right:5px"></i>${r.name} ${r.seats}</span>`).join("")}</div>
- <div class="mut" style="margin-top:8px">衆院465議席の勢力図。過半数は233議席。</div>`;
+ let dots=[],idx=0; const total=465;
+ const partyAt=n=>{let a=0;for(let i=0;i<rows.length;i++){a+=rows[i].seats;if(n<a)return i;}return rows.length-1;};
+ for(let row=0;row<10;row++){const n=22+row*5;const rad=70+row*22;
+  for(let i=0;i<n&&idx<total;i++,idx++){const ang=Math.PI-(i/(n-1))*Math.PI;const x=320+Math.cos(ang)*rad*1.55;const y=285-Math.sin(ang)*rad;
+   const pi=partyAt(idx);dots.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="${rows[pi].me?"#1450a0":colors[(pi+1)%colors.length]}"><title>${rows[pi].name}</title></circle>`);}}
+ return `<svg viewBox="0 0 640 300" style="width:100%;height:auto;background:#f8fbff;border-radius:16px">${dots.join("")}<text x="320" y="278" text-anchor="middle" font-size="20" font-weight="800" fill="#101828">衆院 ${S.lower} / 465</text><text x="320" y="298" text-anchor="middle" font-size="14" fill="#667085">過半数 233</text></svg>
+ <div style="display:flex;flex-wrap:wrap;gap:7px 13px;margin-top:10px;font-size:14px">${rows.map((r,i)=>`<span style="${r.me?"font-weight:800;color:var(--blue)":""}"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${r.me?"#1450a0":colors[(i+1)%colors.length]};margin-right:5px"></i>${r.name} ${r.seats}</span>`).join("")}</div>`;
 }
 function stats(){
  const items=[["支持率",S.support.toFixed(1)+"%"],["党員・サポーター",S.members.toLocaleString()+"人"],["資金",S.funds.toLocaleString()+"万円"],["地域支部",S.branches+"都府県"],
  ["衆院",S.lower+"議席"],["参院",S.upper+"議席"],["地方議員",S.local+"人"],["信頼度",Math.round(S.trust)]];
  return `<div class="card"><b>${dateStr()}</b>　<span class="mut">${nextElection()}／今月の行動 ${S.ap}回</span>
  <div class="stats" style="margin-top:12px">${items.map(i=>`<div class="stat"><span>${i[0]}</span><b>${i[1]}</b></div>`).join("")}</div>
- <div style="margin-top:12px" class="mut">労組との関係</div><div class="bar"><i style="width:${clamp(S.union,0,100)}%"></i></div>
+ <details style="margin-top:12px"><summary class="mut">支持層の内訳</summary><div style="margin-top:10px" class="mut">労組との関係</div><div class="bar"><i style="width:${clamp(S.union,0,100)}%"></i></div>
  <div style="margin-top:8px" class="mut">若年・子育て層</div><div class="bar"><i style="width:${clamp(S.youth,0,100)}%"></i></div>
  <div style="margin-top:8px" class="mut">高齢層</div><div class="bar"><i style="width:${clamp(S.elder,0,100)}%"></i></div>
- <h3>支持率の推移</h3>${supportGraph()}
- <h3>国会の勢力図</h3>${seatChart()}
+ </details><h3 style="margin-top:16px">支持率の推移</h3>${supportGraph()}
  <h3 style="margin-top:18px">政党支持率</h3><div class="mut" style="margin-bottom:6px">議席は選挙のときだけ動きます。支持率は毎月動きます。</div>${[{name:S.short,support:S.support,seats:S.lower,me:true},...S.rivals].sort((a,b)=>b.support-a.support).map(r=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eef2f7;${r.me?"font-weight:800;color:var(--blue)":""}"><span>${r.name}</span><span>${r.support.toFixed(1)}%</span></div>`).join("")}</div>`;
 }
 const actions=[
@@ -109,10 +111,11 @@ function render(){
  $("title").textContent=S.short+"シミュレーション";
  $("hud").innerHTML=`<div class="hud"><span><b>${dateStr()}</b></span><span>支持率 ${S.support.toFixed(1)}%</span><span>衆院 ${S.lower}</span><span>参院 ${S.upper}</span><span>資金 ${S.funds.toLocaleString()}万円</span><span>${nextElection()}</span></div>`;
  if(S.over){$("app").innerHTML=stats()+`<div class="card"><div class="log">${S.log}</div><p><button class="primary" onclick="S=null;render()">最初から遊ぶ</button></p></div>`;return;}
- $("app").innerHTML=stats()+`<div class="card news"><div class="kicker">NEWS</div><div class="log">${S.log}</div></div>
+ $("app").innerHTML=`<div class="card" style="padding:10px"><div class="grid" style="grid-template-columns:1fr 1fr 1fr"><button onclick="showTab('main')">行動</button><button onclick="showTab('stats')">状況</button><button onclick="showTab('parties')">政党</button></div></div><div id="tabMain">`+`<div class="card news"><div class="kicker">NEWS</div><div class="log">${S.log}</div></div>
  <div class="card"><h2>今月の行動</h2><div class="grid">${actions.map((a,i)=>`<button class="act" ${S.ap<=0||S.funds<a.cost?"disabled":""} onclick="doAction(${i})"><b>${a.name}</b><small>${a.desc}<br>費用 ${a.cost}万円</small></button>`).join("")}</div>
- <p><button class="primary" onclick="nextMonth()">翌月へ進む</button></p></div>`;
+ <p><button class="primary" onclick="nextMonth()">翌月へ進む</button></p></div></div><div id="tabStats" style="display:none">${stats()}</div><div id="tabParties" style="display:none"><div class="card"><h3>国会の勢力図</h3>${seatChart()}</div></div>`;
 }
+function showTab(t){for(const id of ["tabMain","tabStats","tabParties"])$(id).style.display="none";$("tab"+t[0].toUpperCase()+t.slice(1)).style.display="block";window.scrollTo({top:0,behavior:"smooth"});}
 function doAction(i){const a=actions[i];if(S.ap<=0||S.funds<a.cost)return;S.ap--;S.funds-=a.cost;S.log=a.run();render();}
 function election(kind){
  let msg="";
