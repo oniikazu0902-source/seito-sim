@@ -2,17 +2,23 @@
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>政党シミュレーション</title>
 <style>
-:root{--blue:#1450a0;--ink:#17202b;--mut:#64748b;--bg:#eef2f7;--card:#fff;--line:#dbe3ee;--good:#14804a;--bad:#c0392b}
+:root{--blue:#1450a0;--ink:#101828;--mut:#667085;--bg:#f4f6fa;--card:#fff;--line:#e4e7ec;--good:#14804a;--bad:#c0392b;--soft:#eef4ff}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink)}
-.wrap{max-width:760px;margin:0 auto;padding:16px 14px 48px}header{background:var(--blue);color:#fff;border-radius:16px;padding:20px}
-h1{margin:0;font-size:26px}.sub{opacity:.88;margin-top:6px;line-height:1.6}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:10px}.stat{background:#f7f9fc;border-radius:12px;padding:10px}.stat b{display:block;font-size:20px}.stat span{color:var(--mut);font-size:12px}
-button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:12px;padding:12px 14px;cursor:pointer;text-align:left;width:100%}button:hover{border-color:var(--blue)}button:disabled{opacity:.45;cursor:default}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:560px){.grid{grid-template-columns:1fr}}
-.act b{display:block}.act small{color:var(--mut);line-height:1.5}.primary{background:var(--blue);color:#fff;border-color:var(--blue);text-align:center;font-weight:700}
-.log{white-space:pre-wrap;line-height:1.75}.mut{color:var(--mut)}input,select{font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px;width:100%;margin:6px 0 12px}
-.bar{height:8px;background:#e5ebf3;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--blue)}
-.hud{position:sticky;top:0;z-index:5;background:#17202b;color:#fff;border-radius:0 0 14px 14px;padding:10px 14px;display:flex;gap:14px;flex-wrap:wrap;font-size:14px}.hud b{color:#9fc3ff}</style></head><body><div class="wrap">
+.wrap{max-width:920px;margin:0 auto;padding:0 14px 56px}
+header{background:linear-gradient(135deg,#0b2f5e,#1450a0);color:#fff;border-radius:0 0 24px 24px;padding:26px 22px 22px;margin:0 -14px}
+h1{margin:0;font-size:28px;letter-spacing:.02em}.sub{opacity:.9;margin-top:7px;line-height:1.65}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;margin-top:14px;box-shadow:0 6px 24px rgba(16,24,40,.05)}
+.card h2,.card h3{margin:0 0 12px}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px}
+.stat{background:var(--soft);border-radius:16px;padding:13px}.stat b{display:block;font-size:22px;margin-top:3px}.stat span{color:var(--mut);font-size:12px;font-weight:700}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:16px;padding:14px;cursor:pointer;text-align:left;width:100%;transition:.15s}
+button:hover{border-color:var(--blue);transform:translateY(-1px);box-shadow:0 8px 20px rgba(20,80,160,.12)}button:disabled{opacity:.42;cursor:default;transform:none;box-shadow:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}@media(max-width:620px){.grid{grid-template-columns:1fr}h1{font-size:24px}}
+.act b{display:block;font-size:16px;margin-bottom:5px}.act small{color:var(--mut);line-height:1.55}.primary{background:var(--blue);color:#fff;border-color:var(--blue);text-align:center;font-weight:800;padding:16px}
+.log{white-space:pre-wrap;line-height:1.8;font-size:16px}.mut{color:var(--mut)}input{font:inherit;padding:13px;border:1px solid var(--line);border-radius:13px;width:100%;margin:6px 0 13px;background:#fcfcfd}
+.bar{height:9px;background:#eaecf0;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--blue);border-radius:99px}
+.hud{position:sticky;top:0;z-index:5;background:rgba(16,24,40,.96);color:#fff;border-radius:0 0 16px 16px;padding:11px 14px;display:flex;gap:15px;flex-wrap:wrap;font-size:14px;backdrop-filter:blur(8px)}
+.hud b{color:#9fc3ff}.news{border-left:5px solid var(--blue);background:#f8fbff}.kicker{color:var(--blue);font-weight:800;font-size:12px;letter-spacing:.08em}
+</style></head><body><div class="wrap">
 <header><h1 id="title">政党シミュレーション</h1><div class="sub">政党を立ち上げ、選挙を勝ち抜き、連立の要から政権を目指す。</div></header>
 <div id="hud"></div><div id="app"></div>
 </div>
@@ -94,7 +100,7 @@ function render(){
  $("title").textContent=S.short+"シミュレーション";
  $("hud").innerHTML=`<div class="hud"><span><b>${dateStr()}</b></span><span>支持率 ${S.support.toFixed(1)}%</span><span>衆院 ${S.lower}</span><span>参院 ${S.upper}</span><span>資金 ${S.funds.toLocaleString()}万円</span><span>${nextElection()}</span></div>`;
  if(S.over){$("app").innerHTML=stats()+`<div class="card"><div class="log">${S.log}</div><p><button class="primary" onclick="S=null;render()">最初から遊ぶ</button></p></div>`;return;}
- $("app").innerHTML=stats()+`<div class="card"><div class="log">${S.log}</div></div>
+ $("app").innerHTML=stats()+`<div class="card news"><div class="kicker">NEWS</div><div class="log">${S.log}</div></div>
  <div class="card"><h2>今月の行動</h2><div class="grid">${actions.map((a,i)=>`<button class="act" ${S.ap<=0||S.funds<a.cost?"disabled":""} onclick="doAction(${i})"><b>${a.name}</b><small>${a.desc}<br>費用 ${a.cost}万円</small></button>`).join("")}</div>
  <p><button class="primary" onclick="nextMonth()">翌月へ進む</button></p></div>`;
 }
