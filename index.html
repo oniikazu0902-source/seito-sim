@@ -81,8 +81,9 @@ function seatChart(){
 const vecDist=(a,b)=>Math.sqrt(a.reduce((s,v,i)=>s+(v-b[i])**2,0));
 function partyDistance(r){return Math.round(vecDist(S.axes,r.axes||[50,50,50,50,50])/2.2);}
 const segments=[
- {name:"働く世代",v:[35,45,40,35,45],w:.30},{name:"子育て・若年層",v:[30,30,45,75,80],w:.25},
- {name:"保守・高齢層",v:[60,75,55,40,30],w:.25},{name:"改革・無党派層",v:[65,45,50,85,85],w:.20}
+ {name:"18〜29歳",v:[35,25,45,85,90],w:.14},{name:"30〜44歳",v:[35,35,42,70,75],w:.20},
+ {name:"45〜59歳",v:[45,50,42,50,50],w:.24},{name:"60〜74歳",v:[50,65,48,35,32],w:.24},
+ {name:"75歳以上",v:[42,72,50,25,18],w:.18}
 ];
 function segmentFit(){return segments.reduce((a,seg)=>a+seg.w*Math.max(0,1-vecDist(S.axes,seg.v)/130),0);}
 function distanceList(){return [...S.rivals].map(r=>({...r,d:partyDistance(r)})).sort((a,b)=>a.d-b.d).map(r=>`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #eef2f7"><span>${r.name}</span><span>距離 ${r.d}　${r.d<25?"協力しやすい":r.d<45?"条件次第":"協力は難しい"}</span></div>`).join("");}
@@ -94,7 +95,7 @@ function stats(){
  <details style="margin-top:12px"><summary class="mut">支持層の内訳</summary><div style="margin-top:10px" class="mut">労組との関係</div><div class="bar"><i style="width:${clamp(S.union,0,100)}%"></i></div>
  <div style="margin-top:8px" class="mut">若年・子育て層</div><div class="bar"><i style="width:${clamp(S.youth,0,100)}%"></i></div>
  <div style="margin-top:8px" class="mut">高齢層</div><div class="bar"><i style="width:${clamp(S.elder,0,100)}%"></i></div>
- </details><h3 style="margin-top:16px">支持率の推移</h3>${supportGraph()}
+ <div style="margin-top:12px"><b>年代ごとの近さ</b>${segments.map(seg=>`<div style="display:flex;justify-content:space-between;padding:5px 0"><span>${seg.name}</span><span>${Math.round(Math.max(0,1-vecDist(S.axes,seg.v)/130)*100)}</span></div>`).join("")}</div></details><h3 style="margin-top:16px">支持率の推移</h3>${supportGraph()}
  <h3 style="margin-top:18px">政党支持率</h3><div class="mut" style="margin-bottom:6px">議席は選挙のときだけ動きます。支持率は毎月動きます。</div>${[{name:S.short,support:S.support,seats:S.lower,me:true},...S.rivals].sort((a,b)=>b.support-a.support).map(r=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eef2f7;${r.me?"font-weight:800;color:var(--blue)":""}"><span>${r.name}</span><span>${r.support.toFixed(1)}%</span></div>`).join("")}</div>`;
 }
 const actions=[
