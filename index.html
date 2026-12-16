@@ -44,7 +44,7 @@ function newGame(key){
  const short=($("partyShort")?.value||"").trim()||p.short;
  const leader=($("leaderName")?.value||"").trim()||"党首";
  S={key,party,short,leader,axes:p.axes||[50,50,50,50,50],year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
- lower:0,upper:0,local:0,candidates:10,reform:"parallel",bill:null,history:[p.support],rivals:[
+ lower:0,upper:0,local:0,candidates:10,female:32,avgAge:48,incumbent:12,reform:"parallel",bill:null,history:[p.support],rivals:[
  {name:"自由民主党",axes:[65, 70, 35, 45, 40],support:28.5,seats:196},{name:"立憲民主党",axes:[35, 30, 45, 40, 35],support:11.5,seats:148},{name:"日本維新の会",axes:[75, 55, 45, 65, 60],support:8.5,seats:38},
  {name:"国民民主党",axes:[50, 45, 40, 35, 55],support:7.5,seats:28},{name:"公明党",axes:[45, 55, 40, 20, 30],support:4.5,seats:24},{name:"れいわ新選組",axes:[15, 20, 55, 70, 75],support:3.5,seats:9},
  {name:"日本共産党",axes:[10, 15, 60, 30, 35],support:3.0,seats:8},{name:"参政党",axes:[45, 85, 80, 70, 80],support:3.2,seats:3},{name:"日本保守党",axes:[60, 90, 85, 75, 70],support:1.8,seats:3},{name:"チームみらい",axes:[60, 35, 45, 90, 85],support:1.2,seats:1}
@@ -192,6 +192,7 @@ function nextMonth(){
  S.month++;if(S.month>12){S.month=1;S.year++;}
  S.ap=2;S.attention=clamp(S.attention-3,0,100);
  S.support=clamp(S.support+(segmentFit()-.55)*.25+(S.trust-50)*.002+(S.attention-25)*.002+rnd(-.05,.08),.2,35);
+ S.female=clamp(S.female+rnd(-.4,.7),5,60);S.avgAge=clamp(S.avgAge+rnd(-.15,.2),32,68);S.incumbent=clamp(S.incumbent+(S.lower>0?.5:-.2),0,90);
  S.members+=Math.round(S.support*rnd(20,70));S.funds+=Math.round(S.members*.012);
  for(const r of S.rivals){r.support=clamp(r.support+rnd(-.25,.25)-(S.support>5?.03:0),.5,40);}
  if(S.month===1){for(const seg of segments){seg.v[3]=clamp(seg.v[3]+1.2,0,100);seg.v[4]=clamp(seg.v[4]+1.5,0,100);seg.turnout=clamp(seg.turnout+.008,0,.85);} }
