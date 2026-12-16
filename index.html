@@ -38,7 +38,11 @@ function newGame(key){
  const short=($("partyShort")?.value||"").trim()||p.short;
  const leader=($("leaderName")?.value||"").trim()||"党首";
  S={key,party,short,leader,year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
- lower:0,upper:0,local:0,union:p.union,youth:p.youth,elder:p.elder,policy:0,transparency:false,dpp:0,flags:{},log:"結党宣言を行った。左右の全体主義を排し、くらしの不安なき社会を目指す。",over:false};
+ lower:0,upper:0,local:0,rivals:[
+ {name:"自由民主党",support:28.5,seats:196},{name:"立憲民主党",support:11.5,seats:148},{name:"日本維新の会",support:8.5,seats:38},
+ {name:"国民民主党",support:7.5,seats:28},{name:"公明党",support:4.5,seats:24},{name:"れいわ新選組",support:3.5,seats:9},
+ {name:"日本共産党",support:3.0,seats:8},{name:"参政党",support:3.2,seats:3},{name:"日本保守党",support:1.8,seats:3},{name:"チームみらい",support:1.2,seats:1}
+],union:p.union,youth:p.youth,elder:p.elder,policy:0,transparency:false,dpp:0,flags:{},log:"結党宣言を行った。左右の全体主義を排し、くらしの不安なき社会を目指す。",over:false};
  render();
 }
 function dateStr(){return `${S.year}年${S.month}月`}
@@ -54,7 +58,8 @@ function stats(){
  <div class="stats" style="margin-top:12px">${items.map(i=>`<div class="stat"><span>${i[0]}</span><b>${i[1]}</b></div>`).join("")}</div>
  <div style="margin-top:12px" class="mut">労組との関係</div><div class="bar"><i style="width:${clamp(S.union,0,100)}%"></i></div>
  <div style="margin-top:8px" class="mut">若年・子育て層</div><div class="bar"><i style="width:${clamp(S.youth,0,100)}%"></i></div>
- <div style="margin-top:8px" class="mut">高齢層</div><div class="bar"><i style="width:${clamp(S.elder,0,100)}%"></i></div></div>`;
+ <div style="margin-top:8px" class="mut">高齢層</div><div class="bar"><i style="width:${clamp(S.elder,0,100)}%"></i></div>
+ <h3>政党支持率</h3>${[{name:S.short,support:S.support,seats:S.lower,me:true},...S.rivals].sort((a,b)=>b.support-a.support).map(r=>`<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eef2f7;${r.me?"font-weight:700;color:var(--blue)":""}"><span>${r.name}</span><span>${r.support.toFixed(1)}%／衆院${r.seats}</span></div>`).join("")}</div>`;
 }
 const actions=[
  {id:"speech",name:"街頭演説",desc:"注目度と支持率を上げる。",cost:80,run(){S.attention+=8;S.support+=rnd(.05,.18);S.members+=Math.round(rnd(80,260));return "駅前で演説した。くらしの不安をなくす訴えに、足を止める人が増えた。"}},
@@ -98,7 +103,8 @@ function election(kind){
  }else if(kind==="upper"){
   const seats=clamp(Math.round(S.support/2.4+rnd(-.4,.8)),0,12);S.upper+=seats;S.support+=.6;msg=`参院選で比例${seats}議席を得た。`;
  }else if(kind==="lower"){
-  const seats=clamp(Math.round(S.support*7+S.branches*.7+S.local*.25+(S.dpp>=2?8:0)+rnd(-8,12)),0,180);S.lower=seats;
+  const total=S.support+S.rivals.reduce((a,r)=>a+r.support,0);const seats=clamp(Math.round(465*(S.support/total)*1.15+S.branches*.4+S.local*.15+(S.dpp>=2?8:0)+rnd(-6,10)),0,240);S.lower=seats;
+  for(const r of S.rivals){r.seats=clamp(Math.round(465*(r.support/total)*rnd(.85,1.1)),0,300);}
   if(seats>=120){S.over=true;msg=`衆院選で${seats}議席を得た。連立交渉の中心となり、政権樹立へ進んだ。${S.short}政権の誕生である。`;}
   else if(seats>=45){S.over=true;msg=`衆院選で${seats}議席を得た。連立の要として政権入りし、政策を実現する立場になった。`;}
   else{S.over=true;msg=`衆院選は${seats}議席にとどまった。政権には届かなかったが、党は国会に残った。`;}
@@ -110,6 +116,7 @@ function nextMonth(){
  S.ap=2;S.attention=clamp(S.attention-3,0,100);
  S.support=clamp(S.support+(S.trust-50)*.002+(S.attention-25)*.002+rnd(-.05,.08),.2,35);
  S.members+=Math.round(S.support*rnd(20,70));S.funds+=Math.round(S.members*.012);
+ for(const r of S.rivals){r.support=clamp(r.support+rnd(-.25,.25)-(S.support>5?.03:0),.5,40);}
  const key=S.year+"-"+S.month;
  if(key==="2027-3")election("bye");
  else if(key==="2027-4")election("local");
