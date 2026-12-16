@@ -28,7 +28,7 @@ function newGame(key){
  const short=($("partyShort")?.value||"").trim()||p.short;
  const leader=($("leaderName")?.value||"").trim()||"党首";
  S={key,party,short,leader,axes:p.axes||[50,50,50,50,50],year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
- lower:0,lowerSMD:0,lowerPR:0,upper:0,local:0,candidates:10,female:32,avgAge:48,incumbent:12,election:{district:"single",ballot:"single",allocation:"dhondt",linkage:"parallel",unifiedList:false,districtCount:289,magnitude:1,prRatio:176/465},quota:465,upperElections:0,bill:null,systemStance:"multi",history:[p.support],rivals:[
+ lower:0,lowerSMD:0,lowerPR:0,upper:0,local:0,governors:0,mayors:0,localPower:10,candidates:10,female:32,avgAge:48,incumbent:12,election:{district:"single",ballot:"single",allocation:"dhondt",linkage:"parallel",unifiedList:false,districtCount:289,magnitude:1,prRatio:176/465},quota:465,upperQuota:248,upperElection:{districtSeats:74,prSeats:50,goku:true,specialFrame:true,allocation:"dhondt"},upperElections:0,bill:null,systemStance:"multi",history:[p.support],rivals:[
  {name:"自由民主党",stance:"two",axes:[65, 70, 35, 45, 40],support:28.5,seats:196},{name:"立憲民主党",stance:"two",axes:[35, 30, 45, 40, 35],support:11.5,seats:148},{name:"日本維新の会",stance:"two",axes:[75, 55, 45, 65, 60],support:8.5,seats:38},
  {name:"国民民主党",stance:"multi",axes:[50, 45, 40, 35, 55],support:7.5,seats:28},{name:"公明党",stance:"multi",axes:[45, 55, 40, 20, 30],support:4.5,seats:24},{name:"れいわ新選組",stance:"multi",axes:[15, 20, 55, 70, 75],support:3.5,seats:9},
  {name:"日本共産党",stance:"multi",axes:[10, 15, 60, 30, 35],support:3.0,seats:8},{name:"参政党",stance:"multi",axes:[45, 85, 80, 70, 80],support:3.2,seats:3},{name:"日本保守党",stance:"multi",axes:[60, 90, 85, 75, 70],support:1.8,seats:3},{name:"チームみらい",stance:"multi",axes:[60, 35, 45, 90, 85],support:1.2,seats:1},{name:"無所属・その他",stance:"multi",axes:[50, 50, 50, 50, 50],support:1.5,seats:7}
@@ -144,6 +144,18 @@ const actions=[
  {id:"prRatioUp",name:"比例の割合を増やす法案を出す",desc:"比例代表の枠を増やす。審議で割合が調整される。",cost:150,run(){startBill("prRatioUp");return "比例の割合を増やす法案を出した。";}},
  {id:"prRatioDown",name:"比例の割合を減らす法案を出す",desc:"比例代表の枠を減らす。審議で割合が調整される。",cost:150,run(){startBill("prRatioDown");return "比例の割合を減らす法案を出した。";}},
  {id:"quotaDown10",name:"議員定数を1割減らす法案を出す",desc:"身を切る改革として訴える。他党の反発は強い。",cost:200,run(){startBill("quotaDown10");return "議員定数を1割減らす法案を出した。";}},
+ {id:"upperGoku",name:"参院の合区を解消する法案を出す",desc:"合区をやめ、各県から選出する。",cost:150,run(){startBill("upperGoku");return "参院の合区を解消する法案を出した。";}},
+ {id:"upperFrame",name:"参院の特定枠を廃止する法案を出す",desc:"比例名簿の優先当選枠をなくす。",cost:150,run(){startBill("upperFrame");return "参院の特定枠を廃止する法案を出した。";}},
+ {id:"upperPRUp",name:"参院の比例を増やす法案を出す",desc:"参院の比例枠を増やし、選挙区枠を減らす。",cost:150,run(){startBill("upperPRUp");return "参院の比例を増やす法案を出した。";}},
+ {id:"upperQuotaDown",name:"参院の定数を減らす法案を出す",desc:"参院定数を減らす。",cost:150,run(){startBill("upperQuotaDown");return "参院の定数を減らす法案を出した。";}},
+ {id:"upperPRonly",name:"参院を全国比例のみにする法案を出す",desc:"選挙区を廃止し、全議席を比例にする。",cost:200,run(){startBill("upperPRonly");return "参院を全国比例のみにする法案を出した。";}},
+ {id:"upperPref",name:"参院を都道府県代表制にする法案を出す",desc:"各都道府県から同数を選出する。",cost:200,run(){startBill("upperPref");return "参院を都道府県代表制にする法案を出した。";}},
+ {id:"upperBlock",name:"参院をブロック制にする法案を出す",desc:"地域ブロックごとに選出する。",cost:200,run(){startBill("upperBlock");return "参院をブロック制にする法案を出した。";}},
+ {id:"upperSTV",name:"参院を単記移譲式にする法案を出す",desc:"順位を付けて投票し、票を移譲する。オーストラリア型。",cost:200,run(){startBill("upperSTV");return "参院を単記移譲式にする法案を出した。";}},
+ {id:"localElection",name:"地方選挙に候補者を立てる",desc:"首長と地方議会に候補者を立て、地方基盤を作る。",cost:250,run(){const g=Math.random()<.25?1:0;const m=Math.round(rnd(0,4));const l=Math.round(rnd(3,18));S.governors+=g;S.mayors+=m;S.local+=l;S.localPower=clamp(S.localPower+g*4+m+l*.15,0,100);return `地方選挙で知事${g}人、市町村長${m}人、地方議員${l}人が当選した。`;}},
+ {id:"upperIndirect",name:"参院を間接選挙にする法案を出す",desc:"地方議員などが選出する。地方基盤が強いほど有利。",cost:200,run(){startBill("upperIndirect");return "参院を間接選挙にする法案を出した。";}},
+ {id:"upperStateGov",name:"参院を自治体政府代表制にする法案を出す",desc:"知事などが代表を送る。知事が多いほど有利。",cost:200,run(){startBill("upperStateGov");return "参院を自治体政府代表制にする法案を出した。";}},
+ {id:"upperAppointed",name:"参院を任命制にする法案を出す",desc:"専門家などを任命する。政権に近いほど有利だが、信頼度は下がりやすい。",cost:200,run(){startBill("upperAppointed");return "参院を任命制にする法案を出した。";}},
  {id:"dpp",name:"他党と協議",desc:"支持層の好感度が高い政党と、選挙協力や票割りを話し合う。",cost:40,run(){const r=bestPartner();const fav=favorability(r);S.dpp++;S.union+=3;shiftFavorability(r,6);for(const o of S.rivals)if(o!==r&&partyDistance(o)>55)shiftFavorability(o,-1);
   if(fav>=60){S.trust+=2;S.support+=rnd(.03,.1);return `${r.name}と協議した。支持層の好感度${fav}で、党幹部も協力に前向きだった。票割りの話が進んだ。`;}
   if(fav>=45)return `${r.name}と協議した。支持層の好感度${fav}で、政策ごとの協力なら可能という感触だった。`;
@@ -181,7 +193,7 @@ function render(){
 function showTab(t){for(const id of ["tabMain","tabStats","tabParties"])$(id).style.display="none";$("tab"+t[0].toUpperCase()+t.slice(1)).style.display="block";window.scrollTo({top:0,behavior:"smooth"});}
 const billVectors={pr:[35,40,50,70,60],mid:[45,50,50,45,40],renyo:[40,45,50,60,55],runoff:[55,55,50,45,45],heiyo:[40,45,50,65,60],sainte:[35,40,50,70,60],unified:[40,45,50,65,60],goku:[45,60,55,35,30],nationwide:[45,40,45,80,80],parallel:[55,55,45,40,40],quotaUp:[40,45,50,55,50],quotaDown:[65,55,50,60,60],quotaPop:[55,50,50,55,55],quotaDownSMD:[40,45,50,65,60],quotaDownPR:[65,60,50,40,40],quotaDown10:[75,55,55,70,70],abolishSMD:[35,40,50,75,65],abolishPR:[65,65,50,35,35],restoreParallel:[55,55,45,40,40],restoreRenyo:[40,45,50,60,55],restoreHeiyo:[40,45,50,65,60],prRatioUp:[35,40,50,70,60],prRatioDown:[65,60,50,40,40]};
 function billAlignment(r,kind){const v=billVectors[kind]||[50,50,50,50,50];return clamp(1-vecDist(r.axes,v)/130,0,1);}
-function startBill(kind){const names={pr:"比例代表中心",mid:"中選挙区制",renyo:"連用制",runoff:"決選投票制",heiyo:"比例代表並用制",sainte:"修正サンラグ方式",unified:"比例統一名簿",goku:"参院合区解消",nationwide:"衆院比例全国一区化",parallel:"小選挙区比例代表並立制",quotaUp:"議員定数増",quotaDown:"議員定数減",quotaPop:"人口比の定数見直し",quotaDownSMD:"選挙区定数減",quotaDownPR:"比例定数減",abolishSMD:"選挙区廃止",abolishPR:"比例代表廃止",restoreParallel:"並立制で復活",restoreRenyo:"連用制で復活",restoreHeiyo:"並用制で復活",prRatioUp:"比例割合増",prRatioDown:"比例割合減",quotaDown10:"議員定数1割減"};
+function startBill(kind){const names={pr:"比例代表中心",mid:"中選挙区制",renyo:"連用制",runoff:"決選投票制",heiyo:"比例代表並用制",sainte:"修正サンラグ方式",unified:"比例統一名簿",goku:"参院合区解消",nationwide:"衆院比例全国一区化",parallel:"小選挙区比例代表並立制",quotaUp:"議員定数増",quotaDown:"議員定数減",quotaPop:"人口比の定数見直し",quotaDownSMD:"選挙区定数減",quotaDownPR:"比例定数減",abolishSMD:"選挙区廃止",abolishPR:"比例代表廃止",restoreParallel:"並立制で復活",restoreRenyo:"連用制で復活",restoreHeiyo:"並用制で復活",prRatioUp:"比例割合増",prRatioDown:"比例割合減",quotaDown10:"議員定数1割減",upperGoku:"参院合区解消",upperFrame:"参院特定枠廃止",upperPRUp:"参院比例増",upperQuotaDown:"参院定数減",upperPRonly:"参院全国比例のみ",upperPref:"参院都道府県代表制",upperBlock:"参院ブロック制",upperSTV:"参院単記移譲式",upperIndirect:"参院間接選挙",upperStateGov:"参院自治体政府代表制",upperAppointed:"参院任命制"};
  const sorted=[...S.rivals].sort((a,b)=>b.seats-a.seats);const top2=sorted.slice(0,2).reduce((a,r)=>a+r.seats,0);const twoParty=top2/S.quota;
  const opp=S.rivals.reduce((a,r)=>{
   const multiFav=["pr","mid","renyo","sainte","unified","nationwide","heiyo"];
@@ -214,11 +226,21 @@ function applyElectionBill(kind){
  }
  else if(kind==="goku"){}
 }
+function applyUpperBill(kind){
+ if(kind==="upperGoku")S.upperElection.goku=false;
+ else if(kind==="upperFrame")S.upperElection.specialFrame=false;
+ else if(kind==="upperPRUp"){S.upperElection.prSeats+=10;S.upperElection.districtSeats-=10;}
+ else if(kind==="upperQuotaDown"){S.upperQuota-=12;S.upperElection.districtSeats-=6;S.upperElection.prSeats-=6;}
+ else if(kind==="upperPRonly"){S.upperElection.prSeats=124;S.upperElection.districtSeats=0;}
+ else if(kind==="upperPref"){S.upperElection.districtSeats=124;S.upperElection.prSeats=0;S.upperElection.goku=false;}
+ else if(kind==="upperBlock"){S.upperElection.districtSeats=74;S.upperElection.prSeats=50;S.upperElection.goku=false;}
+ else if(["upperSTV","upperIndirect","upperStateGov","upperAppointed"].includes(kind)){S.upperElection.system=kind;}
+}
 function advanceBill(){
  if(!S.bill)return null; const b=S.bill;
  const power=S.lower+S.upper*1.5+S.support*4+S.trust*.6+S.dpp*18;
  b.progress+=clamp((power-b.opposition*.55)/8+rnd(-4,7),-8,22);
- if(b.progress>=100){for(const r of S.rivals)shiftFavorability(r,favorability(r)>=55?3:-3);if(b.kind==="quotaUp")S.quota=clamp(S.quota+Math.round(rnd(5,15)),300,600);else if(b.kind==="quotaDown")S.quota=clamp(S.quota-Math.round(rnd(5,15)),300,600);else if(b.kind==="quotaDown10")S.quota=clamp(Math.round(S.quota*.9),300,600);else if(b.kind==="quotaPop")S.quota=clamp(Math.round(S.quota*.96),300,600);else if(b.kind==="quotaDownSMD"){S.election.districtCount=Math.max(47,S.election.districtCount-Math.round(rnd(5,12)));S.quota=clamp(S.quota-Math.round(rnd(5,12)),300,600);}else if(b.kind==="quotaDownPR")S.quota=clamp(S.quota-Math.round(rnd(5,12)),300,600);else applyElectionBill(b.kind);S.bill=null;S.trust+=5;return `法案「${b.name}」が成立した。反発を押し切って、選挙制度が変わる。`;}
+ if(b.progress>=100){for(const r of S.rivals)shiftFavorability(r,favorability(r)>=55?3:-3);if(b.kind==="quotaUp")S.quota=clamp(S.quota+Math.round(rnd(5,15)),300,600);else if(b.kind==="quotaDown")S.quota=clamp(S.quota-Math.round(rnd(5,15)),300,600);else if(b.kind==="quotaDown10")S.quota=clamp(Math.round(S.quota*.9),300,600);else if(b.kind==="quotaPop")S.quota=clamp(Math.round(S.quota*.96),300,600);else if(b.kind==="quotaDownSMD"){S.election.districtCount=Math.max(47,S.election.districtCount-Math.round(rnd(5,12)));S.quota=clamp(S.quota-Math.round(rnd(5,12)),300,600);}else if(b.kind==="quotaDownPR")S.quota=clamp(S.quota-Math.round(rnd(5,12)),300,600);else if(b.kind.startsWith("upper"))applyUpperBill(b.kind);else applyElectionBill(b.kind);S.bill=null;S.trust+=5;return `法案「${b.name}」が成立した。反発を押し切って、選挙制度が変わる。`;}
  if(b.progress<=0){const ruling=[...S.rivals].sort((a,b)=>b.seats-a.seats)[0];for(const r of S.rivals)shiftFavorability(r,r===ruling?-4:favorability(r)>=55?3:-1);S.bill=null;S.trust-=4;return `法案「${b.name}」は廃案になった。反発が強く、押し切れなかった。`;}
  return `法案「${b.name}」は審議中。進み具合${Math.round(b.progress)}%。反発する勢力は約${b.opposition}議席分。`;
 }
@@ -232,7 +254,12 @@ function election(kind){
  }else if(kind==="local"){
   const won=clamp(Math.round(S.branches*1.1+S.support*2+rnd(-4,6)),0,80);S.local+=won;S.support+=.5;msg=`統一地方選で${won}人が当選した。国政選挙の票読みが見えてきた。`;
  }else if(kind==="upper"){
-  const seats=clamp(Math.round(S.support/2.4+rnd(-.4,.8)),0,12);S.upper+=seats;S.upperElections++;S.support+=.6;msg=`参院選で比例${seats}議席を得た。`;
+  const total=S.support+S.rivals.reduce((a,r)=>a+r.support,0);
+  const pr=Math.round(S.upperElection.prSeats*(S.support/total));
+  const localBonus=S.upperElection.system==="upperIndirect"?S.localPower/500:S.upperElection.system==="upperStateGov"?S.governors/100:S.upperElection.system==="upperAppointed"?(S.lower/465)*.25:S.upperElection.system==="upperSTV"?.06:0;
+  if(S.upperElection.system==="upperAppointed")S.trust=clamp(S.trust-3,0,100);
+  const dist=Math.round(S.upperElection.districtSeats*clamp((S.support/total)*1.4+(S.branches/47)*.08+localBonus,0,.8)*rnd(.85,1.1));
+  const seats=pr+dist;S.upper=Math.round(S.upper/2)+seats;S.upperElections++;S.support+=.6;msg=`参院選で選挙区${dist}議席、比例${pr}議席を得た。半数改選で、参院は合計${S.upper}議席になった。`;
  }else if(kind==="lower"){
   const total=S.support+S.rivals.reduce((a,r)=>a+r.support,0);
   const prTier=Math.round(S.quota*S.election.prRatio);
