@@ -88,7 +88,8 @@ let segments=[
  {name:"75歳以上",v:[42,72,50,25,18],w:.18,turnout:.68,volatility:.45,trait:"地域と対面の信頼が効く"}
 ];
 function segmentFit(){return segments.reduce((a,seg)=>a+seg.w*seg.turnout*Math.max(0,1-vecDist(S.axes,seg.v)/130),0)/segments.reduce((a,seg)=>a+seg.w*seg.turnout,0);}
-function distanceList(){return [...S.rivals].map(r=>({...r,d:partyDistance(r)})).sort((a,b)=>a.d-b.d).map(r=>`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #eef2f7"><span>${r.name}</span><span>距離 ${r.d}　${r.d<25?"協力しやすい":r.d<45?"条件次第":"協力は難しい"}</span></div>`).join("");}
+function favorability(r){return clamp(Math.round(72-partyDistance(r)*1.15+(S.trust-50)*.25),0,95);}
+function distanceList(){return [...S.rivals].map(r=>({...r,d:partyDistance(r),fav:favorability(r)})).sort((a,b)=>a.d-b.d).map(r=>`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #eef2f7"><span>${r.name}</span><span>距離 ${r.d}　支持層の好感度 ${r.fav}</span></div>`).join("");}
 function stats(){
  const items=[["支持率",S.support.toFixed(1)+"%"],["党員・サポーター",S.members.toLocaleString()+"人"],["資金",S.funds.toLocaleString()+"万円"],["地域支部",S.branches+"都府県"],
  ["衆院",S.lower+"議席"],["参院",S.upper+"議席"],["地方議員",S.local+"人"],["信頼度",Math.round(S.trust)]];
