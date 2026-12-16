@@ -78,7 +78,13 @@ function seatChart(){
  return `<svg viewBox="0 0 640 300" style="width:100%;height:auto;background:#f8fbff;border-radius:16px">${dots.join("")}<text x="320" y="278" text-anchor="middle" font-size="20" font-weight="800" fill="#101828">衆院 ${S.lower} / 465</text><text x="320" y="298" text-anchor="middle" font-size="14" fill="#667085">過半数 233</text></svg>
  <div style="display:flex;flex-wrap:wrap;gap:7px 13px;margin-top:10px;font-size:14px">${rows.map((r,i)=>`<span style="${r.me?"font-weight:800;color:var(--blue)":""}"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${r.me?"#1450a0":colors[(i+1)%colors.length]};margin-right:5px"></i>${r.name} ${r.seats}</span>`).join("")}</div>`;
 }
-function partyDistance(r){return Math.round(Math.sqrt(S.axes.reduce((a,v,i)=>a+(v-(r.axes||[50,50,50,50,50])[i])**2,0))/2.2);}
+const vecDist=(a,b)=>Math.sqrt(a.reduce((s,v,i)=>s+(v-b[i])**2,0));
+function partyDistance(r){return Math.round(vecDist(S.axes,r.axes||[50,50,50,50,50])/2.2);}
+const segments=[
+ {name:"働く世代",v:[35,45,40,35,45],w:.30},{name:"子育て・若年層",v:[30,30,45,75,80],w:.25},
+ {name:"保守・高齢層",v:[60,75,55,40,30],w:.25},{name:"改革・無党派層",v:[65,45,50,85,85],w:.20}
+];
+function segmentFit(){return segments.reduce((a,seg)=>a+seg.w*Math.max(0,1-vecDist(S.axes,seg.v)/130),0);}
 function distanceList(){return [...S.rivals].map(r=>({...r,d:partyDistance(r)})).sort((a,b)=>a.d-b.d).map(r=>`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #eef2f7"><span>${r.name}</span><span>距離 ${r.d}　${r.d<25?"協力しやすい":r.d<45?"条件次第":"協力は難しい"}</span></div>`).join("");}
 function stats(){
  const items=[["支持率",S.support.toFixed(1)+"%"],["党員・サポーター",S.members.toLocaleString()+"人"],["資金",S.funds.toLocaleString()+"万円"],["地域支部",S.branches+"都府県"],
@@ -152,7 +158,7 @@ function election(kind){
 function nextMonth(){
  S.month++;if(S.month>12){S.month=1;S.year++;}
  S.ap=2;S.attention=clamp(S.attention-3,0,100);
- S.support=clamp(S.support+(S.trust-50)*.002+(S.attention-25)*.002+rnd(-.05,.08),.2,35);
+ S.support=clamp(S.support+(segmentFit()-.55)*.25+(S.trust-50)*.002+(S.attention-25)*.002+rnd(-.05,.08),.2,35);
  S.members+=Math.round(S.support*rnd(20,70));S.funds+=Math.round(S.members*.012);
  for(const r of S.rivals){r.support=clamp(r.support+rnd(-.25,.25)-(S.support>5?.03:0),.5,40);}
  S.history.push(S.support); if(S.history.length>40)S.history.shift();
