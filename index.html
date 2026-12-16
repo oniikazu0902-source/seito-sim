@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>政党シミュレーション</title>
+<style>
+:root{--blue:#1450a0;--ink:#17202b;--mut:#64748b;--bg:#eef2f7;--card:#fff;--line:#dbe3ee;--good:#14804a;--bad:#c0392b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:760px;margin:0 auto;padding:16px 14px 48px}header{background:var(--blue);color:#fff;border-radius:16px;padding:20px}
+h1{margin:0;font-size:26px}.sub{opacity:.88;margin-top:6px;line-height:1.6}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:10px}.stat{background:#f7f9fc;border-radius:12px;padding:10px}.stat b{display:block;font-size:20px}.stat span{color:var(--mut);font-size:12px}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:12px;padding:12px 14px;cursor:pointer;text-align:left;width:100%}button:hover{border-color:var(--blue)}button:disabled{opacity:.45;cursor:default}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:560px){.grid{grid-template-columns:1fr}}
+.act b{display:block}.act small{color:var(--mut);line-height:1.5}.primary{background:var(--blue);color:#fff;border-color:var(--blue);text-align:center;font-weight:700}
+.log{white-space:pre-wrap;line-height:1.75}.mut{color:var(--mut)}input,select{font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px;width:100%;margin:6px 0 12px}
+.bar{height:8px;background:#e5ebf3;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--blue)}
+</style></head><body><div class="wrap">
+<header><h1 id="title">政党シミュレーション</h1><div class="sub">政党を立ち上げ、選挙を勝ち抜き、連立の要から政権を目指す。</div></header>
+<div id="app"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rnd=(a,b)=>a+Math.random()*(b-a);
+let S=null;
+const presets={
+ minsha:{name:"民主社会党",short:"民社党",desc:"民主社会主義。左右の全体主義を排し、現場で働く人から豊かになる。",support:0.8,trust:55,union:35,youth:30,elder:25},
+ center:{name:"中道改革党",short:"中道党",desc:"分断を避け、政策ごとに協力する包括政党。",support:1.0,trust:50,union:20,youth:35,elder:30},
+ conservative:{name:"保守国民党",short:"保守党",desc:"伝統と安全保障を重視し、経済成長を掲げる。",support:1.2,trust:45,union:10,youth:20,elder:45},
+ progressive:{name:"市民進歩党",short:"進歩党",desc:"格差是正と子育て支援を前面に出す革新政党。",support:1.1,trust:48,union:25,youth:45,elder:20}
+};
+function newGame(key){
+ const p=presets[key];
+ S={key,party:p.name,short:p.short,year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
+ lower:0,upper:0,local:0,union:p.union,youth:p.youth,elder:p.elder,policy:0,transparency:false,dpp:0,flags:{},log:"結党宣言を行った。左右の全体主義を排し、くらしの不安なき社会を目指す。",over:false};
+ render();
+}
+function dateStr(){return `${S.year}年${S.month}月`}
+function nextElection(){
+ const ev=[["補欠選挙",2027,3],["統一地方選",2027,4],["参院選",2028,7],["衆院選（任期満了）",2029,10]];
+ for(const e of ev){const m=(e[1]-S.year)*12+(e[2]-S.month);if(m>=0)return `${e[0]}まで${m}か月`}
+ return "政権交渉";
+}
+function stats(){
+ const items=[["支持率",S.support.toFixed(1)+"%"],["党員・サポーター",S.members.toLocaleString()+"人"],["資金",S.funds.toLocaleString()+"万円"],["地域支部",S.branches+"都府県"],
+ ["衆院",S.lower+"議席"],["参院",S.upper+"議席"],["地方議員",S.local+"人"],["信頼度",Math.round(S.trust)]];
+ return `<div class="card"><b>${dateStr()}</b>　<span class="mut">${nextElection()}／今月の行動 ${S.ap}回</span>
+ <div class="stats" style="margin-top:12px">${items.map(i=>`<div class="stat"><span>${i[0]}</span><b>${i[1]}</b></div>`).join("")}</div>
+ <div style="margin-top:12px" class="mut">労組との関係</div><div class="bar"><i style="width:${clamp(S.union,0,100)}%"></i></div>
+ <div style="margin-top:8px" class="mut">若年・子育て層</div><div class="bar"><i style="width:${clamp(S.youth,0,100)}%"></i></div>
+ <div style="margin-top:8px" class="mut">高齢層</div><div class="bar"><i style="width:${clamp(S.elder,0,100)}%"></i></div></div>`;
+}
+const actions=[
+ {id:"speech",name:"街頭演説",desc:"注目度と支持率を上げる。",cost:80,run(){S.attention+=8;S.support+=rnd(.05,.18);S.members+=Math.round(rnd(80,260));return "駅前で演説した。くらしの不安をなくす訴えに、足を止める人が増えた。"}},
+ {id:"union",name:"労組回り",desc:"民間労組の現役世代と関係を作る。",cost:50,run(){S.union+=7;S.members+=Math.round(rnd(60,180));return "民間労組を回った。春闘の結果を尊重し、賃上げに協力する姿勢が評価された。"}},
+ {id:"policy",name:"看板政策を発表",desc:"段階的ベーシックインカムを子育て・若年層から始める。",cost:120,run(){S.policy++;S.youth+=8;S.support+=rnd(.1,.25);S.elder-=2;return "段階的ベーシックインカムを発表した。子育て世帯と若年層の関心が高まったが、財源への疑問も出た。"}},
+ {id:"fund",name:"個人寄付を募る",desc:"クラファン型の寄付サイトで小口寄付を集める。",cost:0,run(){const g=Math.round((S.support*260+S.trust*8)*rnd(.7,1.3));S.funds+=g;return `個人寄付サイトで${g.toLocaleString()}万円が集まった。`}},
+ {id:"branch",name:"地域支部を作る",desc:"労組現役世代を中心に組織を広げる。",cost:300,run(){S.branches=clamp(S.branches+Math.round(rnd(1,3)),0,47);S.members+=Math.round(rnd(200,500));return "地域支部を増やした。地方選と国政選の足場が広がった。"}},
+ {id:"transparency",name:"政治資金を丸見えにする",desc:"寄付と支出を公開し、不信感を排除する。",cost:150,run(){S.transparency=true;S.trust+=10;S.attention+=5;return "政治資金の透明化ツールを導入した。潔癖さが信頼につながった。"}},
+ {id:"recruit",name:"候補者をネット公募",desc:"国政候補を募集し、落ちた人にもフォローを入れる。",cost:200,run(){S.attention+=6;S.members+=Math.round(rnd(150,420));S.trust+=3;return "候補者公募を行った。落選者にも個別に連絡し、地域活動への参加を案内した。"}},
+ {id:"dpp",name:"国民民主党と協議",desc:"労組と支持層の重なりを整理し、票割りを話し合う。",cost:40,run(){S.dpp++;S.union+=3;return S.dpp<3?"国民民主党と票割りの協議を進めた。比例統一名簿は時期を待つことになった。":"国民民主党との協議が深まった。将来の統一名簿も選択肢に残った。"}}
+];
+function render(){
+ if(!S){
+  $("app").innerHTML=`<div class="card"><h2>政党を選ぶ</h2><div class="grid">${Object.entries(presets).map(([k,p])=>`<button class="act" onclick="newGame('${k}')"><b>${p.name}</b><small>${p.desc}</small></button>`).join("")}</div></div>`;
+  return;
+ }
+ $("title").textContent=S.short+"シミュレーション";
+ if(S.over){$("app").innerHTML=stats()+`<div class="card"><div class="log">${S.log}</div><p><button class="primary" onclick="S=null;render()">最初から遊ぶ</button></p></div>`;return;}
+ $("app").innerHTML=stats()+`<div class="card"><div class="log">${S.log}</div></div>
+ <div class="card"><h2>今月の行動</h2><div class="grid">${actions.map((a,i)=>`<button class="act" ${S.ap<=0||S.funds<a.cost?"disabled":""} onclick="doAction(${i})"><b>${a.name}</b><small>${a.desc}<br>費用 ${a.cost}万円</small></button>`).join("")}</div>
+ <p><button class="primary" onclick="nextMonth()">翌月へ進む</button></p></div>`;
+}
+function doAction(i){const a=actions[i];if(S.ap<=0||S.funds<a.cost)return;S.ap--;S.funds-=a.cost;S.log=a.run();render();}
+function election(kind){
+ let msg="";
+ if(kind==="bye"){
+  const score=S.support*6+S.union*.25+S.youth*.2+S.attention*.15+rnd(-8,10);
+  if(score>42){S.lower+=1;S.support+=1.1;S.members+=3300;msg="補欠選挙で勝利した。初めて国会に議席を得た。";}
+  else{S.support+=.35;msg="補欠選挙は敗れたが、善戦が全国に報じられた。";}
+ }else if(kind==="local"){
+  const won=clamp(Math.round(S.branches*1.1+S.support*2+rnd(-4,6)),0,80);S.local+=won;S.support+=.5;msg=`統一地方選で${won}人が当選した。国政選挙の票読みが見えてきた。`;
+ }else if(kind==="upper"){
+  const seats=clamp(Math.round(S.support/2.4+rnd(-.4,.8)),0,12);S.upper+=seats;S.support+=.6;msg=`参院選で比例${seats}議席を得た。`;
+ }else if(kind==="lower"){
+  const seats=clamp(Math.round(S.support*7+S.branches*.7+S.local*.25+(S.dpp>=2?8:0)+rnd(-8,12)),0,180);S.lower=seats;
+  if(seats>=120){S.over=true;msg=`衆院選で${seats}議席を得た。連立交渉の中心となり、政権樹立へ進んだ。${S.short}政権の誕生である。`;}
+  else if(seats>=45){S.over=true;msg=`衆院選で${seats}議席を得た。連立の要として政権入りし、政策を実現する立場になった。`;}
+  else{S.over=true;msg=`衆院選は${seats}議席にとどまった。政権には届かなかったが、党は国会に残った。`;}
+ }
+ S.log=msg;S.funds=Math.max(0,S.funds-900);
+}
+function nextMonth(){
+ S.month++;if(S.month>12){S.month=1;S.year++;}
+ S.ap=2;S.attention=clamp(S.attention-3,0,100);
+ S.support=clamp(S.support+(S.trust-50)*.002+(S.attention-25)*.002+rnd(-.05,.08),.2,35);
+ S.members+=Math.round(S.support*rnd(20,70));S.funds+=Math.round(S.members*.012);
+ const key=S.year+"-"+S.month;
+ if(key==="2027-3")election("bye");
+ else if(key==="2027-4")election("local");
+ else if(key==="2028-7")election("upper");
+ else if(key==="2029-10")election("lower");
+ else if(S.year>=2028&&Math.random()<.035)election("lower");
+ else S.log=`${dateStr()}になった。${S.short}は支持率${S.support.toFixed(1)}%で、次の選挙へ向けて組織を固めている。`;
+ render();
+}
+render();
+</script></body></html>
