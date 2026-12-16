@@ -116,6 +116,10 @@ const actions=[
  {id:"reformPR",name:"比例代表中心の改革を訴える",desc:"小政党の票が議席に反映されやすくなる。既存の大政党は反発する。",cost:150,run(){S.reform="pr";S.trust+=3;S.support+=rnd(.05,.18);return "比例代表中心の選挙制度改革を訴えた。小政党の票を死票にしない主張が広がった。"}},
  {id:"reformMid",name:"中選挙区制への改革を訴える",desc:"1選挙区から複数当選する。地域の多様な声が残りやすい。",cost:150,run(){S.reform="mid";S.trust+=2;S.support+=rnd(.03,.14);return "中選挙区制への改革を訴えた。地域ごとの競争が強まる見通しになった。"}},
  {id:"reformRunoff",name:"連用制を訴える",desc:"小選挙区の得票を比例にも活かす。日本で検討されてきた制度。",cost:150,run(){S.reform="renyo";S.trust+=2;S.support+=rnd(.03,.14);return "連用制を訴えた。小選挙区で敗れても、得票が比例議席につながる形になった。"}},
+ {id:"reformRunoff",name:"決選投票制を訴える",desc:"過半数の支持を得た候補だけが勝つ。協力と票の集約が重要になる。",cost:150,run(){S.reform="runoff";S.trust+=2;S.support+=rnd(.03,.14);return "決選投票制を訴えた。他党との協力関係が選挙結果を左右するようになった。"}},
+ {id:"reformHeiyo",name:"比例代表並用制を訴える",desc:"小選挙区と比例を切り離し、比例の比重を高める。",cost:150,run(){S.reform="heiyo";S.trust+=2;S.support+=rnd(.03,.14);return "比例代表並用制を訴えた。死票を減らす主張が広がった。"}},
+ {id:"reformSainte",name:"修正サンラグ統一名簿を訴える",desc:"近い政党と比例名簿を統一し、票の分散を防ぐ。",cost:150,run(){S.reform="sainte";S.dpp+=1;S.support+=rnd(.03,.14);return "修正サンラグ方式の統一名簿を訴えた。近い政党との協力が進んだ。"}},
+ {id:"reformGoku",name:"参院の合区解消を訴える",desc:"地方の声を国会に届ける。地方支部が強いほど効く。",cost:150,run(){S.reform="goku";S.branches=clamp(S.branches+1,0,47);S.support+=rnd(.03,.14);return "参院の合区解消を訴えた。地方の支持が広がった。"}},
  {id:"dpp",name:"他党と協議",desc:"支持層の重なりを整理し、選挙協力や票割りを話し合う。",cost:40,run(){S.dpp++;S.union+=3;return S.dpp<3?"他党と票割りの協議を進めた。統一名簿は時期を待つことになった。":"他党との協議が深まった。将来の統一名簿も選択肢に残った。"}}
 ];
 function render(){
@@ -155,9 +159,9 @@ function election(kind){
   const seats=clamp(Math.round(S.support/2.4+rnd(-.4,.8)),0,12);S.upper+=seats;S.support+=.6;msg=`参院選で比例${seats}議席を得た。`;
  }else if(kind==="lower"){
   const total=S.support+S.rivals.reduce((a,r)=>a+r.support,0);
-  const prSeats=S.reform==="pr"?Math.round(300*(S.support/total)):S.reform==="renyo"?Math.round(176*(S.support/total)*1.25):Math.round(176*(S.support/total));
+  const prSeats=S.reform==="pr"?Math.round(300*(S.support/total)):S.reform==="renyo"?Math.round(176*(S.support/total)*1.25):S.reform==="heiyo"?Math.round(220*(S.support/total)):S.reform==="sainte"?Math.round(176*(S.support/total)*1.18):Math.round(176*(S.support/total));
   const smdRate=clamp((S.support/total)*1.7+(S.branches/47)*.12+(S.candidates/289)*.18+(S.dpp>=2?.04:0),0,.85);
-  const smdSeats=S.reform==="pr"?Math.min(S.candidates,Math.round(165*smdRate*rnd(.85,1.1))):S.reform==="mid"?Math.min(S.candidates,Math.round(289*clamp(smdRate*1.25,0,.9)*rnd(.85,1.1))):S.reform==="renyo"?Math.min(S.candidates,Math.round(289*smdRate*rnd(.85,1.1))):Math.min(S.candidates,Math.round(289*smdRate*rnd(.85,1.1)));
+  const smdSeats=S.reform==="pr"?Math.min(S.candidates,Math.round(165*smdRate*rnd(.85,1.1))):S.reform==="mid"?Math.min(S.candidates,Math.round(289*clamp(smdRate*1.25,0,.9)*rnd(.85,1.1))):S.reform==="runoff"?Math.min(S.candidates,Math.round(289*clamp(smdRate+(S.dpp>=2?.12:-.05),0,.9)*rnd(.85,1.1))):S.reform==="renyo"?Math.min(S.candidates,Math.round(289*smdRate*rnd(.85,1.1))):Math.min(S.candidates,Math.round(289*smdRate*rnd(.85,1.1)));
   const seats=prSeats+smdSeats;S.lower=seats;
   for(const r of S.rivals){r.seats=clamp(Math.round(465*(r.support/total)*rnd(.85,1.1)),0,300);}
   S.log=`衆院選の結果は、小選挙区${smdSeats}議席、比例${prSeats}議席、合計${seats}議席だった。`;
