@@ -38,7 +38,7 @@ function newGame(key){
  const short=($("partyShort")?.value||"").trim()||p.short;
  const leader=($("leaderName")?.value||"").trim()||"党首";
  S={key,party,short,leader,year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
- lower:0,upper:0,local:0,rivals:[
+ lower:0,upper:0,local:0,history:[p.support],rivals:[
  {name:"自由民主党",support:28.5,seats:196},{name:"立憲民主党",support:11.5,seats:148},{name:"日本維新の会",support:8.5,seats:38},
  {name:"国民民主党",support:7.5,seats:28},{name:"公明党",support:4.5,seats:24},{name:"れいわ新選組",support:3.5,seats:9},
  {name:"日本共産党",support:3.0,seats:8},{name:"参政党",support:3.2,seats:3},{name:"日本保守党",support:1.8,seats:3},{name:"チームみらい",support:1.2,seats:1}
@@ -51,6 +51,11 @@ function nextElection(){
  for(const e of ev){const m=(e[1]-S.year)*12+(e[2]-S.month);if(m>=0)return `${e[0]}まで${m}か月`}
  return "政権交渉";
 }
+function supportGraph(){
+ const h=S.history||[S.support]; const max=Math.max(5,...h)*1.15; const w=640,hh=150;
+ const pts=h.map((v,i)=>`${(i/Math.max(1,h.length-1))*w},${hh-(v/max)*hh}`).join(" ");
+ return `<svg viewBox="0 0 ${w} ${hh}" style="width:100%;height:150px;background:#f7f9fc;border-radius:12px"><polyline fill="none" stroke="#1450a0" stroke-width="4" points="${pts}"/>${h.map((v,i)=>`<circle cx="${(i/Math.max(1,h.length-1))*w}" cy="${hh-(v/max)*hh}" r="4" fill="#1450a0"/>`).join("")}<text x="10" y="22" fill="#64748b" font-size="16">最大 ${max.toFixed(1)}%</text><text x="10" y="${hh-10}" fill="#64748b" font-size="16">現在 ${S.support.toFixed(1)}%</text></svg>`;
+}
 function stats(){
  const items=[["支持率",S.support.toFixed(1)+"%"],["党員・サポーター",S.members.toLocaleString()+"人"],["資金",S.funds.toLocaleString()+"万円"],["地域支部",S.branches+"都府県"],
  ["衆院",S.lower+"議席"],["参院",S.upper+"議席"],["地方議員",S.local+"人"],["信頼度",Math.round(S.trust)]];
@@ -59,7 +64,8 @@ function stats(){
  <div style="margin-top:12px" class="mut">労組との関係</div><div class="bar"><i style="width:${clamp(S.union,0,100)}%"></i></div>
  <div style="margin-top:8px" class="mut">若年・子育て層</div><div class="bar"><i style="width:${clamp(S.youth,0,100)}%"></i></div>
  <div style="margin-top:8px" class="mut">高齢層</div><div class="bar"><i style="width:${clamp(S.elder,0,100)}%"></i></div>
- <h3>政党支持率</h3><div class="mut" style="margin-bottom:6px">議席は選挙のときだけ動きます。支持率は毎月動きます。</div>${[{name:S.short,support:S.support,seats:S.lower,me:true},...S.rivals].sort((a,b)=>b.support-a.support).map(r=>`<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eef2f7;${r.me?"font-weight:700;color:var(--blue)":""}"><span>${r.name}</span><span>${r.support.toFixed(1)}%／衆院${r.seats}</span></div>`).join("")}</div>`;
+ <h3>支持率の推移</h3>${supportGraph()}
+ <h3>政党支持率</h3><div class="mut" style="margin-bottom:6px">議席は選挙のときだけ動きます。支持率は毎月動きます。</div>${[{name:S.short,support:S.support,seats:S.lower,me:true},...S.rivals].sort((a,b)=>b.support-a.support).map(r=>`<div style="padding:6px 0;border-bottom:1px solid #eef2f7;${r.me?"font-weight:700;color:var(--blue)":""}"><div style="display:flex;justify-content:space-between"><span>${r.name}</span><span>${r.support.toFixed(1)}%／衆院${r.seats}</span></div><div class="bar" style="margin-top:4px"><i style="width:${clamp(r.support*3,0,100)}%;${r.me?"":"background:#94a3b8"}"></i></div></div>`).join("")}</div>`;
 }
 const actions=[
  {id:"speech",name:"街頭演説",desc:"注目度と支持率を上げる。",cost:80,run(){S.attention+=8;S.support+=rnd(.05,.18);S.members+=Math.round(rnd(80,260));return "駅前で演説した。くらしの不安をなくす訴えに、足を止める人が増えた。"}},
@@ -118,6 +124,7 @@ function nextMonth(){
  S.support=clamp(S.support+(S.trust-50)*.002+(S.attention-25)*.002+rnd(-.05,.08),.2,35);
  S.members+=Math.round(S.support*rnd(20,70));S.funds+=Math.round(S.members*.012);
  for(const r of S.rivals){r.support=clamp(r.support+rnd(-.25,.25)-(S.support>5?.03:0),.5,40);}
+ S.history.push(S.support); if(S.history.length>40)S.history.shift();
  const key=S.year+"-"+S.month;
  if(key==="2027-3")election("bye");
  else if(key==="2027-4")election("local");
