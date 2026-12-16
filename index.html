@@ -80,7 +80,7 @@ function seatChart(){
 }
 const vecDist=(a,b)=>Math.sqrt(a.reduce((s,v,i)=>s+(v-b[i])**2,0));
 function partyDistance(r){return Math.round(vecDist(S.axes,r.axes||[50,50,50,50,50])/2.2);}
-const segments=[
+let segments=[
  {name:"18〜29歳",v:[35,25,45,85,90],w:.14,turnout:.42,volatility:1.5,trait:"SNSで動きやすく、投票率は低め"},
  {name:"30〜44歳",v:[35,35,42,70,75],w:.20,turnout:.55,volatility:1.1,trait:"子育てと家計に敏感"},
  {name:"45〜59歳",v:[45,50,42,50,50],w:.24,turnout:.65,volatility:.8,trait:"賃金と雇用を重視"},
@@ -164,6 +164,7 @@ function nextMonth(){
  S.support=clamp(S.support+(segmentFit()-.55)*.25+(S.trust-50)*.002+(S.attention-25)*.002+rnd(-.05,.08),.2,35);
  S.members+=Math.round(S.support*rnd(20,70));S.funds+=Math.round(S.members*.012);
  for(const r of S.rivals){r.support=clamp(r.support+rnd(-.25,.25)-(S.support>5?.03:0),.5,40);}
+ if(S.month===1){for(const seg of segments){seg.v[3]=clamp(seg.v[3]+1.2,0,100);seg.v[4]=clamp(seg.v[4]+1.5,0,100);seg.turnout=clamp(seg.turnout+.008,0,.85);} }
  S.history.push(S.support); if(S.history.length>40)S.history.shift();
  const key=S.year+"-"+S.month;
  if(key==="2027-3")election("bye");
