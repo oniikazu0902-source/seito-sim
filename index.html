@@ -44,7 +44,7 @@ function newGame(key){
  const short=($("partyShort")?.value||"").trim()||p.short;
  const leader=($("leaderName")?.value||"").trim()||"党首";
  S={key,party,short,leader,axes:p.axes||[50,50,50,50,50],year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
- lower:0,upper:0,local:0,candidates:10,female:32,avgAge:48,incumbent:12,reform:"parallel",bill:null,history:[p.support],rivals:[
+ lower:0,upper:0,local:0,candidates:10,female:32,avgAge:48,incumbent:12,reform:"parallel",bill:null,systemStance:"multi",history:[p.support],rivals:[
  {name:"自由民主党",axes:[65, 70, 35, 45, 40],support:28.5,seats:196},{name:"立憲民主党",axes:[35, 30, 45, 40, 35],support:11.5,seats:148},{name:"日本維新の会",axes:[75, 55, 45, 65, 60],support:8.5,seats:38},
  {name:"国民民主党",axes:[50, 45, 40, 35, 55],support:7.5,seats:28},{name:"公明党",axes:[45, 55, 40, 20, 30],support:4.5,seats:24},{name:"れいわ新選組",axes:[15, 20, 55, 70, 75],support:3.5,seats:9},
  {name:"日本共産党",axes:[10, 15, 60, 30, 35],support:3.0,seats:8},{name:"参政党",axes:[45, 85, 80, 70, 80],support:3.2,seats:3},{name:"日本保守党",axes:[60, 90, 85, 75, 70],support:1.8,seats:3},{name:"チームみらい",axes:[60, 35, 45, 90, 85],support:1.2,seats:1}
@@ -126,6 +126,8 @@ const actions=[
  {id:"reformCampaign",name:"選挙運動の規制緩和を訴える",desc:"ネット選挙や戸別訪問など、訴え方の自由を広げる。",cost:100,run(){S.attention+=10;S.support+=rnd(.05,.16);return "選挙運動の規制緩和を訴えた。訴え方の自由が広がった。"}},
  {id:"reformNationwide",name:"衆院比例の全国一区化を訴える",desc:"比例ブロックをやめ、全国の票をそのまま議席に反映する。",cost:150,run(){startBill("nationwide");S.support+=rnd(.03,.14);return "衆院比例の全国一区化を訴えた。地域による票の偏りが減る見通しになった。"}},
  {id:"reformEVote",name:"電子投票・記号式投票を訴える",desc:"投票しやすくし、投票率を上げる。",cost:150,run(){S.trust+=4;for(const seg of segments)seg.turnout=clamp(seg.turnout+.02,0,.9);return "電子投票と記号式投票を訴えた。投票率が上がる見通しになった。"}},
+ {id:"stanceMulti",name:"多党制志向を掲げる",desc:"多様な政党が議席を持つ政治を目指す。小政党と協力しやすい。",cost:0,run(){S.systemStance="multi";S.trust+=2;return "多党制志向を掲げた。小政党との協力が進みやすくなった。"}},
+ {id:"stanceTwo",name:"二大政党制志向を掲げる",desc:"政権交代可能な二大政党を目指す。大きな塊を作りやすい。",cost:0,run(){S.systemStance="two";S.support+=rnd(.03,.1);return "二大政党制志向を掲げた。政権交代への期待が高まった。"}},
  {id:"dpp",name:"他党と協議",desc:"支持層の重なりを整理し、選挙協力や票割りを話し合う。",cost:40,run(){S.dpp++;S.union+=3;return S.dpp<3?"他党と票割りの協議を進めた。統一名簿は時期を待つことになった。":"他党との協議が深まった。将来の統一名簿も選択肢に残った。"}}
 ];
 function render(){
@@ -153,7 +155,8 @@ function render(){
 }
 function showTab(t){for(const id of ["tabMain","tabStats","tabParties"])$(id).style.display="none";$("tab"+t[0].toUpperCase()+t.slice(1)).style.display="block";window.scrollTo({top:0,behavior:"smooth"});}
 function startBill(kind){const names={pr:"比例代表中心",mid:"中選挙区制",renyo:"連用制",runoff:"決選投票制",heiyo:"比例代表並用制",sainte:"修正サンラグ方式",unified:"比例統一名簿",goku:"参院合区解消",nationwide:"衆院比例全国一区化"};
- const opp=S.rivals.reduce((a,r)=>a+(partyDistance(r)>45?r.seats*.7:r.seats*.25),0);
+ const sorted=[...S.rivals].sort((a,b)=>b.seats-a.seats);const top2=sorted.slice(0,2).reduce((a,r)=>a+r.seats,0);const twoParty=top2/465;
+ const opp=S.rivals.reduce((a,r,i)=>a+(partyDistance(r)>45?r.seats*.7:r.seats*.25)+(twoParty>.55&&sorted.indexOf(r)<2?r.seats*.45:0),0)*(S.systemStance==="multi"?1:.82);
  S.bill={kind,name:names[kind]||kind,progress:15,opposition:Math.round(opp)};}
 function advanceBill(){
  if(!S.bill)return null; const b=S.bill;
