@@ -121,6 +121,11 @@ const actions=[
  {id:"reformSainte",name:"修正サンラグ方式を訴える",desc:"比例議席の配分方法を変え、小政党の票が議席に反映されやすくする。",cost:150,run(){S.reform="sainte";S.support+=rnd(.03,.14);return "修正サンラグ方式を訴えた。比例配分の公平さが争点になった。"}},
  {id:"reformUnified",name:"比例統一名簿を訴える",desc:"近い政党と比例名簿を統一し、票の分散を防ぐ。",cost:150,run(){S.reform="unified";S.dpp+=1;S.support+=rnd(.03,.14);return "比例統一名簿を訴えた。近い政党との協力が進んだ。"}},
  {id:"reformGoku",name:"参院の合区解消を訴える",desc:"地方の声を国会に届ける。地方支部が強いほど効く。",cost:150,run(){S.reform="goku";S.branches=clamp(S.branches+1,0,47);S.support+=rnd(.03,.14);return "参院の合区解消を訴えた。地方の支持が広がった。"}},
+ {id:"reformDeposit",name:"供託金引き下げを訴える",desc:"候補者を立てやすくし、新しい政党の参入を促す。",cost:100,run(){S.candidates=clamp(S.candidates+12,0,289);S.trust+=3;return "供託金引き下げを訴えた。候補者を立てやすくなった。"}},
+ {id:"reformAge",name:"被選挙権年齢引き下げを訴える",desc:"若い世代が国政に挑戦しやすくなる。",cost:100,run(){S.youth+=8;S.support+=rnd(.05,.16);return "被選挙権年齢引き下げを訴えた。若年層の関心が高まった。"}},
+ {id:"reformCampaign",name:"選挙運動の規制緩和を訴える",desc:"ネット選挙や戸別訪問など、訴え方の自由を広げる。",cost:100,run(){S.attention+=10;S.support+=rnd(.05,.16);return "選挙運動の規制緩和を訴えた。訴え方の自由が広がった。"}},
+ {id:"reformNationwide",name:"衆院比例の全国一区化を訴える",desc:"比例ブロックをやめ、全国の票をそのまま議席に反映する。",cost:150,run(){S.reform="nationwide";S.support+=rnd(.03,.14);return "衆院比例の全国一区化を訴えた。地域による票の偏りが減る見通しになった。"}},
+ {id:"reformEVote",name:"電子投票・記号式投票を訴える",desc:"投票しやすくし、投票率を上げる。",cost:150,run(){S.trust+=4;for(const seg of segments)seg.turnout=clamp(seg.turnout+.02,0,.9);return "電子投票と記号式投票を訴えた。投票率が上がる見通しになった。"}},
  {id:"dpp",name:"他党と協議",desc:"支持層の重なりを整理し、選挙協力や票割りを話し合う。",cost:40,run(){S.dpp++;S.union+=3;return S.dpp<3?"他党と票割りの協議を進めた。統一名簿は時期を待つことになった。":"他党との協議が深まった。将来の統一名簿も選択肢に残った。"}}
 ];
 function render(){
@@ -160,7 +165,7 @@ function election(kind){
   const seats=clamp(Math.round(S.support/2.4+rnd(-.4,.8)),0,12);S.upper+=seats;S.support+=.6;msg=`参院選で比例${seats}議席を得た。`;
  }else if(kind==="lower"){
   const total=S.support+S.rivals.reduce((a,r)=>a+r.support,0);
-  const prSeats=S.reform==="pr"?Math.round(300*(S.support/total)):S.reform==="renyo"?Math.round(176*(S.support/total)*1.25):S.reform==="heiyo"?Math.round(220*(S.support/total)):S.reform==="sainte"?Math.round(176*(S.support/total)*1.12):S.reform==="unified"?Math.round(176*(S.support/total)*1.18):Math.round(176*(S.support/total));
+  const prSeats=S.reform==="pr"?Math.round(300*(S.support/total)):S.reform==="renyo"?Math.round(176*(S.support/total)*1.25):S.reform==="heiyo"?Math.round(220*(S.support/total)):S.reform==="sainte"?Math.round(176*(S.support/total)*1.12):S.reform==="unified"?Math.round(176*(S.support/total)*1.18):S.reform==="nationwide"?Math.round(176*(S.support/total)*1.08):Math.round(176*(S.support/total));
   const smdRate=clamp((S.support/total)*1.7+(S.branches/47)*.12+(S.candidates/289)*.18+(S.dpp>=2?.04:0),0,.85);
   const smdSeats=S.reform==="pr"?Math.min(S.candidates,Math.round(165*smdRate*rnd(.85,1.1))):S.reform==="mid"?Math.min(S.candidates,Math.round(289*clamp(smdRate*1.25,0,.9)*rnd(.85,1.1))):S.reform==="runoff"?Math.min(S.candidates,Math.round(289*clamp(smdRate+(S.dpp>=2?.12:-.05),0,.9)*rnd(.85,1.1))):S.reform==="renyo"?Math.min(S.candidates,Math.round(289*smdRate*rnd(.85,1.1))):Math.min(S.candidates,Math.round(289*smdRate*rnd(.85,1.1)));
   const seats=prSeats+smdSeats;S.lower=seats;
