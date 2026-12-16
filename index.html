@@ -12,9 +12,9 @@ button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:1
 .act b{display:block}.act small{color:var(--mut);line-height:1.5}.primary{background:var(--blue);color:#fff;border-color:var(--blue);text-align:center;font-weight:700}
 .log{white-space:pre-wrap;line-height:1.75}.mut{color:var(--mut)}input,select{font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px;width:100%;margin:6px 0 12px}
 .bar{height:8px;background:#e5ebf3;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--blue)}
-</style></head><body><div class="wrap">
+.hud{position:sticky;top:0;z-index:5;background:#17202b;color:#fff;border-radius:0 0 14px 14px;padding:10px 14px;display:flex;gap:14px;flex-wrap:wrap;font-size:14px}.hud b{color:#9fc3ff}</style></head><body><div class="wrap">
 <header><h1 id="title">政党シミュレーション</h1><div class="sub">政党を立ち上げ、選挙を勝ち抜き、連立の要から政権を目指す。</div></header>
-<div id="app"></div>
+<div id="hud"></div><div id="app"></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -59,7 +59,7 @@ function stats(){
  <div style="margin-top:12px" class="mut">労組との関係</div><div class="bar"><i style="width:${clamp(S.union,0,100)}%"></i></div>
  <div style="margin-top:8px" class="mut">若年・子育て層</div><div class="bar"><i style="width:${clamp(S.youth,0,100)}%"></i></div>
  <div style="margin-top:8px" class="mut">高齢層</div><div class="bar"><i style="width:${clamp(S.elder,0,100)}%"></i></div>
- <h3>政党支持率</h3>${[{name:S.short,support:S.support,seats:S.lower,me:true},...S.rivals].sort((a,b)=>b.support-a.support).map(r=>`<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eef2f7;${r.me?"font-weight:700;color:var(--blue)":""}"><span>${r.name}</span><span>${r.support.toFixed(1)}%／衆院${r.seats}</span></div>`).join("")}</div>`;
+ <h3>政党支持率</h3><div class="mut" style="margin-bottom:6px">議席は選挙のときだけ動きます。支持率は毎月動きます。</div>${[{name:S.short,support:S.support,seats:S.lower,me:true},...S.rivals].sort((a,b)=>b.support-a.support).map(r=>`<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eef2f7;${r.me?"font-weight:700;color:var(--blue)":""}"><span>${r.name}</span><span>${r.support.toFixed(1)}%／衆院${r.seats}</span></div>`).join("")}</div>`;
 }
 const actions=[
  {id:"speech",name:"街頭演説",desc:"注目度と支持率を上げる。",cost:80,run(){S.attention+=8;S.support+=rnd(.05,.18);S.members+=Math.round(rnd(80,260));return "駅前で演説した。くらしの不安をなくす訴えに、足を止める人が増えた。"}},
@@ -86,6 +86,7 @@ function render(){
   return;
  }
  $("title").textContent=S.short+"シミュレーション";
+ $("hud").innerHTML=`<div class="hud"><span><b>${dateStr()}</b></span><span>支持率 ${S.support.toFixed(1)}%</span><span>衆院 ${S.lower}</span><span>参院 ${S.upper}</span><span>資金 ${S.funds.toLocaleString()}万円</span><span>${nextElection()}</span></div>`;
  if(S.over){$("app").innerHTML=stats()+`<div class="card"><div class="log">${S.log}</div><p><button class="primary" onclick="S=null;render()">最初から遊ぶ</button></p></div>`;return;}
  $("app").innerHTML=stats()+`<div class="card"><div class="log">${S.log}</div></div>
  <div class="card"><h2>今月の行動</h2><div class="grid">${actions.map((a,i)=>`<button class="act" ${S.ap<=0||S.funds<a.cost?"disabled":""} onclick="doAction(${i})"><b>${a.name}</b><small>${a.desc}<br>費用 ${a.cost}万円</small></button>`).join("")}</div>
