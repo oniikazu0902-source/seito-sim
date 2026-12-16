@@ -44,7 +44,7 @@ function newGame(key){
  const short=($("partyShort")?.value||"").trim()||p.short;
  const leader=($("leaderName")?.value||"").trim()||"党首";
  S={key,party,short,leader,axes:p.axes||[50,50,50,50,50],year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
- lower:0,upper:0,local:0,candidates:10,history:[p.support],rivals:[
+ lower:0,upper:0,local:0,candidates:10,reform:"parallel",history:[p.support],rivals:[
  {name:"自由民主党",axes:[65, 70, 35, 45, 40],support:28.5,seats:196},{name:"立憲民主党",axes:[35, 30, 45, 40, 35],support:11.5,seats:148},{name:"日本維新の会",axes:[75, 55, 45, 65, 60],support:8.5,seats:38},
  {name:"国民民主党",axes:[50, 45, 40, 35, 55],support:7.5,seats:28},{name:"公明党",axes:[45, 55, 40, 20, 30],support:4.5,seats:24},{name:"れいわ新選組",axes:[15, 20, 55, 70, 75],support:3.5,seats:9},
  {name:"日本共産党",axes:[10, 15, 60, 30, 35],support:3.0,seats:8},{name:"参政党",axes:[45, 85, 80, 70, 80],support:3.2,seats:3},{name:"日本保守党",axes:[60, 90, 85, 75, 70],support:1.8,seats:3},{name:"チームみらい",axes:[60, 35, 45, 90, 85],support:1.2,seats:1}
@@ -113,6 +113,9 @@ const actions=[
  {id:"tour",name:"全国行脚",desc:"地方を回り、集会と対話で地域の信頼を作る。ティサ型の戦い方。",cost:250,run(){S.branches=clamp(S.branches+1,0,47);S.elder+=4;S.support+=rnd(.08,.2);S.members+=Math.round(rnd(200,520));return "全国行脚を行った。地方の集会で、直接話を聞く姿勢が評価された。"}},
  {id:"rally",name:"大規模集会",desc:"青年・地域ネットワークを動員し、勢いを見せる。",cost:350,run(){S.attention+=15;S.youth+=7;S.support+=rnd(.1,.3);S.trust+=rnd(-3,1);return "大規模集会を開いた。音楽と演説で青年層が集まり、勢いが報じられた。"}},
  {id:"sovereignty",name:"主権と移民を訴える",desc:"既存政党への怒りを票に変える。支持は伸びるが反発も強い。",cost:80,run(){S.support+=rnd(.12,.35);S.elder+=5;S.trust-=4;S.youth-=2;return "主権と移民政策を訴えた。既存政党への不満層が動き、同時に批判も強まった。"}},
+ {id:"reformPR",name:"比例代表中心の改革を訴える",desc:"小政党の票が議席に反映されやすくなる。既存の大政党は反発する。",cost:150,run(){S.reform="pr";S.trust+=3;S.support+=rnd(.05,.18);return "比例代表中心の選挙制度改革を訴えた。小政党の票を死票にしない主張が広がった。"}},
+ {id:"reformMid",name:"中選挙区制への改革を訴える",desc:"1選挙区から複数当選する。地域の多様な声が残りやすい。",cost:150,run(){S.reform="mid";S.trust+=2;S.support+=rnd(.03,.14);return "中選挙区制への改革を訴えた。地域ごとの競争が強まる見通しになった。"}},
+ {id:"reformRunoff",name:"決選投票制を訴える",desc:"過半数の支持を得た候補だけが勝つ。協力と票の集約が重要になる。",cost:150,run(){S.reform="runoff";S.trust+=2;S.support+=rnd(.03,.14);return "決選投票制を訴えた。他党との協力関係が選挙結果を左右するようになった。"}},
  {id:"dpp",name:"他党と協議",desc:"支持層の重なりを整理し、選挙協力や票割りを話し合う。",cost:40,run(){S.dpp++;S.union+=3;return S.dpp<3?"他党と票割りの協議を進めた。統一名簿は時期を待つことになった。":"他党との協議が深まった。将来の統一名簿も選択肢に残った。"}}
 ];
 function render(){
@@ -152,9 +155,9 @@ function election(kind){
   const seats=clamp(Math.round(S.support/2.4+rnd(-.4,.8)),0,12);S.upper+=seats;S.support+=.6;msg=`参院選で比例${seats}議席を得た。`;
  }else if(kind==="lower"){
   const total=S.support+S.rivals.reduce((a,r)=>a+r.support,0);
-  const prSeats=Math.round(176*(S.support/total));
+  const prSeats=S.reform==="pr"?Math.round(300*(S.support/total)):Math.round(176*(S.support/total));
   const smdRate=clamp((S.support/total)*1.7+(S.branches/47)*.12+(S.candidates/289)*.18+(S.dpp>=2?.04:0),0,.85);
-  const smdSeats=Math.min(S.candidates,Math.round(289*smdRate*rnd(.85,1.1)));
+  const smdSeats=S.reform==="pr"?Math.min(S.candidates,Math.round(165*smdRate*rnd(.85,1.1))):S.reform==="mid"?Math.min(S.candidates,Math.round(289*clamp(smdRate*1.25,0,.9)*rnd(.85,1.1))):S.reform==="runoff"?Math.min(S.candidates,Math.round(289*clamp(smdRate+(S.dpp>=2?.12:-.05),0,.9)*rnd(.85,1.1))):Math.min(S.candidates,Math.round(289*smdRate*rnd(.85,1.1)));
   const seats=prSeats+smdSeats;S.lower=seats;
   for(const r of S.rivals){r.seats=clamp(Math.round(465*(r.support/total)*rnd(.85,1.1)),0,300);}
   S.log=`衆院選の結果は、小選挙区${smdSeats}議席、比例${prSeats}議席、合計${seats}議席だった。`;
