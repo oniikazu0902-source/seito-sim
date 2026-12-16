@@ -44,7 +44,7 @@ function newGame(key){
  const short=($("partyShort")?.value||"").trim()||p.short;
  const leader=($("leaderName")?.value||"").trim()||"党首";
  S={key,party,short,leader,axes:p.axes||[50,50,50,50,50],year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
- lower:0,upper:0,local:0,history:[p.support],rivals:[
+ lower:0,upper:0,local:0,candidates:10,history:[p.support],rivals:[
  {name:"自由民主党",axes:[65, 70, 35, 45, 40],support:28.5,seats:196},{name:"立憲民主党",axes:[35, 30, 45, 40, 35],support:11.5,seats:148},{name:"日本維新の会",axes:[75, 55, 45, 65, 60],support:8.5,seats:38},
  {name:"国民民主党",axes:[50, 45, 40, 35, 55],support:7.5,seats:28},{name:"公明党",axes:[45, 55, 40, 20, 30],support:4.5,seats:24},{name:"れいわ新選組",axes:[15, 20, 55, 70, 75],support:3.5,seats:9},
  {name:"日本共産党",axes:[10, 15, 60, 30, 35],support:3.0,seats:8},{name:"参政党",axes:[45, 85, 80, 70, 80],support:3.2,seats:3},{name:"日本保守党",axes:[60, 90, 85, 75, 70],support:1.8,seats:3},{name:"チームみらい",axes:[60, 35, 45, 90, 85],support:1.2,seats:1}
@@ -107,6 +107,7 @@ const actions=[
  {id:"fund",name:"個人寄付を募る",desc:"ネットで小口寄付を集める。",cost:0,run(){const g=Math.round((S.support*260+S.trust*8)*rnd(.7,1.3));S.funds+=g;return `個人寄付サイトで${g.toLocaleString()}万円が集まった。`}},
  {id:"branch",name:"地域支部を作る",desc:"労組現役世代を中心に組織を広げる。",cost:300,run(){S.branches=clamp(S.branches+Math.round(rnd(1,3)),0,47);S.members+=Math.round(rnd(200,500));return "地域支部を増やした。地方選と国政選の足場が広がった。"}},
  {id:"transparency",name:"政治資金を丸見えにする",desc:"寄付と支出を公開し、不信感を排除する。",cost:150,run(){S.transparency=true;S.trust+=10;S.attention+=5;return "政治資金の公開を進めた。透明性が信頼につながった。"}},
+ {id:"candidates",name:"候補者を増やす",desc:"小選挙区に立てる候補者を増やす。擁立が少ないと議席は伸びない。",cost:400,run(){const n=Math.round(rnd(8,20));S.candidates=clamp(S.candidates+n,0,289);return `候補者を${n}人増やし、合計${S.candidates}人になった。`}},
  {id:"recruit",name:"候補者をネット公募",desc:"国政候補を募集し、落ちた人にもフォローを入れる。",cost:200,run(){S.attention+=6;S.members+=Math.round(rnd(150,420));S.trust+=3;return "候補者公募を行った。応募者への連絡と地域活動への案内も行った。"}},
  {id:"sns",name:"SNSで直接訴える",desc:"既存メディアを通さず、動画とライブ配信で支持を広げる。",cost:60,run(){S.attention+=12;S.youth+=5;S.support+=rnd(.08,.28);S.trust+=rnd(-2,2);return "SNSで直接訴えた。既存政党に飽きた無党派層に届いた。"}},
  {id:"tour",name:"全国行脚",desc:"地方を回り、集会と対話で地域の信頼を作る。ティサ型の戦い方。",cost:250,run(){S.branches=clamp(S.branches+1,0,47);S.elder+=4;S.support+=rnd(.08,.2);S.members+=Math.round(rnd(200,520));return "全国行脚を行った。地方の集会で、直接話を聞く姿勢が評価された。"}},
@@ -150,8 +151,13 @@ function election(kind){
  }else if(kind==="upper"){
   const seats=clamp(Math.round(S.support/2.4+rnd(-.4,.8)),0,12);S.upper+=seats;S.support+=.6;msg=`参院選で比例${seats}議席を得た。`;
  }else if(kind==="lower"){
-  const total=S.support+S.rivals.reduce((a,r)=>a+r.support,0);const seats=clamp(Math.round(465*(S.support/total)*1.15+S.branches*.4+S.local*.15+(S.dpp>=2?8:0)+rnd(-6,10)),0,240);S.lower=seats;
+  const total=S.support+S.rivals.reduce((a,r)=>a+r.support,0);
+  const prSeats=Math.round(176*(S.support/total));
+  const smdRate=clamp((S.support/total)*1.7+(S.branches/47)*.12+(S.candidates/289)*.18+(S.dpp>=2?.04:0),0,.85);
+  const smdSeats=Math.min(S.candidates,Math.round(289*smdRate*rnd(.85,1.1)));
+  const seats=prSeats+smdSeats;S.lower=seats;
   for(const r of S.rivals){r.seats=clamp(Math.round(465*(r.support/total)*rnd(.85,1.1)),0,300);}
+  S.log=`衆院選の結果は、小選挙区${smdSeats}議席、比例${prSeats}議席、合計${seats}議席だった。`;
   if(seats>=120){S.over=true;msg=`衆院選で${seats}議席を得た。連立交渉の中心となり、政権樹立へ進んだ。${S.short}政権の誕生である。`;}
   else if(seats>=45){S.over=true;msg=`衆院選で${seats}議席を得た。連立の要として政権入りし、政策を実現する立場になった。`;}
   else{S.over=true;msg=`衆院選は${seats}議席にとどまった。政権には届かなかったが、党は国会に残った。`;}
