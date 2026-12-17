@@ -217,6 +217,25 @@
     }
     return { ok: true, placed };
   }
+  function autoPlaceUpper(S) { Sim.cache.touch(S);
+    const ec = Sim.people.officer(S, "ec"); if (!ec) return { ok: false, reason: "選挙対策委員長がいない" };
+    const skill = Sim.people.ability(ec, "campaign");
+    const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr).sort((a,b)=>b.popularity-a.popularity);
+    const districts = Sim.elections.upperDistricts(S), me = S.parties.player;
+    const ranked = districts.map(d => ({ d, s: Sim.elections.strength(S, me, d) })).sort((a,b)=>b.s-a.s);
+    const prN = Math.max(3, (Sim.elections.forecastUpper(S).res.blocks[0]?.parties.player?.seats || 0) + 2);
+    let placed = 0, pr = 0;
+    for (const c of free) {
+      if (pr < prN) { c.upperPr = true; pr++; placed++; continue; }
+      if (!ranked.length) break;
+      let idx = 0;
+      if (skill >= 7) { const j = ranked.findIndex(x => x.d.id === c.home || x.d.pref === c.home); idx = j >= 0 && j < 10 ? j : 0; }
+      else if (skill >= 4) idx = Math.min(ranked.length - 1, Sim.rng.int(S, 0, 2));
+      const { d } = ranked.splice(idx, 1)[0];
+      c.upperDistrict = d.id; placed++;
+    }
+    return { ok: true, placed };
+  }
   // 28.9 選挙前の点検。月を締める前に画面で見せる。状態は変えない
   // 返り値：{ kind, seats, cost, items: [{ level: "ok"|"warn"|"bad", text, fix }] }
   function readiness(S, kind) {
@@ -261,5 +280,5 @@
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
     for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
   }
-  Sim.campaign = { readiness, electionCost, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, boost, personById, cap };
+  Sim.campaign = { readiness, electionCost, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, boost, personById, cap };
 })();
