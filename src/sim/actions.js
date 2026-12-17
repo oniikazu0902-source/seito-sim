@@ -71,7 +71,7 @@
       run: S => { P(S).trust += 4; for (const g of S.segments) g.turnout = clamp(g.turnout + .005, 0, .85); } },
     // 資金・信頼
     { id: "fund", cat: "money", name: "個人寄付を募る", desc: "ネットで小口寄付を集める。支持率と信頼が高いほど集まる。", cost: () => 0, style: 60,
-      run: S => { const n = (P(S).actionHistory.fund || []).filter(t => S.t - t < 3 && t !== S.t).length; const g = Math.round((me(S).support * Data.TUNING.FUNDRAISE_SUPPORT + P(S).trust * Data.TUNING.FUNDRAISE_TRUST) * R(S, .7, 1.3) * Math.pow(.6, n)); Sim.partyFinance.earn(S, g, "fundraise"); S.log.push({ type: "fundraise", amount: g }); } },
+      run: S => { const n = (P(S).actionHistory.fund || []).filter(t => S.t - t < 3 && t !== S.t).length; const g = Math.round(Math.max(Data.TUNING.FUNDRAISE_MIN, (me(S).support * Data.TUNING.FUNDRAISE_SUPPORT + P(S).trust * Data.TUNING.FUNDRAISE_TRUST) * R(S, .7, 1.3)) * Math.pow(.6, n)); Sim.partyFinance.earn(S, g, "fundraise"); S.log.push({ type: "fundraise", amount: g }); } },
     { id: "transparency", cat: "money", name: "政治資金を丸見えにする", desc: "寄付と支出を公開する。1回目は信頼+10、以後は12か月に1回+2。", cost: () => 200,
       avail: S => P(S).transparencyAt !== null && S.t - P(S).transparencyAt < 12 ? "12か月に1回まで" : null,
       run: S => { P(S).trust += P(S).transparency ? 2 : 10; P(S).transparency = true; P(S).transparencyAt = S.t; P(S).attention += 5; } },
@@ -125,7 +125,7 @@
   // 行動ごとに、どの数値がどれだけ動くか（画面で見せるため。式は上の run と同じ値を書く）
   // [ラベル, 変化]。変化の先頭が「+」なら上がる、「−」なら下がる、「±」はどちらもある
   const FX = {
-    branch: [["支部", "+1"], ["党員", "+200〜500人"], ["毎月の支出", "−50万円"]],
+    branch: [["支部", "+1"], ["党員", "+200〜500人"], ["毎月の支出", "−（支部の段階による。29.4）"]],
     union: [["労組", "+7"], ["党員", "+60〜180人"]],
     candidates: [["候補者", "+2人"], ["毎月の支出", "−60万円"]],
     recruit: [["候補者", "+2〜4人"], ["注目", "+6"], ["信頼", "+3"], ["党員", "+150〜420人"]],

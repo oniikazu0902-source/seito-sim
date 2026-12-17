@@ -21,7 +21,19 @@ Data.TUNING = {
   HQ_PER_MP: 200,             // 29.4
   HQ_PER_SUPPORT: 400,        // 29.4
   CAMPAIGN_PER_SUPPORT: 2000, // 29.4 国政選挙の広報費（支持率1%あたり）
-  BRANCH_UPKEEP: 50,          // 29.4
+  HQ_SUPPORT_NO_SUBSIDY: 0.25, // 29.4 政党要件を満たさない党は、支持率の項を×0.25にする（交付金がないため）
+  DONATION_PER_SUPPORT: 60,   // 29.2 毎月の個人寄付（支持率1%あたり、信頼50のとき）
+  DONATION_BASE: 50,          // 29.2 毎月の個人寄付の基礎（結党を支える支持者の小口寄付）
+  FUNDRAISE_MIN: 1500,        // 29.2 個人寄付を募るの最低額
+  LOAN_MIN_LIMIT: 5000,       // 29.6 借入の上限の下限
+  // 29.4 支部の維持費（1支部あたり、万円/月）。支部あたりの党員数で段階を決める
+  BRANCH_TIERS: [
+    { upTo: 300, cost: 20, name: "小さな支部" },
+    { upTo: 1000, cost: 35, name: "地域の支部" },
+    { upTo: 3000, cost: 50, name: "県の拠点" },
+    { upTo: 10000, cost: 80, name: "大きな拠点" },
+    { upTo: Infinity, cost: 120, name: "巨大な拠点" },
+  ],
   CANDIDATE_UPKEEP: 30,       // 29.4
   DEPOSIT_SMD: 300,           // 29.4
   DEPOSIT_PR: 600,            // 29.4

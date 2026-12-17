@@ -177,7 +177,9 @@
   function fxTable(a, rf, cost, monthsOf) {
     const s = S(), P = s.player, me = s.parties.player, rows = (Sim.actions.FX[a.id] || []).map(([l, v]) => [l, v]);
     const now = { 支部: `${P.branches}/47`, 候補者: `${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）`, 注目: Math.round(P.attention), 信頼: Math.round(P.trust), 支持率: me.support.toFixed(2) + "%", 党員: fmt(P.members) + "人", 労組: Math.round(P.union), 若年層: Math.round(P.youth), 高齢層: Math.round(P.elder), 県議: fmt(me.local.prefAssembly) + "人", 借入: money(P.loan) + "円", 資金: money(P.funds) + "円", 結束: Math.round(P.cohesion) };
-    if (a.id === "fund") { const n = (P.actionHistory.fund || []).filter(t => s.t - t < 3).length; const m = (me.support * Data.TUNING.FUNDRAISE_SUPPORT + P.trust * Data.TUNING.FUNDRAISE_TRUST) * Math.pow(.6, n); rows[0] = ["資金", `+${money(m * .7)}〜${money(m * 1.3)}円`]; }
+    if (a.id === "branch") { const cur = Sim.partyFinance.branchTier(s), nx = Sim.partyFinance.branchTier(s, 1); rows[2] = ["毎月の支出", `−${money(nx.cost * (P.branches + 1) - cur.cost * P.branches)}円（${nx.name}：1支部${nx.cost}万円）`]; }
+    if (a.id === "branch" || a.id === "tour") { const cur = Sim.partyFinance.branchTier(s); now.支部 = `${P.branches}/47・${cur.name}（党員${fmt(cur.per)}人/支部、1支部${cur.cost}万円/月）`; }
+    if (a.id === "fund") { const n = (P.actionHistory.fund || []).filter(t => s.t - t < 3).length; const m = me.support * Data.TUNING.FUNDRAISE_SUPPORT + P.trust * Data.TUNING.FUNDRAISE_TRUST, k = Math.pow(.6, n), fl = Data.TUNING.FUNDRAISE_MIN; rows[0] = ["資金", `+${money(Math.max(fl, m * .7) * k)}〜${money(Math.max(fl, m * 1.3) * k)}円`]; }
     const body = rows.map(([l, v]) => `<div class="row"><span>${esc(l)}${now[l] !== undefined ? `<small class="mut">（いま ${now[l]}）</small>` : ""}</span><span class="${v[0] === "+" ? "up" : v[0] === "−" ? "down" : ""}">${esc(v)}</span></div>`).join("");
     const notes = [];
     if (rf < 1) notes.push(`3か月以内に同じ行動をしたため、効果は×${rf}になる（18.2）。`);
