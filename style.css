@@ -560,3 +560,54 @@ details.dres summary{cursor:pointer}
 @media (max-width:900px){.neg{grid-template-columns:1fr}.neg-col + .neg-col{border-left:0;padding-left:0;border-top:1.5px solid var(--paper-3);padding-top:14px}.neg-parties{flex-direction:row;flex-wrap:wrap;max-height:none}.neg-party{flex:1 1 140px}.neg-types{grid-template-columns:1fr}.neg-f{grid-template-columns:1fr}}
 .neg-side .row{align-items:baseline;gap:8px}.neg-side .row span:last-child{white-space:nowrap}
 .field label:has(> input[type="checkbox"]),.field label:has(> input[type="radio"]){display:flex;align-items:center;gap:8px;letter-spacing:0;color:var(--ink);font-size:13.5px;cursor:pointer}
+/* 候補者の選び手 */
+.pick-ov{z-index:70;align-items:flex-end;padding:0}
+.pick{background:var(--paper-hi);width:min(720px,100%);max-height:86vh;display:flex;flex-direction:column;border-top:4px solid var(--ink);box-shadow:0 -10px 30px rgba(29,27,23,.25)}
+@media (min-width:761px){.pick-ov{align-items:center;padding:4vh 12px}.pick{border:2px solid var(--ink);border-top-width:4px}}
+.pick-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 18px 10px}
+.pick-h h2{margin:0;font-size:18px}
+.pick-h p{margin:4px 0 0;font-size:12.5px;color:var(--ink-2)}
+.pick-list{overflow:auto;padding:4px 18px 18px;display:grid;gap:6px}
+.pick-card{display:grid;gap:3px;text-align:left;background:var(--paper);border:0;border-left:4px solid transparent;padding:11px 14px;font:inherit;cursor:pointer;color:var(--ink)}
+.pick-card:hover,.pick-card:focus-visible{background:#fff;border-left-color:var(--me);outline:0}
+.pick-card.on{border-left-color:var(--ink);background:#fff}
+.pick-card.clear{color:var(--down);font-weight:700}
+.pc-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pc-main b{font-size:16px}
+.pc-main em{font-style:normal;font-size:11px;font-weight:800;padding:1px 6px}
+.pc-main em.best{background:var(--me);color:#fff}
+.pc-main em.home{background:var(--ink);color:var(--paper)}
+.pc-main em.warn{background:none;color:var(--down);padding:0}
+.pc-sub{font-size:12px;color:var(--ink-2)}
+.pc-stats{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2)}
+.pc-stats b{color:var(--ink);font-size:14px;margin-left:3px}
+.pc-stats b.up{color:var(--up)}.pc-stats b.down{color:var(--down)}
+.pc-stats i{display:inline-block;width:70px;height:5px;background:var(--paper-3);margin:0 4px 2px 6px;vertical-align:middle}
+.pc-stats i em{display:block;height:100%;background:var(--ink)}
+.btn.sm.add{border-style:dashed}
+
+/* 枠線を減らし、大事なものを目立たせる（交渉画面） */
+.neg{gap:28px}
+.neg-col + .neg-col{border-left:0;padding-left:0}
+.neg-party{border:0;border-left:5px solid var(--pc);background:var(--paper);padding:8px 10px}
+.neg-party:hover{background:#fff}
+.neg-party.on{background:#fff;box-shadow:0 0 0 2px var(--ink)}
+.neg-type{border:0;background:var(--paper);padding:10px 12px}
+.neg-type:hover{background:#fff}
+.neg-type.on{background:#fff;box-shadow:0 0 0 2px var(--ink)}
+.neg-type .box{border-color:var(--ink-2)}
+.neg-side .info{border:0;background:none;padding:0}
+.neg-side .info .row{padding:5px 0;border-bottom:1px solid var(--paper-3)}
+.sheet2-f .btn.primary{font-size:15px;padding:12px 24px}
+@media (max-width:900px){.neg-col + .neg-col{border-top:0;padding-top:0}}
+
+/* 選挙ターン・擁立状況 */
+.tact{border:0;border-left:4px solid var(--ink);background:var(--paper-hi);padding:12px 14px}
+.tact.off{border-left-color:var(--paper-3);opacity:.6}
+.tact .info{border:0;background:none;padding:0}
+.cand{border:0;border-left:5px solid var(--pc);background:var(--paper-hi)}
+.cand.mine{box-shadow:0 0 0 2px var(--pc)}
+.cp-pips{display:inline-flex;gap:4px;vertical-align:middle;margin-left:6px}
+.cp-pips i{width:14px;height:14px;border:2px solid var(--me);border-radius:50%}
+.cp-pips i.on{background:var(--me)}
+.pick-h .btn{white-space:nowrap;flex:none}
