@@ -44,7 +44,7 @@
     const ids = new Set(districts.map(d => d.id)), out = {};
     const add = (did, c) => { if (ids.has(did)) (out[did] = out[did] || []).push(c); };
     for (const c of P(S).candidateList) if (c.district) add(c.district, c);
-    for (const m of P(S).legislators) if (m.house === "lower" && m.seatType === "smd" && m.district && !(out[m.district] || []).includes(m)) add(m.district, m);
+    for (const m of P(S).legislators) if (m.house === "lower" && m.district && !(out[m.district] || []).includes(m)) add(m.district, m);
     return out;
   }
   function upperPlacement(S) {
@@ -190,7 +190,7 @@
   // 衆院の選挙区から外す（現職は自分の選挙区から外せない）。配置したときに足した比例名簿の載せ方も外す
   function unplace(S, personId) {
     Sim.cache.touch(S);
-    const c = personById(S, personId); if (!c || c.house) return false;
+    const c = personById(S, personId); if (!c || (c.house && c.seatType !== "pr")) return false;
     c.district = null;
     for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId);
     return true;

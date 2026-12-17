@@ -143,7 +143,7 @@
     if (pf) ds = ds.filter(d => d.candidates.some(c => c.party === pf));
     if (onlyMe) ds = ds.filter(d => d.candidates.some(c => c.party === "player"));
     // 自党の、まだどこにも立てていない候補者（参院は、衆院の選挙区に立てていない人）
-    const free = s.player.candidateList.filter(c => house === "upper" ? !c.district && !c.upperDistrict : !c.district && !c.upperDistrict && !c.upperPr).sort((a, b) => b.popularity - a.popularity);
+    const free = [...s.player.candidateList.filter(c => house === "upper" ? !c.district && !c.upperDistrict : !c.district && !c.upperDistrict && !c.upperPr), ...(house === "lower" ? s.player.legislators.filter(m => m.house === "lower" && m.seatType === "pr" && !m.district) : [])].sort((a, b) => b.popularity - a.popularity);
     const rows = ds.map(d => {
       const inc = house === "lower" ? s.districtState[d.id]?.incumbent : null;
       const list = [...d.candidates].sort((a, b) => b.votes - a.votes);
@@ -175,7 +175,7 @@
     const out = [];
     for (const c of list.filter(c => c.party === "player" && c.personId)) {
       const p = Sim.campaign.personById(s, c.personId);
-      if (!p || p.house) continue; // 現職は自分の選挙区から外せない
+      if (!p || (p.house && p.seatType !== "pr")) continue; // 選挙区現職は自分の選挙区から外せない
       out.push(`<button class="btn ghost sm" data-act="${house === "upper" ? "slateUnplaceUp" : "unplace"}" data-id="${p.id}">${esc(p.name.split(" ")[0])}を外す</button>`);
     }
     const mineHere = list.some(c => c.party === "player");
@@ -195,7 +195,7 @@
       return `<button class="dcell ${st} ${V.pickD === d.id ? "on" : ""}" data-act="pickD" data-id="${esc(d.id)}" title="${esc(d.id)}"><b>${esc(d.id.replace(/^\D+/, ""))}</b><i style="background:${inc ? col(s, inc) : "#ccc"}"></i><small>${me ? esc(me.name.split(" ")[0]) : top ? esc(sn(s, top.party)) : ""}</small></button>`;
     }).join("");
     const unplaced = P.candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr);
-    const cands = [...P.legislators.filter(m => m.house === "lower"), ...P.candidateList].map(c => `<tr class="${V.pickC === c.id ? "me" : ""}"><td><button class="btn ghost" data-act="pickC" data-id="${c.id}">${esc(c.name)}</button>${c.house === "lower" ? `<span class="rel near">現職</span>` : ""}</td><td>${esc({ new: "新人", former: "元職", local: "地方議員", celebrity: "著名人", bureaucrat: "官僚" }[c.origin] || "現職")}</td><td>${esc(c.home || "")}</td><td>${Sim.people.shownAbility(c, "campaign")}</td><td>${c.popularity}</td><td>${esc(c.district || (c.seatType === "pr" ? "比例" : c.upperDistrict ? `参院 ${c.upperDistrict}` : c.upperPr ? "参院比例" : "未定"))}${c.district && !c.house ? ` <button class="btn ghost" data-act="unplace" data-id="${c.id}">外す</button>` : ""}</td></tr>`).join("");
+    const cands = [...P.legislators.filter(m => m.house === "lower"), ...P.candidateList].map(c => `<tr class="${V.pickC === c.id ? "me" : ""}"><td><button class="btn ghost" data-act="pickC" data-id="${c.id}">${esc(c.name)}</button>${c.house === "lower" ? `<span class="rel near">現職</span>` : ""}</td><td>${esc({ new: "新人", former: "元職", local: "地方議員", celebrity: "著名人", bureaucrat: "官僚" }[c.origin] || "現職")}</td><td>${esc(c.home || "")}</td><td>${Sim.people.shownAbility(c, "campaign")}</td><td>${c.popularity}</td><td>${esc(c.district || (c.seatType === "pr" ? "比例" : c.upperDistrict ? `参院 ${c.upperDistrict}` : c.upperPr ? "参院比例" : "未定"))}${c.district && (!c.house || c.seatType === "pr") ? ` <button class="btn ghost" data-act="unplace" data-id="${c.id}">外す</button>` : ""}</td></tr>`).join("");
     const sel = V.pickD ? (() => { const r = res.districts.find(x => x.id === V.pickD); return r ? `<div class="info"><b class="k">${esc(r.id)}（${esc(r.pref)}、定数${r.seats}）</b>${r.candidates.map(c => `<div class="row"><span><span class="dot" style="background:${col(s, c.party)}"></span>${esc(sn(s, c.party))} ${esc(c.name)}${c.party === "player" && c.personId && !Sim.campaign.personById(s, c.personId)?.house ? ` <button class="btn ghost" data-act="unplace" data-id="${c.personId}">この選挙区から外す</button>` : ""}</span><span>${fmt(c.votes)}票${c.won ? "（当選圏）" : ""}</span></div>`).join("")}${V.pickC ? `<button class="btn primary" data-act="place">${esc(Sim.campaign.personById(s, V.pickC)?.name)}をここに配置</button>` : `<p class="mut">候補者を選んでから配置する。</p>`}</div>` : ""; })() : "";
     const pacts = Sim.campaign.activePacts(s).map(pc => `<li>${esc(sn(s, pc.party))}：自党が${pc.weDrop.length}区、相手が${pc.theyDrop.length}区で降りる</li>`).join("");
     const deposit = (P.candidateList.filter(c => c.district).length + P.legislators.filter(m => m.house === "lower" && m.district).length) * (Data.TUNING.DEPOSIT_SMD + Data.TUNING.KOUNIN);
