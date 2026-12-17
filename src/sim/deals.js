@@ -59,6 +59,11 @@
 
   // 自党から持ちかける交渉（行動）。offer: {type, party, billId, theirBillId, changes, cat, pct, n}
   function negotiate(S, o) {
+    // 1回の会談で複数内容（協力と政策・法案など）を同時に持ちかける
+    if (Array.isArray(o.items) && o.items.length) {
+      const results = o.items.map(item => negotiate(S, { ...item, party: o.party }));
+      return { ok: results.some(r => r.ok), results };
+    }
     const r = S.parties[o.party]; if (!r) return { ok: false, reason: "相手がいない" };
     const bill = o.billId ? billById(S, o.billId) : null, theirBill = o.theirBillId ? billById(S, o.theirBillId) : null;
     if (["support", "cosponsor", "amend"].includes(o.type) && !bill) return { ok: false, reason: "自党の法案がない" };

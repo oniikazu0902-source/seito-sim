@@ -97,27 +97,27 @@
   // 23.5 交渉
   function negotiate() {
     const s = S(), f = F();
-    f.party = f.party || rivalsAlive()[0]; f.type = f.type || "trade";
+    f.party = f.party || rivalsAlive()[0]; f.negTypes = f.negTypes?.length ? f.negTypes : [f.type || "trade"]; const has = t => f.negTypes.includes(t);
     const ours = s.bills.filter(b => b.sponsor === "player"), theirs = s.bills.filter(b => b.sponsor === f.party);
     f.bill = f.bill || ours[0]?.id || ""; f.their = f.their || theirs[0]?.id || "";
     const types = [["support", "賛成依頼"], ["cosponsor", "連名の誘い"], ["trade", "取引（条件付き賛成）"], ["amend", "修正協議"], ["budgetChange", "予算の修正要求"], ["pact", "選挙協力"], ["bloc", "統一会派"], ["merge", "合流（相手を吸収）"]];
     let fields = "";
-    if (["support", "cosponsor", "trade", "amend"].includes(f.type)) fields += `<div class="field"><label>自党の法案</label>${sel("bill", [["", "なし"], ...ours.map(b => [b.id, b.name])], f.bill)}</div>`;
-    if (f.type === "trade") fields += `<div class="field"><label>相手の法案（自党が賛成する）</label>${sel("their", [["", "なし"], ...theirs.map(b => [b.id, b.name])], f.their)}</div>`;
-    if (f.type === "budgetChange") { f.cat = f.cat || "social"; f.pct = f.pct ?? 1; fields += `<div class="field"><label>分野</label>${sel("cat", Object.entries(Data.budgetCategories).map(([k, c]) => [k, c.name]), f.cat)}${sel("pct", [[1, "+1%"], [2, "+2%"], [-1, "−1%"], [-2, "−2%"]], f.pct)}</div>`; }
-    if (f.type === "pact") { f.n = f.n || 10; fields += `<div class="field"><label>互いに降ろす選挙区の数</label>${sel("n", [5, 10, 20, 30].map(n => [n, n + "区"]), f.n)}</div>`; }
-    const o = { type: f.type, party: f.party, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n };
-    const bill = s.bills.find(b => b.id === o.billId);
-    if (f.type === "amend" && bill) { o.changes = bill.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps })); }
-    let ev = { accept: false, score: -9, need: .1, reasons: ["条件をそろえる"] };
-    const ok = !["support", "cosponsor", "amend"].includes(f.type) || bill;
-    if (ok && (f.type !== "budgetChange" || s.budget?.bill)) ev = Sim.deals.evaluate(s, f.party, { ...o, bill, theirBill: s.bills.find(b => b.id === o.theirBillId) });
+    if (["support", "cosponsor", "trade", "amend"].some(has)) fields += `<div class="field"><label>自党の法案</label>${sel("bill", [["", "なし"], ...ours.map(b => [b.id, b.name])], f.bill)}</div>`;
+    if (has("trade")) fields += `<div class="field"><label>相手の法案（自党が賛成する）</label>${sel("their", [["", "なし"], ...theirs.map(b => [b.id, b.name])], f.their)}</div>`;
+    if (has("budgetChange")) { f.cat = f.cat || "social"; f.pct = f.pct ?? 1; fields += `<div class="field"><label>分野</label>${sel("cat", Object.entries(Data.budgetCategories).map(([k, c]) => [k, c.name]), f.cat)}${sel("pct", [[1, "+1%"], [2, "+2%"], [-1, "−1%"], [-2, "−2%"]], f.pct)}</div>`; }
+    if (has("pact")) { f.n = f.n || 10; fields += `<div class="field"><label>互いに降ろす選挙区の数</label>${sel("n", [5, 10, 20, 30].map(n => [n, n + "区"]), f.n)}</div>`; }
+    const bill = s.bills.find(b => b.id === f.bill);
+    const mk = type => { const o = { type, party: f.party, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n };
+      if (type === "amend" && bill) o.changes = bill.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps })); return o; };
+    const ok = f.negTypes.length && (!["support", "cosponsor", "amend"].some(has) || bill) && (!has("budgetChange") || s.budget?.bill);
+    const evs = ok ? f.negTypes.map(t => ({ t, ev: Sim.deals.evaluate(s, f.party, { ...mk(t), bill, theirBill: s.bills.find(b => b.id === f.their) }) })) : [];
+    const ev = evs[0]?.ev || { accept: false, score: -9, need: .1, reasons: ["条件をそろえる"] };
     const p = s.parties[f.party];
     const body = `<div class="fields"><div class="field"><label>相手</label>${sel("party", rivalsAlive().map(id => [id, `${s.parties[id].name}（衆${s.parties[id].lower}・参${s.parties[id].upperA + s.parties[id].upperB}）`]), f.party)}</div>
-      <div class="field"><label>種類</label>${sel("type", types, f.type)}</div>${fields}</div>
+      <div class="field"><label>内容（複数選べる）</label>${types.map(([k, t]) => `<label><input type="checkbox" data-f="negTypes" value="${k}" ${has(k) ? "checked" : ""}> ${t}</label>`).join("<br>")}</div>${fields}</div>
      <div class="info"><div class="row"><span>好感度</span><span>${Sim.state.favorability(s, p)}</span></div><div class="row"><span>自党への信用</span><span>${p.trustInUs.toFixed(2)}</span></div><div class="row"><span>協力関係</span><span>${Math.round(s.player.ties[f.party] || 0)}</span></div>
-      <div class="row"><span>相手の反応の見込み</span><span><b>${Sim.deals.chanceText(ev)}</b></span></div>${(ev.reasons || []).map(r => `<div class="mut">${esc(r)}</div>`).join("")}
-      ${f.type === "trade" ? `<div class="mut">取引に応じると、相手の法案に賛成する約束になる。破ると、その党の好感度−20、各党の信用が下がる。</div>` : ""}</div>`;
+      ${evs.map(({ t, ev }) => `<div class="row"><span>${esc(types.find(x => x[0] === t)[1])}の見込み</span><span><b>${Sim.deals.chanceText(ev)}</b></span></div>`).join("")}
+      ${has("trade") ? `<div class="mut">取引に応じると、相手の法案に賛成する約束になる。破ると、その党の好感度−20、各党の信用が下がる。</div>` : ""}</div>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("negotiate"));
     return shell("他党と交渉する", body, `<button class="btn primary" data-act="negGo" ${why || !ok ? "disabled" : ""}>持ちかける</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
   }
@@ -259,7 +259,7 @@
   function onInput(t) {
     const k = t.dataset.f; if (!k || !V.sheet) return false;
     const f = F();
-    if (k === "inv" || k === "members") { const set = new Set(f[k] || []); if (t.checked) set.add(t.value); else set.delete(t.value); f[k] = [...set]; }
+    if (k === "inv" || k === "members" || k === "negTypes") { const set = new Set(f[k] || []); if (t.checked) set.add(t.value); else set.delete(t.value); f[k] = [...set]; }
     else if (k === "want" || k === "ag") f[k] = [...t.selectedOptions].map(o => o.value).slice(0, k === "ag" ? 3 : 18);
     else if (k === "outside" || k === "threat") f[k] = t.checked;
     else if (k.startsWith("b-")) { f.d[k.slice(2)] = +t.value; }
@@ -282,7 +282,10 @@
       UI.game.exec(a, { _fromSheet: true, changes, funding, invite: f.inv }); if (V.dispatch?.tag !== "できなかった") V.sheet = null; UI.c.draw();
     },
     sysGo() { const f = F(); UI.game.exec("systemBill", { _fromSheet: true, key: f.key, invite: f.inv }); V.sheet = null; UI.c.draw(); },
-    negGo() { const s = S(), f = F(); const o = { _fromSheet: true, type: f.type, party: f.party, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n }; const b = s.bills.find(x => x.id === o.billId); if (f.type === "amend" && b) o.changes = b.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps })); UI.game.exec("negotiate", o); V.sheet = null; UI.c.draw(); },
+    negGo() { const s = S(), f = F(); const b = s.bills.find(x => x.id === f.bill);
+      const items = (f.negTypes || [f.type || "trade"]).map(type => { const o = { type, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n };
+        if (type === "amend" && b) o.changes = b.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps })); return o; });
+      UI.game.exec("negotiate", { _fromSheet: true, party: f.party, items }); V.sheet = null; UI.c.draw(); },
     budgetGo() { UI.game.exec("budget", { _fromSheet: true, draft: F().d }); V.sheet = null; UI.c.draw(); },
     offGo() { UI.game.exec("officers", { _fromSheet: true, plan: F().plan }); V.sheet = null; UI.c.draw(); },
     localGo() { const f = F(); UI.game.exec("localPlan", { _fromSheet: true, pref: +(document.querySelector('[data-f="pref"]')?.value ?? f.pref), muni: +(document.querySelector('[data-f="muni"]')?.value ?? f.muni) }); V.sheet = null; UI.c.draw(); },
