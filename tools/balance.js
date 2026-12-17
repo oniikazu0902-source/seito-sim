@@ -32,8 +32,9 @@ for (const difficulty of ["easy", "hard"]) {
         if (api.S.lastElection && api.S.lastElection.kind === "lower") break;
       }
       seats.push(api.S.lower); scores.push(api.reviewScore());
-      if (api.S.lower >= 45) coalition++;
-      if (api.S.lower >= 120) pm++;
+      // 仕様 12.3, 18.3 固定の議席目標では数えず、連立交渉の結果（S.government）で数える
+      if (api.S.government.coalition.includes(api.S.short)) coalition++;
+      if (api.S.government.pm === api.S.short) pm++;
     }
     seats.sort((a, b) => a - b);
     const avgScore = scores.reduce((a, v) => a + v, 0) / games;

@@ -201,7 +201,7 @@ function timelineHTML(){
   return `<div class="tl-flag ${e.kind==="local"?"l2":""} ${done?"done":""} ${e.kind==="lower"?"last":""}" style="left:${(i+.5)/N*100}%"><span>${t}</span></div>`;}).join("");
  const years=[[0,"2026"],[1,"2027"],[13,"2028"],[25,"2029"]].map(([i,y])=>`<span class="${y==="2026"?"y0":""}" style="left:${i/N*100}%">${y}</span>`).join("");
  return `<div class="tlwrap" aria-label="選挙までの年表"><div class="tl"><div class="tl-cells">${cells}</div>${flags}</div><div class="tl-years">${years}</div>
- ${S.year>=2028||cur>=10?`<p class="tl-note">点線の期間は、解散で衆院選が前倒しになることがある（毎月3〜4%）。衆院選が来ると、そこでゲームが決着する。</p>`:""}</div>`;
+ ${S.year>=2028||cur>=10?`<p class="tl-note">点線の期間は、解散で衆院選が前倒しになることがある（毎月3〜4%）。衆院選のあとは連立交渉で政権が決まり、政権に入ってもゲームは続く。</p>`:""}</div>`;
 }
 function tabsHTML(){
  const T=[["desk","本部"],["party","党勢"],["diet","国会・他党"],["system","選挙制度"]];
