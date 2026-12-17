@@ -11,6 +11,7 @@
     const mine = Sim.state.mpCount(me(S));
     const pending = S.bills.filter(b => b.stage !== "waiting" && b.voteAt <= S.t + 1 && (b.playerVote === null || b.playerVote === undefined));
     if (pending.length && (mine > 0 || pending.some(b => b.stage === "committee"))) return "未定の採決がある";
+    if (Sim.schedule.nextUnified(S) - S.t === 1 && !P(S).localPlan) return "統一地方選の擁立数が未定";
     return null;
   }
   const pendingVotes = S => S.bills.filter(b => b.stage !== "waiting" && b.stage !== "draft" && (b.playerVote === null || b.playerVote === undefined));
@@ -73,7 +74,7 @@
       const n = ym(S.t + 1);
       const next = S.schedule.pendingElection ? "lower" : S.t + 1 >= S.schedule.lowerElection ? "lower" : (n.m === 7 && n.y >= 2028 && (n.y - 2028) % 3 === 0) ? "upper" : null;
       S.schedule.campaignFor = next;
-      S.ap = S.government.pm === "player" ? 3 : 2;
+      S.ap = S.government.pm === "player" || Sim.schedule.nextUnified(S) - S.t <= 2 ? 3 : 2; // 統一地方選の前（2か月前と前月）は行動3回
     } },
     { id: "review", spec: "16章", run: S => { if (ym(S.t).m === 12) Sim.review.yearly(S); } },
     { id: "history", spec: "23章", run: S => {

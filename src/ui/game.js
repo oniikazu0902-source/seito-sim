@@ -42,7 +42,7 @@
   }
   // 右の列
   function dock() {
-    const s = S(), max = s.government.pm === "player" ? 3 : 2, bl = Sim.month.blocker(s);
+    const s = S(), max = s.government.pm === "player" || Sim.schedule.nextUnified(s) - s.t <= 2 ? 3 : 2, bl = Sim.month.blocker(s);
     const pips = [...Array(max)].map((_, i) => { const used = i >= s.ap; return `<span class="pip ${used ? "used" : ""}">${used ? "済" : ""}</span>`; }).join("");
     const hint = bl ? `${bl}。本部で決めてから月を締める。` : s.ap > 0 ? `あと${s.ap}つ行動できる。` : "行動枠を使い切った。月を締めて進める。";
     const label = bl ? "月を締められない" : s.ap === 0 ? "今月を締める" : V.confirmEnd ? `枠が${s.ap}つ残っています。締める？` : "今月を締める";
@@ -84,6 +84,7 @@
     const s = S(), out = [];
     if (s.talks) out.push(`<div class="decide urgent"><b>連立交渉</b><p>${s.talks.round}回目。${s.talks.offer ? `${esc(UI.text.pn(s, s.talks.offer.pm))}から連立の誘いが来ている。` : "自党から提案するか、この回を終えて他党の動きを見る。"}</p><button class="btn primary" data-act="sheet" data-k="talks">交渉の画面を開く</button></div>`);
     if (s.cabinetDraft) out.push(`<div class="decide urgent"><b>組閣</b><p>${s.government.pm === "player" ? "首相として閣僚を選ぶ。" : `自党に割り当てられた${s.government.posts.player || 0}つのポストの閣僚を選ぶ。`}</p><button class="btn primary" data-act="sheet" data-k="cabinet">組閣の画面を開く</button></div>`);
+    const nu = Sim.schedule.nextUnified(s); if (nu - s.t <= 2 && !s.player.localPlan) out.push(`<div class="decide urgent"><b>統一地方選の擁立が未定</b><p>${Sim.util.dateText(nu)}の統一地方選まであと${nu - s.t}か月。擁立数を決めないと県議・市町村議が0人になる。${nu - s.t === 1 ? "今月が最後の機会で、決めるまで月を締められない。" : ""}</p><button class="btn primary" data-act="sheet" data-k="local">擁立数を決める</button></div>`);
     for (const o of s.offers) out.push(offerHTML(o));
     for (const b of Sim.month.pendingVotes(s)) out.push(voteHTML(b));
     return out.length ? `<div class="sec"><div class="sec-h"><h2>決めること</h2><span class="meta">${out.length}件</span></div>${out.join("")}</div>` : "";
@@ -127,7 +128,7 @@
     if (P.loan) out.push(Sim.partyFinance.grace(s) ? { t: `借入が${money(P.loan)}円ある。政党交付金を受け取るまでは返済が猶予され、利息も信頼の低下もない。`, go: "fund" } : { t: `借入が${money(P.loan)}円ある。借入のあいだは信頼が毎月下がる。`, go: "repay" });
     const unplaced = P.candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr).length;
     if (unplaced && s.schedule.lowerElection - s.t <= 12) out.push({ t: `選挙区に配置していない候補者が${unplaced}人いる。選挙タブで配置する。`, tab: "campaign" });
-    if (ne && ne.kind === "local" && ne.t - s.t <= 2 && !P.localPlan) out.push({ t: "統一地方選が近い。擁立数を決めないと、地方議員が減る。", go: "localPlan" });
+    if (ne && ne.kind === "local" && ne.t - s.t <= 2 && !P.localPlan) out.unshift({ t: `統一地方選まであと${ne.t - s.t}か月。擁立数を決めないと、地方議員が0人になる。`, go: "localPlan" });
     if (s.schedule.campaignFor) out.push({ t: "この月を締めると、選挙戦（公示・序盤・中盤・終盤・投票）に入る。資金と候補者の配置を整えておく。", tab: "campaign" });
     if (P.legislators.length && !Object.keys(P.officers).length) out.push({ t: "党役員がいない。幹事長などを決めると、選挙と国会で効く。", go: "officers" });
     if (Sim.state.mpCount(me) > 0 && !s.bills.some(b => b.sponsor === "player")) out.push({ t: "自党の法案が審議されていない。看板政策を法案にして出せる。", go: "leverBill" });

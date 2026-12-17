@@ -209,7 +209,8 @@
   function lock(S, a, args) {
     if (!a) return "不明な行動";
     const ap = a.ap ?? 1;
-    if (a.cat !== "campaign" && S.ap < ap) return "今月の行動枠を使い切った";
+    const localLast = a.id === "localPlan" && Sim.schedule.nextUnified(S) - S.t === 1 && !P(S).localPlan;
+    if (a.cat !== "campaign" && S.ap < ap && !localLast) return "今月の行動枠を使い切った";
     // 議席0でも、要件を満たす他党の連名があれば法案は出せる（7.6）。提出時に要件で止まる。
     // 憲法改正の原案は、提出する議員が自党にいないと出せない（20.1）
     if (a.id === "amendment" && !hasSeats(S)) return "議席がないと憲法改正の原案は出せない";
@@ -223,7 +224,7 @@
     const a = byId(id), why = lock(S, a, args); if (why) return { ok: false, reason: why };
     Sim.cache.touch(S);
     const cost = a.cost(S, args);
-    if (a.cat === "campaign") Sim.electionTurn.useAction(S, id); else S.ap -= a.ap ?? 1;
+    if (a.cat === "campaign") Sim.electionTurn.useAction(S, id); else if (!(id === "localPlan" && Sim.schedule.nextUnified(S) - S.t === 1 && !P(S).localPlan && S.ap < (a.ap ?? 1))) S.ap -= a.ap ?? 1;
     if (cost) Sim.partyFinance.spend(S, cost, "action");
     if (a.style !== undefined) P(S).styleLog.push(a.style);
     const hist = P(S).actionHistory[id] || []; const recent = hist.filter(t => S.t - t < 3).length;
