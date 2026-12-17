@@ -528,3 +528,4 @@ details.dres summary{cursor:pointer}
 .ad-row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:10px 0;font-size:13px}
 .ad-pick{font-weight:700}
 .ad-pick select{margin-left:6px}
+.sys-genres{flex-wrap:wrap}.sys-genres .sub small{margin-left:5px;font-size:10.5px;opacity:.7}

@@ -89,11 +89,21 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   function systemBill() {
     const s = S(), f = F(); f.key = f.key || "pr"; f.inv = f.inv || [];
     const groups = { lower: "衆院", upper: "参院", rules: "国会法" };
-    const list = Object.entries(Data.systemBills).map(([k, d]) => { const why = Sim.systems.lockReason(s, k); return `<label class="opt ${why ? "locked" : ""}"><input type="radio" name="sys" data-f="key" value="${k}" ${f.key === k ? "checked" : ""} ${why ? "disabled" : ""}> <b>${esc(d.name)}</b>（${groups[d.house]}、制度効果 ${d.e > 0 ? "+" : ""}${d.e}）<small>${esc(d.desc)}${why ? `：${esc(why)}` : ""}</small></label>`; }).join("");
+    // 分類ごとに切り替えて見せる。使えない法案は分類の中で後ろに回す
+    const G = Data.systemBillGenres, inG = g => g.keys.filter(k => Data.systemBills[k]);
+    const missing = Object.keys(Data.systemBills).filter(k => !G.some(g => g.keys.includes(k)));
+    const genres = missing.length ? [...G, { id: "other", name: "その他", note: "", keys: missing }] : G;
+    f.genre = f.genre || (genres.find(g => g.keys.includes(f.key)) || genres[0]).id;
+    const cur = genres.find(g => g.id === f.genre) || genres[0];
+    const open = k => !Sim.systems.lockReason(s, k);
+    const gtabs = `<div class="subs sys-genres" role="tablist">${genres.map(g => { const n = inG(g).filter(open).length; return `<button class="sub" data-act="sysGenre" data-k="${g.id}" aria-pressed="${g.id === cur.id}">${esc(g.name)}<small>${n}</small></button>`; }).join("")}</div><p class="note">${esc(cur.note)}</p>`;
+    const keys = inG(cur).sort((a, b) => open(b) - open(a));
+    if (!keys.includes(f.key)) f.key = keys.find(open) || keys[0];
+    const list = keys.map(k => [k, Data.systemBills[k]]).map(([k, d]) => { const why = Sim.systems.lockReason(s, k); return `<label class="opt ${why ? "locked" : ""}"><input type="radio" name="sys" data-f="key" value="${k}" ${f.key === k ? "checked" : ""} ${why ? "disabled" : ""}> <b>${esc(d.name)}</b>（${groups[d.house]}、制度効果 ${d.e > 0 ? "+" : ""}${d.e}）<small>${esc(d.desc)}${why ? `：${esc(why)}` : ""}</small></label>`; }).join("");
     const seq0 = s.seq.bill; const b = Sim.bills.makeSystemBill(s, "player", f.key); s.seq.bill = seq0;
     const rows = rivalsAlive().map(id => { const sc = Sim.votes.score(s, s.parties[id], b); const ev = Sim.deals.evaluate(s, id, { type: "cosponsor", bill: b }); return `<tr><td>${esc(sn(s, id))}</td><td>${s.parties[id].lower}</td><td>${(Data.systemBills[f.key].house === "upper" ? s.parties[id].upperStance : s.parties[id].stance).toFixed(2)}</td><td>${sc.toFixed(2)} ${att(sc)}</td><td><label><input type="checkbox" data-f="inv" value="${id}" ${f.inv.includes(id) ? "checked" : ""}> 誘う（${Sim.deals.chanceText(ev)}）</label></td></tr>`; }).join("");
     const lo = Sim.votes.tally(s, { ...b, playerVote: "yes" }, "lower", { dry: true });
-    const body = `<div class="optlist">${list}</div><div class="info"><b class="k">票読み（衆院）</b>賛成${lo.yes}・反対${lo.no}・保留${lo.abstain}。制度観（0に近いほど比例重視）と議席の取り方で賛否が決まる（4.3）。</div>
+    const body = `${gtabs}<div class="optlist">${list}</div><div class="info"><b class="k">票読み（衆院）</b>賛成${lo.yes}・反対${lo.no}・保留${lo.abstain}。制度観（0に近いほど比例重視）と議席の取り方で賛否が決まる（4.3）。</div>
      <table class="ptable"><thead><tr><th>党</th><th>衆</th><th>制度観</th><th>判定値</th><th>連名</th></tr></thead><tbody>${rows}</tbody></table>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("systemBill"));
     return shell("選挙制度の法案を出す", body, `<button class="btn primary" data-act="sysGo" ${why ? "disabled" : ""}>提出する</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
@@ -298,6 +308,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   const done = (lines, tag = "行動の結果") => { V.sheet = null; if (lines) V.dispatch = { tag, lines }; UI.c.bump(); UI.c.save(); UI.c.draw(); };
   Object.assign(H, {
     sheet(d) { V.sheet = { kind: d.k }; UI.c.draw(); },
+    sysGenre(d) { const f = F(); f.genre = d.k; f.key = null; UI.c.draw(); },
     sheetClose() { if (V.sheet && ["talks", "cabinet"].includes(V.sheet.kind)) return; V.sheet = null; UI.c.draw(); },
     loadDraft(d) { const dr = S().player.drafts[+d.k], f = F(); f.c1 = dr.changes[0].lever; f.s1 = dr.changes[0].steps; f.c2 = dr.changes[1]?.lever || ""; f.s2 = dr.changes[1]?.steps || 1; UI.c.draw(); },
     billGo() {
