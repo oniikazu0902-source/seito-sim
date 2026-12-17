@@ -188,7 +188,7 @@
       for (const c of r.candidates) { res.parties[c.party].votesSmd += c.votes; if (c.won) res.parties[c.party].smd++; }
     }
     // 比例
-    const blocks = blockSeats(S), turnout = Sim.indicators.turnoutRate(S);
+    const blocks = blockSeats(S), turnout = Sim.indicators.turnoutRate(S), fillUsed = new Set();
     const ids = Sim.state.alive(S).filter(id => !S.parties[id].independent);
     for (const [bk, [bname, seats]] of Object.entries(blocks)) {
       const ds = bk === "nation" ? Data.districts : Data.districts.filter(d => d.block === bk);
@@ -207,7 +207,7 @@
       const pi = ids.indexOf("player");
       const elected = { player: [] };
       if (pi >= 0 && alloc[pi] > 0) {
-        const winners = Sim.campaign.prWinners(S, bk, res.districts, alloc[pi]);
+        const winners = Sim.campaign.prWinners(S, bk, res.districts, alloc[pi], fillUsed);
         elected.player = winners;
         if (winners.length < alloc[pi]) {
           const lack = alloc[pi] - winners.length; alloc[pi] = winners.length;

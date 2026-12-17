@@ -49,21 +49,42 @@
     return out;
   }
   // 28.4 比例名簿。重複立候補は同じ順位で、惜敗率の高い順
-  function prWinners(S, block, districts, n) {
-    const list = (P(S).prList[block] || []).map(e => ({ ...e, p: personById(S, e.id) })).filter(e => e.p);
+  // 28.4 衆院の比例名簿（ブロックごと）。選挙の計算と画面の両方で使う。状態は変えない
+  // 返り値：順位の順に並べた名簿。kind は "dual"（重複立候補）、"single"（比例単独）、"incumbent"（比例単独の現職）、"fill"（名簿が足りないときに自動で載る候補）
+  function prListView(S, block, districts, opts = {}) {
+    const ex = P(S).prExclude || [], inBlock = d => d.block === block || block === "nation";
+    const where = {}; for (const d of districts) if (inBlock(d)) for (const c of d.candidates) if (c.party === "player" && c.personId) where[c.personId] = { district: d.id, won: c.won, ratio: c.ratio };
+    const list = [];
+    for (const e of P(S).prList[block] || []) { const p = personById(S, e.id); if (p) list.push({ id: e.id, rank: e.rank, p, explicit: true }); }
     // 名簿に載せていない、そのブロックの選挙区の候補者は、重複立候補（1位）として扱う
-    for (const d of districts) if (d.block === block || block === "nation") for (const c of d.candidates) if (c.party === "player" && c.personId && !list.some(e => e.id === c.personId) && !(P(S).prExclude || []).includes(c.personId)) list.push({ id: c.personId, rank: 1, p: personById(S, c.personId) });
+    for (const id of Object.keys(where)) if (!list.some(e => e.id === id) && !ex.includes(id)) { const p = personById(S, id); if (p) list.push({ id, rank: 1, p, auto: true }); }
     // 比例単独の現職も名簿に入る
-    for (const m of P(S).legislators) if (m.house === "lower" && m.seatType === "pr" && m.prBlock === block && !list.some(e => e.id === m.id)) list.push({ id: m.id, rank: 1, p: m });
-    // まだ足りなければ、どこにも配置していない候補者を比例単独で載せる（名簿が空で議席を失わないように）
-    if (list.length < n) {
-      const used = P(S).prUsed = P(S).prUsed || [];
-      for (const c of P(S).candidateList) { if (list.length >= n) break; if (c.district || c.upperDistrict || c.upperPr || used.includes(c.id) || list.some(e => e.id === c.id)) continue; list.push({ id: c.id, rank: 2, p: c }); used.push(c.id); }
+    for (const m of P(S).legislators) if (m.house === "lower" && m.seatType === "pr" && m.prBlock === block && !m.district && !list.some(e => e.id === m.id) && !ex.includes(m.id)) list.push({ id: m.id, rank: 1, p: m, auto: true });
+    // 足りなければ、どこにも配置していない候補者を比例単独で載せる（名簿が空で議席を失わないように）
+    if (opts.fillTo && list.length < opts.fillTo) for (const c of P(S).candidateList) {
+      if (list.length >= opts.fillTo) break;
+      if (c.district || c.upperDistrict || c.upperPr || opts.used.has(c.id) || list.some(e => e.id === c.id) || ex.includes(c.id) || Object.values(P(S).prList).some(l => l.some(e => e.id === c.id))) continue;
+      list.push({ id: c.id, rank: 99, p: c, fill: true }); opts.used.add(c.id);
     }
-    const ratio = id => { for (const d of districts) for (const c of d.candidates) if (c.personId === id) return c.won ? -1 : c.ratio; return null; };
-    const eligible = list.map(e => ({ ...e, r: ratio(e.id) })).filter(e => e.r !== -1);
-    eligible.sort((a, b) => a.rank - b.rank || (b.r ?? 1) - (a.r ?? 1));
-    return eligible.slice(0, n).map(e => ({ id: e.id, name: e.p.name, dual: e.r !== null }));
+    const out = list.map(e => { const w = where[e.id]; return { id: e.id, name: e.p.name, rank: e.rank, kind: e.fill ? "fill" : w ? "dual" : e.p.house === "lower" ? "incumbent" : "single", district: w?.district || null, ratio: w ? (w.won ? null : w.ratio) : null, wonDistrict: !!(w && w.won), auto: !!e.auto }; });
+    // 同じ順位の重複立候補者は、惜敗率の高い順
+    out.sort((a, b) => a.rank - b.rank || (b.ratio ?? (b.kind === "dual" ? 0 : 101)) - (a.ratio ?? (a.kind === "dual" ? 0 : 101)));
+    return out;
+  }
+  function prWinners(S, block, districts, n, used = new Set()) {
+    return prListView(S, block, districts, { fillTo: n + (prListView(S, block, districts).filter(e => e.wonDistrict).length), used }).filter(e => !e.wonDistrict).slice(0, n).map(e => ({ id: e.id, name: e.name, dual: e.kind === "dual" }));
+  }
+  // 画面の操作
+  function removePr(S, id) {
+    Sim.cache.touch(S);
+    for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== id);
+    (P(S).prExclude = P(S).prExclude || []).includes(id) || P(S).prExclude.push(id);
+  }
+  function addPr(S, block, id, rank) {
+    Sim.cache.touch(S);
+    P(S).prExclude = (P(S).prExclude || []).filter(x => x !== id);
+    for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== id);
+    (P(S).prList[block] = P(S).prList[block] || []).push({ id, rank: Math.max(1, Math.round(rank || 1)) });
   }
   function upperPrWinners(S, n) {
     const cohort = Sim.elections.upperCohort(S);
@@ -107,7 +128,7 @@
     for (const c of P(S).candidateList) { c.district = null; }
     for (const m of keep) if (m.house === "lower" && m.seatType === "pr") m.prBlock = m.prBlock || Object.keys(P(S).prList).find(k => (P(S).prList[k] || []).some(e => e.id === m.id)) || null;
     P(S).legislators = keep;
-    P(S).prList = {}; P(S).prUsed = []; P(S).campaignBoost = {}; P(S).pacts = P(S).pacts.filter(pc => pc.until > S.t); P(S).mobilizedFor = null;
+    P(S).prList = {}; P(S).prExclude = []; P(S).campaignBoost = {}; P(S).pacts = P(S).pacts.filter(pc => pc.until > S.t); P(S).mobilizedFor = null;
     // 協定の履行（28.5）
     for (const pc of Sim.campaign.activePacts(S, true)) { Sim.state.addTies(S, pc.party, 20); pc.done = true; }
     Sim.people.syncCount(S);
@@ -156,7 +177,15 @@
     if (c.house === "upper") return false;
     c.district = districtId; c.upperDistrict = null; c.upperPr = false; c.placedAt = S.t; return true;
   }
-  function placeUpper(S, personId, districtId) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperDistrict = districtId || null; c.upperPr = false; c.district = null; for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId); return true; }
+  // 衆院の選挙区から外す（現職は自分の選挙区から外せない）。配置したときに足した比例名簿の載せ方も外す
+  function unplace(S, personId) {
+    Sim.cache.touch(S);
+    const c = personById(S, personId); if (!c || c.house) return false;
+    c.district = null;
+    for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId);
+    return true;
+  }
+  function placeUpper(S, personId, districtId) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperDistrict = districtId || null; if (districtId) c.upperPr = false; c.district = null; for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId); return true; }
   function setUpperPr(S, personId, on) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperPr = on; if (on) { c.upperDistrict = null; c.district = null; } return true; }
   function setPr(S, block, personId, rank) { Sim.cache.touch(S);
     const l = P(S).prList; for (const k of Object.keys(l)) l[k] = l[k].filter(e => e.id !== personId);
@@ -192,5 +221,5 @@
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
     for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
   }
-  Sim.campaign = { initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, boost, personById, cap };
+  Sim.campaign = { prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, boost, personById, cap };
 })();
