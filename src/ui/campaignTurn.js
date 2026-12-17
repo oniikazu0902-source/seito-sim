@@ -34,6 +34,7 @@
     return `${news ? `<details class="sec turn-news"><summary>月末の報告（${(V.turnNews || []).length}件）</summary><ul>${news}</ul></details>` : ""}
       <p class="turn-lead">公示の前に、候補者の配置と比例名簿を確定する。公示すると、供託金・公認料・広報費の<b>${money(cost)}円</b>を払い、配置は変えられなくなる。</p>
       ${checks}
+      <div class="ad-row">${UI.tabs.adPicker(s)}</div>
       <div class="turn-foot"><span>資金 ${money(s.player.funds)}円</span><button class="btn primary" data-act="turnKokuji">公示する（候補を確定する） →</button></div>
       <div id="turn-campaign">${UI.tabs.campaign()}</div>
       <div class="turn-foot"><span>資金 ${money(s.player.funds)}円</span><button class="btn primary" data-act="turnKokuji">公示する（候補を確定する） →</button></div>`;

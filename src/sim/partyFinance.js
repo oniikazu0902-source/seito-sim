@@ -10,7 +10,9 @@
   function log(S, key, amount, kind) { const b = P(S)[kind]; b[key] = (b[key] || 0) + amount; }
   function earn(S, amount, key) { P(S).funds += amount; log(S, key, amount, "income"); }
   function spend(S, amount, key) { P(S).funds -= amount; log(S, key, amount, "expense"); if (P(S).funds < 0) borrow(S); }
-  const limit = S => Math.max(T().LOAN_MIN_LIMIT, sum(P(S).financeLog.slice(-12).map(x => x.income)) / 2);
+  // 29.6 政党交付金を初めて受け取るまでは、借入の猶予（上限を広げ、利息・自動の返済・信頼の低下をなくす）
+  const grace = S => !P(S).subsidyStarted;
+  const limit = S => Math.max(grace(S) ? T().LOAN_GRACE_LIMIT : T().LOAN_MIN_LIMIT, sum(P(S).financeLog.slice(-12).map(x => x.income)) / 2);
   function borrow(S) {
     const need = -P(S).funds; if (need <= 0) return;
     const room = limit(S) - P(S).loan;
@@ -42,7 +44,7 @@
       branches: p.branches * branchTier(S).cost * Sim.state.orgK(S, "OPEN_BRANCH_COST"),
       candidates: p.candidateList.length * t.CANDIDATE_UPKEEP,
       thinkTank: p.thinkTank ? 300 : 0,
-      interest: p.loan * .01,
+      interest: grace(S) ? 0 : p.loan * .01,
     };
   }
   function monthlyIncome(S) {
@@ -59,10 +61,11 @@
   function monthly(S) {
     const p = P(S); p.income = {}; p.expense = {};
     for (const [k, v] of Object.entries(monthlyIncome(S))) if (v) earn(S, Math.round(v), k);
+    if (p.income.subsidy > 0) p.subsidyStarted = true;
     for (const [k, v] of Object.entries(monthlyCost(S))) if (v) spend(S, Math.round(v), k);
     if (p.acceptCorporate && S.levers.donation.value < 2) p.trust = clamp(p.trust - .3, 0, 100);
-    if (p.loan > 0 && p.funds > 0) repay(S, Math.min(p.loan, p.funds / 2));
-    if (p.loan > 0) p.trust = clamp(p.trust - .2, 0, 100);
+    if (!grace(S) && p.loan > 0 && p.funds > 0) repay(S, Math.min(p.loan, p.funds / 2));
+    if (!grace(S) && p.loan > 0) p.trust = clamp(p.trust - .2, 0, 100);
     if (p.funds < 0) Sim.deals.offer(S, { type: "debt", from: "player", dueAt: S.t });
     const inc = sum(Object.values(p.income)), exp = sum(Object.values(p.expense));
     p.financeLog.push({ t: S.t, income: inc, expense: exp, detailIn: { ...p.income }, detailOut: { ...p.expense } });
@@ -84,5 +87,5 @@
     const tin = sum(Object.values(income));
     return { year: y, income, expense, corporateShare: tin ? (income.corporate || 0) / tin : 0, funds: P(S).funds, loan: P(S).loan };
   }
-  Sim.partyFinance = { branchTier, meetsRequirement, earn, spend, canPay, borrow, repay, subsidyYear, monthlyCost, monthlyIncome, monthly, respondShortfall, yearReport, limit };
+  Sim.partyFinance = { grace, branchTier, meetsRequirement, earn, spend, canPay, borrow, repay, subsidyYear, monthlyCost, monthlyIncome, monthly, respondShortfall, yearReport, limit };
 })();
