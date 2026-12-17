@@ -190,3 +190,45 @@ ok("格差は選挙区人口から計算し、人口動態で動く（21.1）", 
   for (let i = 0; i < 120; i++) Sim.constitution.populationMonthly(S2);
   assert.ok(Sim.constitution.gap(S2, "lower") < g0, "分散投資で格差が縮む");
 });
+ok("借入の猶予（29.6）と広報費（28.10）", () => {
+  const S = Sim.state.newGame("center", { seed: 5, start: "zero" });
+  assert.ok(Sim.partyFinance.grace(S), "交付金を受け取るまでは猶予");
+  assert.strictEqual(Sim.partyFinance.limit(S) >= Data.TUNING.LOAN_GRACE_LIMIT, true);
+  S.player.loan = 10000; const tr = S.player.trust;
+  assert.strictEqual(Sim.partyFinance.monthlyCost(S).interest, 0);
+  Sim.partyFinance.monthly(S);
+  assert.ok(S.player.trust >= tr, "猶予中は信頼が下がらない");
+  assert.ok(Sim.campaign.adEffect(20000) > Sim.campaign.adEffect(5000) && Sim.campaign.adEffect(0) === 0);
+  Sim.campaign.setAdBudget(S, 0); const c0 = Sim.campaign.electionCost(S, "lower").cost;
+  Sim.campaign.setAdBudget(S, 10000); assert.strictEqual(Sim.campaign.electionCost(S, "lower").cost - c0, 10000);
+});
+ok("制度の変更と選挙区（12.1）：選挙区の議席は定数どおり、配置は新しい区に付け替わる", () => {
+  for (const k of Object.keys(Data.systemBills)) {
+    const S = Sim.state.newGame("center", { seed: 7 });
+    Sim.campaign.autoPlace(S);
+    Sim.systems.apply(S, k);
+    const ds = Sim.elections.buildDistricts(S), L = S.lowerSystem;
+    assert.strictEqual(ds.reduce((a, d) => a + d.seats, 0), Math.max(0, L.smdSeats), `${k}：選挙区の議席の合計`);
+    assert.strictEqual(new Set(ds.map(d => d.id)).size, ds.length, `${k}：選挙区の名前が重ならない`);
+    const ids = new Set(ds.map(d => d.id));
+    assert.ok(S.player.candidateList.every(c => !c.district || ids.has(c.district)), `${k}：配置した区が残っている`);
+  }
+});
+ok("比例の配分方式（12.2）", () => {
+  const A = (m, st) => Sim.elections.allocate([100, 60, 30], 5, m, st);
+  assert.deepStrictEqual(A("hare"), [3, 1, 1]);
+  assert.deepStrictEqual(A("droop"), [3, 1, 1]);
+  assert.deepStrictEqual(A("adams"), [2, 2, 1]);
+  assert.deepStrictEqual(A("sainteP"), [3, 1, 1]);
+  assert.deepStrictEqual(A("danish"), [2, 2, 1]);
+  assert.ok(A("imperiali")[0] >= 3 && A("imperiali")[2] === 0);
+  for (const m of Object.keys(Data.allocMethods)) {
+    assert.strictEqual(A(m).reduce((a, b) => a + b, 0), 5, m);
+    assert.strictEqual(A(m, [2, 0, 0]).reduce((a, b) => a + b, 0), 5, m + "（連用制）");
+  }
+  const S = Sim.state.newGame("center", { seed: 7 });
+  Sim.systems.apply(S, "threshold3");
+  const res = Sim.elections.forecastLower(S).res;
+  const prTotal = Object.values(res.parties).reduce((a, x) => a + x.pr, 0);
+  assert.strictEqual(prTotal, S.lowerSystem.prSeats, "阻止条項でも比例の議席は定数どおり");
+});
