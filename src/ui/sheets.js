@@ -89,11 +89,21 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   function systemBill() {
     const s = S(), f = F(); f.key = f.key || "pr"; f.inv = f.inv || [];
     const groups = { lower: "衆院", upper: "参院", rules: "国会法" };
-    const list = Object.entries(Data.systemBills).map(([k, d]) => { const why = Sim.systems.lockReason(s, k); return `<label class="opt ${why ? "locked" : ""}"><input type="radio" name="sys" data-f="key" value="${k}" ${f.key === k ? "checked" : ""} ${why ? "disabled" : ""}> <b>${esc(d.name)}</b>（${groups[d.house]}、制度効果 ${d.e > 0 ? "+" : ""}${d.e}）<small>${esc(d.desc)}${why ? `：${esc(why)}` : ""}</small></label>`; }).join("");
+    // 分類ごとに切り替えて見せる。使えない法案は分類の中で後ろに回す
+    const G = Data.systemBillGenres, inG = g => g.keys.filter(k => Data.systemBills[k]);
+    const missing = Object.keys(Data.systemBills).filter(k => !G.some(g => g.keys.includes(k)));
+    const genres = missing.length ? [...G, { id: "other", name: "その他", note: "", keys: missing }] : G;
+    f.genre = f.genre || (genres.find(g => g.keys.includes(f.key)) || genres[0]).id;
+    const cur = genres.find(g => g.id === f.genre) || genres[0];
+    const open = k => !Sim.systems.lockReason(s, k);
+    const gtabs = `<div class="subs sys-genres" role="tablist">${genres.map(g => { const n = inG(g).filter(open).length; return `<button class="sub" data-act="sysGenre" data-k="${g.id}" aria-pressed="${g.id === cur.id}">${esc(g.name)}<small>${n}</small></button>`; }).join("")}</div><p class="note">${esc(cur.note)}</p>`;
+    const keys = inG(cur).sort((a, b) => open(b) - open(a));
+    if (!keys.includes(f.key)) f.key = keys.find(open) || keys[0];
+    const list = keys.map(k => [k, Data.systemBills[k]]).map(([k, d]) => { const why = Sim.systems.lockReason(s, k); return `<label class="opt ${why ? "locked" : ""}"><input type="radio" name="sys" data-f="key" value="${k}" ${f.key === k ? "checked" : ""} ${why ? "disabled" : ""}> <b>${esc(d.name)}</b>（${groups[d.house]}、制度効果 ${d.e > 0 ? "+" : ""}${d.e}）<small>${esc(d.desc)}${why ? `：${esc(why)}` : ""}</small></label>`; }).join("");
     const seq0 = s.seq.bill; const b = Sim.bills.makeSystemBill(s, "player", f.key); s.seq.bill = seq0;
     const rows = rivalsAlive().map(id => { const sc = Sim.votes.score(s, s.parties[id], b); const ev = Sim.deals.evaluate(s, id, { type: "cosponsor", bill: b }); return `<tr><td>${esc(sn(s, id))}</td><td>${s.parties[id].lower}</td><td>${(Data.systemBills[f.key].house === "upper" ? s.parties[id].upperStance : s.parties[id].stance).toFixed(2)}</td><td>${sc.toFixed(2)} ${att(sc)}</td><td><label><input type="checkbox" data-f="inv" value="${id}" ${f.inv.includes(id) ? "checked" : ""}> 誘う（${Sim.deals.chanceText(ev)}）</label></td></tr>`; }).join("");
     const lo = Sim.votes.tally(s, { ...b, playerVote: "yes" }, "lower", { dry: true });
-    const body = `<div class="optlist">${list}</div><div class="info"><b class="k">票読み（衆院）</b>賛成${lo.yes}・反対${lo.no}・保留${lo.abstain}。制度観（0に近いほど比例重視）と議席の取り方で賛否が決まる（4.3）。</div>
+    const body = `${gtabs}<div class="optlist">${list}</div><div class="info"><b class="k">票読み（衆院）</b>賛成${lo.yes}・反対${lo.no}・保留${lo.abstain}。制度観（0に近いほど比例重視）と議席の取り方で賛否が決まる（4.3）。</div>
      <table class="ptable"><thead><tr><th>党</th><th>衆</th><th>制度観</th><th>判定値</th><th>連名</th></tr></thead><tbody>${rows}</tbody></table>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("systemBill"));
     return shell("選挙制度の法案を出す", body, `<button class="btn primary" data-act="sysGo" ${why ? "disabled" : ""}>提出する</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
@@ -101,16 +111,18 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   // 23.5 交渉
   function negotiate() {
     const s = S(), f = F();
-    f.party = f.party || rivalsAlive()[0]; f.negTypes = f.negTypes?.length ? f.negTypes : [f.type || "trade"]; const has = t => f.negTypes.includes(t);
+    f.party = f.party || rivalsAlive()[0]; f.negTypes = f.negTypes || [f.type || "trade"]; const has = t => f.negTypes.includes(t);
     const ours = s.bills.filter(b => b.sponsor === "player"), theirs = s.bills.filter(b => b.sponsor === f.party);
     f.bill = f.bill || ours[0]?.id || ""; f.their = f.their || theirs[0]?.id || "";
     const noSeats = Sim.state.mpCount(s.parties.player) === 0;
-    const types = [["support", "賛成依頼"], ["cosponsor", "連名の誘い"], ["trade", "取引（条件付き賛成）"], ["amend", "修正協議"], ["budgetChange", "予算の修正要求"], ["pact", "選挙協力"], ["bloc", "統一会派"], ["merge", "合流（相手を吸収）"]].filter(([k]) => !noSeats || ["cosponsor", "pact"].includes(k));
+    const ALL = [["support", "賛成依頼", "自党の法案に賛成してもらう"], ["cosponsor", "連名の誘い", "自党の法案に連名で加わってもらう（提出要件を満たせる）"], ["trade", "取引（条件付き賛成）", "相手の法案に賛成する代わりに、自党の法案に賛成してもらう"], ["amend", "修正協議", "自党の法案を1段階弱めて、賛成を取りつける"], ["budgetChange", "予算の修正要求", "予算案の分野の配分を変えさせる"], ["pact", "選挙協力", "次の衆院選で、互いに候補を降ろす"], ["bloc", "統一会派", "国会で同じ会派として動く"], ["merge", "合流（相手を吸収）", "相手の党を吸収する"]];
+    const types = ALL.filter(([k]) => !noSeats || ["cosponsor", "pact"].includes(k));
     let fields = "";
-    if (["support", "cosponsor", "trade", "amend"].some(has)) fields += `<div class="field"><label>自党の法案</label>${sel("bill", [["", "なし"], ...ours.map(b => [b.id, b.name])], f.bill)}</div>`;
-    if (has("trade")) fields += `<div class="field"><label>相手の法案（自党が賛成する）</label>${sel("their", [["", "なし"], ...theirs.map(b => [b.id, b.name])], f.their)}</div>`;
-    if (has("budgetChange")) { f.cat = f.cat || "social"; f.pct = f.pct ?? 1; fields += `<div class="field"><label>分野</label>${sel("cat", Object.entries(Data.budgetCategories).map(([k, c]) => [k, c.name]), f.cat)}${sel("pct", [[1, "+1%"], [2, "+2%"], [-1, "−1%"], [-2, "−2%"]], f.pct)}</div>`; }
-    if (has("pact")) { f.n = f.n || 10; fields += `<div class="field"><label>互いに降ろす選挙区の数</label>${sel("n", [5, 10, 20, 30].map(n => [n, n + "区"]), f.n)}</div>`; }
+    const fld = (label, control) => `<div class="neg-f"><span>${label}</span>${control}</div>`;
+    if (["support", "cosponsor", "trade", "amend"].some(has)) fields += fld("自党の法案", sel("bill", [["", "選ぶ"], ...ours.map(b => [b.id, b.name])], f.bill));
+    if (has("trade")) fields += fld("相手の法案（自党が賛成する）", sel("their", [["", "選ぶ"], ...theirs.map(b => [b.id, b.name])], f.their));
+    if (has("budgetChange")) { f.cat = f.cat || "social"; f.pct = f.pct ?? 1; fields += fld("予算の分野", sel("cat", Object.entries(Data.budgetCategories).map(([k, c]) => [k, c.name]), f.cat) + " " + sel("pct", [[1, "+1%"], [2, "+2%"], [-1, "−1%"], [-2, "−2%"]], f.pct)); }
+    if (has("pact")) { f.n = f.n || 10; fields += fld("互いに降ろす選挙区の数", sel("n", [5, 10, 20, 30].map(n => [n, n + "区"]), f.n)); }
     const bill = s.bills.find(b => b.id === f.bill);
     const mk = type => { const o = { type, party: f.party, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n };
       if (type === "amend" && bill) o.changes = bill.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps })); return o; };
@@ -118,13 +130,23 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     const evs = ok ? f.negTypes.map(t => ({ t, ev: Sim.deals.evaluate(s, f.party, { ...mk(t), bill, theirBill: s.bills.find(b => b.id === f.their) }) })) : [];
     const ev = evs[0]?.ev || { accept: false, score: -9, need: .1, reasons: ["条件をそろえる"] };
     const p = s.parties[f.party];
-    const body = `<div class="fields"><div class="field"><label>相手</label>${sel("party", rivalsAlive().map(id => [id, `${s.parties[id].name}（衆${s.parties[id].lower}・参${s.parties[id].upperA + s.parties[id].upperB}）`]), f.party)}</div>
-      <div class="field"><label>内容（複数選べる）</label>${types.map(([k, t]) => `<label><input type="checkbox" data-f="negTypes" value="${k}" ${has(k) ? "checked" : ""}> ${t}</label>`).join("<br>")}</div>${fields}</div>
-     <div class="info"><div class="row"><span>好感度</span><span>${Sim.state.favorability(s, p)}</span></div><div class="row"><span>自党への信用</span><span>${p.trustInUs.toFixed(2)}</span></div><div class="row"><span>協力関係</span><span>${Math.round(s.player.ties[f.party] || 0)}</span></div>
-      ${evs.map(({ t, ev }) => `<div class="row"><span>${esc(types.find(x => x[0] === t)[1])}の見込み</span><span><b>${Sim.deals.chanceText(ev)}</b></span></div>`).join("")}
-      ${has("trade") ? `<div class="mut">取引に応じると、相手の法案に賛成する約束になる。破ると、その党の好感度−20、各党の信用が下がる。</div>` : ""}</div>`;
+    const fav = Sim.state.favorability(s, p);
+    const partyList = rivalsAlive().sort((a, b) => Sim.state.mpCount(s.parties[b]) - Sim.state.mpCount(s.parties[a])).map(id => { const q = s.parties[id], fv = Sim.state.favorability(s, q);
+      return `<button class="neg-party ${id === f.party ? "on" : ""}" data-act="negParty" data-k="${id}" aria-pressed="${id === f.party}" style="--pc:${UI.c.col(s, id)}"><b>${esc(sn(s, id))}</b><small>衆${q.lower}・参${q.upperA + q.upperB}</small><i title="好感度 ${fv}"><em style="width:${Math.max(0, Math.min(100, fv))}%"></em></i></button>`; }).join("");
+    const typeList = types.map(([k, t, d]) => `<button class="neg-type ${has(k) ? "on" : ""}" data-act="negType" data-k="${k}" aria-pressed="${has(k)}"><span class="box">${has(k) ? "✓" : ""}</span><b>${t}</b><small>${d}</small></button>`).join("");
+    const chances = evs.map(({ t, ev }) => `<div class="row"><span>${esc(ALL.find(x => x[0] === t)[1])}</span><span><b>${Sim.deals.chanceText(ev)}</b></span></div>`).join("");
+    const body = `<div class="neg">
+      <section class="neg-col"><h3><span class="n">1</span>相手</h3><div class="neg-parties">${partyList}</div></section>
+      <section class="neg-col"><h3><span class="n">2</span>持ちかける内容<small>（複数選べる）</small></h3><div class="neg-types">${typeList}</div>
+        ${fields ? `<h3><span class="n">3</span>条件</h3><div class="neg-fields">${fields}</div>` : ""}</section>
+      <section class="neg-col neg-side"><h3>${esc(p.name)}</h3>
+        <div class="info"><div class="row"><span>好感度</span><span>${fav}</span></div><div class="row"><span>自党への信用</span><span>${p.trustInUs.toFixed(2)}</span></div><div class="row"><span>協力関係</span><span>${Math.round(s.player.ties[f.party] || 0)}</span></div></div>
+        <h3>受けてもらえる見込み</h3>
+        <div class="info">${chances || `<p class="note">${!f.negTypes.length ? "内容を選ぶと、見込みが出る。" : "条件の法案を選ぶと、見込みが出る。"}</p>`}</div>
+        ${has("trade") ? `<p class="note warn-note">取引に応じると、相手の法案に賛成する約束になる。破ると、その党の好感度−20、各党の自党への信用が下がる。</p>` : ""}</section></div>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("negotiate"));
-    return shell("他党と交渉する", body, `<button class="btn primary" data-act="negGo" ${why || !ok ? "disabled" : ""}>持ちかける</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
+    const need = why || (!f.negTypes.length ? "内容を1つ以上選ぶ" : !ok ? (has("budgetChange") && !s.budget?.bill ? "予算案がまだ出ていない" : "自党の法案を選ぶ") : "");
+    return shell("他党と交渉する", body, `<button class="btn primary" data-act="negGo" ${why || !ok ? "disabled" : ""}>${esc(sn(s, f.party))}に持ちかける</button>${need ? `<span class="why">${esc(need)}</span>` : ""}`, true);
   }
 
   // 公約の修正：5軸のつまみで調整し、今の党と支持層の位置を目印に出す
@@ -298,6 +320,9 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   const done = (lines, tag = "行動の結果") => { V.sheet = null; if (lines) V.dispatch = { tag, lines }; UI.c.bump(); UI.c.save(); UI.c.draw(); };
   Object.assign(H, {
     sheet(d) { V.sheet = { kind: d.k }; UI.c.draw(); },
+    negParty(d) { const f = F(); f.party = d.k; f.their = ""; UI.c.draw(); },
+    negType(d) { const f = F(), set = new Set(f.negTypes || []); set.has(d.k) ? set.delete(d.k) : set.add(d.k); f.negTypes = [...set]; UI.c.draw(); },
+    sysGenre(d) { const f = F(); f.genre = d.k; f.key = null; UI.c.draw(); },
     sheetClose() { if (V.sheet && ["talks", "cabinet"].includes(V.sheet.kind)) return; V.sheet = null; UI.c.draw(); },
     loadDraft(d) { const dr = S().player.drafts[+d.k], f = F(); f.c1 = dr.changes[0].lever; f.s1 = dr.changes[0].steps; f.c2 = dr.changes[1]?.lever || ""; f.s2 = dr.changes[1]?.steps || 1; UI.c.draw(); },
     billGo() {

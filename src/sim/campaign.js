@@ -30,9 +30,14 @@
     if (P(S).mobilizedFor === "next") x += Math.min(.03, (S.parties.player.local.prefAssembly + S.parties.player.local.muniAssembly) / 20000);
     const sg = Sim.people.officer(S, "sg"); if (sg) x += (Sim.people.ability(sg, "campaign") - 5) * .004;
     x += (S.parties.player.local.localPower || 0) / 100 * .06; // 22.3
-    return x;
+    return x + adBonus(S);
   }
-  const prBonus = S => (P(S).campaignBoost?.pr || 0) / 100;
+  // 28.10 広報費：選んだ額で、選挙区と比例の得票の比が上がる（額が大きいほど伸びは小さい）
+  const adBudget = S => P(S).adBudget ?? Data.TUNING.AD_DEFAULT;
+  const adEffect = amount => Data.TUNING.AD_MAX * (1 - Math.exp(-amount / Data.TUNING.AD_SCALE));
+  const adBonus = S => adEffect(adBudget(S));
+  function setAdBudget(S, amount) { Sim.cache.touch(S); P(S).adBudget = Math.max(0, Math.round(amount)); }
+  const prBonus = S => (P(S).campaignBoost?.pr || 0) / 100 + adBonus(S);
 
   // 衆院の配置：選挙区ID → 候補者の配列。現職の衆院議員は自分の選挙区に自動で立つ
   function lowerPlacement(S, districts) {
@@ -102,7 +107,10 @@
       smd = sum(Object.values(upperPlacement(S)).map(x => x.length));
       pr = P(S).candidateList.filter(c => c.upperPr).length + P(S).legislators.filter(m => m.house === "upper" && m.upperCohort === Sim.elections.upperCohort(S) && !m.upperDistrict).length;
     }
-    return { cost: smd * (T.DEPOSIT_SMD + T.KOUNIN) + pr * T.DEPOSIT_PR + dual * (T.DEPOSIT_PR / 2) + Math.round(S.parties.player.support * T.CAMPAIGN_PER_SUPPORT), smd, pr };
+    // 衆参同日の選挙では、広報費は衆院の側で1回だけ払う
+    const ad = kind === "upper" && S.electionTurn?.kinds?.includes("lower") ? 0 : adBudget(S);
+    const deposits = smd * (T.DEPOSIT_SMD + T.KOUNIN) + pr * T.DEPOSIT_PR + dual * (T.DEPOSIT_PR / 2);
+    return { cost: deposits + ad, deposits, ad, smd, pr };
   }
   function payDeposits(S, kind) {
     const { cost, smd, pr } = electionCost(S, kind);
@@ -226,8 +234,8 @@
     const prN = Math.max(3, (Sim.elections.forecastUpper(S).res.blocks[0]?.parties.player?.seats || 0) + 2);
     let placed = 0, pr = 0;
     for (const c of free) {
-      if (pr < prN) { c.upperPr = true; pr++; placed++; continue; }
-      if (!ranked.length) break;
+      // 選挙区を先に埋める。比例は残りの候補者で載せる
+      if (!ranked.length || (pr < prN && free.length - placed <= prN - pr)) { c.upperPr = true; pr++; placed++; continue; }
       let idx = 0;
       if (skill >= 7) { const j = ranked.findIndex(x => x.d.id === c.home || x.d.pref === c.home); idx = j >= 0 && j < 10 ? j : 0; }
       else if (skill >= 4) idx = Math.min(ranked.length - 1, Sim.rng.int(S, 0, 2));
@@ -280,5 +288,5 @@
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
     for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
   }
-  Sim.campaign = { readiness, electionCost, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, boost, personById, cap };
+  Sim.campaign = { readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, boost, personById, cap };
 })();
