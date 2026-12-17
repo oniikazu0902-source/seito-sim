@@ -1,0 +1,115 @@
+"use strict";
+// 仕様 22章 地方選挙と地方組織
+(() => {
+  const { clamp, sum, ym, tOf } = Sim.util;
+  // 22.2 地方組織（自党は支部の項に活動の傾向の係数、4.6）
+  function powerOf(S, p) {
+    const L = Data.LOCAL_TOTAL, l = p.local;
+    const branches = p.id === "player" ? S.player.branches : Math.min(47, p.lower / 4 + l.prefAssembly / 30);
+    const st = p.id === "player" ? (1 + (50 - S.player.style) / 200) : 1;
+    let v = l.prefAssembly / L.pref * 200 + l.muniAssembly / L.muni * 150 + l.governors * .8 + l.mayors * .01 + branches / 47 * 20 * st;
+    return clamp(v, 0, 100);
+  }
+  function initGovernors(S) {
+    S.governors = {};
+    for (const [pref] of Data.governorTerms) S.governors[pref] = Data.governorInit(pref).filter(id => S.parties[id]);
+    syncGovernorCounts(S);
+  }
+  function syncGovernorCounts(S) {
+    for (const id of Sim.state.alive(S)) S.parties[id].local.governors = 0;
+    for (const list of Object.values(S.governors)) for (const id of list) if (S.parties[id]) S.parties[id].local.governors++;
+  }
+  // 22.5 この月の知事選
+  function governorsAt(S, t) {
+    const d = ym(t);
+    return Data.governorTerms.filter(([, e]) => { const [y, m] = e.split("-").map(Number); return m === d.m && d.y >= y && (d.y - y) % 4 === 0; }).map(([p]) => p);
+  }
+  function ownChance(S, pref) {
+    const me = S.parties.player, incumbent = (S.governors[pref] || []).length > 0;
+    return clamp(.05 + me.local.localPower / 200 + me.support / 40 - (incumbent ? .25 : 0), .02, .8);
+  }
+  function rideChance(S, pref) { const lp = sum((S.governors[pref] || []).map(id => S.parties[id]?.local.localPower || 0)); return clamp(.5 + lp / 200, .5, .95); }
+  function governorElections(S) {
+    for (const pref of governorsAt(S, S.t)) {
+      const plan = S.player.governorPlans[pref]; delete S.player.governorPlans[pref];
+      let res = "kept", list = S.governors[pref] || [];
+      if (plan?.mode === "own") {
+        if (Sim.rng.chance(S, ownChance(S, pref))) { S.governors[pref] = ["player"]; res = "won"; } else res = "lost";
+      } else if (plan?.mode === "ride") {
+        if (Sim.rng.chance(S, rideChance(S, pref))) { S.governors[pref] = [...new Set([...list, "player"])]; res = "won"; } else { S.governors[pref] = []; res = "lost"; }
+      } else if (Sim.rng.chance(S, .1)) {
+        const top = Sim.state.rivals(S).sort((a, b) => S.parties[b].local.localPower - S.parties[a].local.localPower).slice(0, 2);
+        S.governors[pref] = top; res = "changed";
+      }
+      S.log.push({ type: "governor", pref, result: res, mode: plan?.mode || null });
+    }
+    syncGovernorCounts(S);
+  }
+  // 22.5 擁立・推薦の予約（2か月前から）
+  function planGovernor(S, pref, mode, withParty) {
+    const t0 = upcomingGovernorT(S, pref); if (t0 === null || t0 - S.t > 2 || t0 - S.t < 0) return { ok: false, reason: "知事選の2か月前から" };
+    S.player.governorPlans[pref] = { mode, with: withParty || null };
+    if (mode === "ride") { for (const id of S.governors[pref] || []) { if (S.parties[id]) Sim.state.shiftFav(S.parties[id], 5); Sim.state.addTies(S, id, 5); } }
+    return { ok: true };
+  }
+  function upcomingGovernorT(S, pref) { for (let t = S.t; t <= S.t + 48; t++) if (governorsAt(S, t).includes(pref)) return t; return null; }
+  // 22.5 市長選（全体の1/48が毎月改選）
+  function mayorsMonthly(S) {
+    const ids = Sim.state.alive(S), lp = sum(ids.map(id => S.parties[id].local.localPower)) || 1;
+    const region = S.government.pm === "player" ? Sim.cabinet.minister(S, "region") : null;
+    for (const id of ids) {
+      const p = S.parties[id], target = Data.LOCAL_TOTAL.mayors * .6 * p.local.localPower / lp;
+      p.local.mayors = Math.max(0, p.local.mayors + (target - p.local.mayors) / 48);
+      if (id === "player" && region) p.local.mayors += (region.coord / 50) * .1;
+    }
+  }
+  // 22.4 統一地方選
+  const isUnified = S => { const d = ym(S.t); return d.m === 4 && (d.y - 2027) % 4 === 0 && d.y >= 2027; };
+  function caps(S) { return { pref: S.player.branches * 8, muni: Math.floor(S.player.branches * 30 + S.player.members / 300) }; }
+  function rates(S) {
+    const me = S.parties.player, P = S.player, lp = me.local.localPower;
+    const perBranch = P.members / Math.max(1, P.branches);
+    const weak = perBranch < 500 ? .8 : 1; // 22.6
+    const add = P.union * .0005 + P.elder * .0005;
+    return {
+      pref: clamp(.15 + me.support * .04 + lp / 250 + perBranch / 20000 + add, .05, .85) * weak,
+      muni: clamp(.30 + me.support * .03 + lp / 300 + add, .10, .90) * weak,
+    };
+  }
+  function planLocal(S, pref, muni) {
+    const c = caps(S); pref = clamp(Math.round(pref), 0, c.pref); muni = clamp(Math.round(muni), 0, c.muni);
+    const prev = S.player.localPlan || { pref: 0, muni: 0 };
+    const cost = Math.max(0, pref - prev.pref) * 100 + Math.max(0, muni - prev.muni) * 30;
+    if (!Sim.partyFinance.canPay(S, cost)) return { ok: false, reason: "資金が足りない" };
+    Sim.partyFinance.spend(S, cost, "local");
+    S.player.localPlan = { pref, muni };
+    return { ok: true, cost };
+  }
+  function unifiedElection(S) {
+    const me = S.parties.player, plan = S.player.localPlan || { pref: 0, muni: 0 }, r = rates(S);
+    const pref = Math.round(plan.pref * r.pref * Sim.rng.range(S, .85, 1.1)), muni = Math.round(plan.muni * r.muni * Sim.rng.range(S, .85, 1.1));
+    const before = { pref: me.local.prefAssembly, muni: me.local.muniAssembly };
+    me.local.prefAssembly = pref; me.local.muniAssembly = muni;
+    // 他党：改選分（約3割）を支持率と地方組織で配り直す
+    const ids = Sim.state.rivals(S);
+    for (const key of ["prefAssembly", "muniAssembly"]) {
+      const total = key === "prefAssembly" ? Data.LOCAL_TOTAL.pref : Data.LOCAL_TOTAL.muni;
+      const rest = Math.max(0, total - me.local[key]);
+      const cur = sum(ids.map(id => S.parties[id].local[key])) || 1;
+      const w = ids.map(id => Math.max(.01, S.parties[id].support) * (1 + S.parties[id].local.localPower / 100));
+      const tw = sum(w);
+      ids.forEach((id, i) => { const p = S.parties[id]; p.local[key] = Math.max(0, Math.round((p.local[key] / cur * rest) * .7 + rest * .3 * w[i] / tw)); });
+    }
+    S.player.localPlan = null;
+    me.support += .3;
+    S.electionLog.push({ kind: "local", t: S.t, pref, muni, before, plan, parties: Object.fromEntries(Sim.state.alive(S).map(id => [id, { pref: S.parties[id].local.prefAssembly, muni: S.parties[id].local.muniAssembly }])) });
+    S.log.push({ type: "election", kind: "local", pref, muni, before });
+  }
+  function monthly(S) {
+    for (const id of Sim.state.alive(S)) S.parties[id].local.localPower = powerOf(S, S.parties[id]);
+    mayorsMonthly(S);
+    governorElections(S);
+  }
+  Sim.local = { powerOf, initGovernors, syncGovernorCounts, governorsAt, ownChance, rideChance, planGovernor, upcomingGovernorT, isUnified, caps, rates, planLocal, unifiedElection, monthly };
+  void tOf;
+})();

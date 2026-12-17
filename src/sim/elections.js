@@ -1,0 +1,417 @@
+"use strict";
+// 仕様 12.4 選挙区モデル、19.2 参院選、12章 補欠選挙、23.15 結果の記録
+(() => {
+  const { clamp, sum, A2, ym } = Sim.util;
+  const T = () => Data.TUNING;
+
+  // 決定的な疑似乱数（名前づけなど、乱数の状態を進めたくない場面）
+  const hash = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+  function fakeName(key) {
+    const a = Data.surnames, gm = Data.givenM, gf = Data.givenF;
+    const h1 = hash(key + "s"), h2 = hash(key + "g"), f = hash(key + "f") < .25;
+    return `${a[Math.floor(h1 * a.length)]} ${(f ? gf : gm)[Math.floor(h2 * (f ? gf : gm).length)]}`;
+  }
+
+  // 12.4 いまの衆院の制度から選挙区を作る
+  function buildDistricts(S) {
+    const L = S.lowerSystem, base = Data.districts;
+    if (L.smdSeats <= 0) return [];
+    let groups = [];
+    if (L.district === "multi") {
+      const byPref = {};
+      for (const d of base) (byPref[d.pref] = byPref[d.pref] || []).push(d);
+      for (const [pref, list] of Object.entries(byPref)) {
+        const k = Math.max(1, Math.round(list.length / 4));
+        for (let i = 0; i < k; i++) {
+          const part = list.filter((_, j) => j % k === i);
+          groups.push({ id: `${pref.replace(/[都道府県]$/, "")}${i + 1}区`, pref, block: part[0].block, type: part[0].type, voters: sum(part.map(x => x.voters)), weight: part.length });
+        }
+      }
+    } else {
+      groups = base.map(d => ({ ...d, weight: 1 }));
+      // 選挙区が減ったら、選挙区の多い都道府県から隣どうしを統合する
+      while (groups.length > L.smdSeats) {
+        const counts = {}; for (const g of groups) counts[g.pref] = (counts[g.pref] || 0) + 1;
+        const pref = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+        const idx = groups.findIndex(g => g.pref === pref), a = groups[idx], b = groups.slice(idx + 1).find(g => g.pref === pref);
+        a.voters += b.voters; a.weight += b.weight; a.id = a.id.replace(/(\d+)$/, "$1・") + b.id.replace(/^\D+/, "");
+        groups.splice(groups.indexOf(b), 1);
+      }
+    }
+    // 定数を配る（最大剰余）
+    const tw = sum(groups.map(g => g.weight)), quotaSeats = L.smdSeats;
+    const raw = groups.map(g => quotaSeats * g.weight / tw);
+    groups.forEach((g, i) => g.seats = Math.max(1, Math.floor(raw[i])));
+    let rest = quotaSeats - sum(groups.map(g => g.seats));
+    const order = groups.map((g, i) => [raw[i] - Math.floor(raw[i]), i]).sort((a, b) => b[0] - a[0]);
+    for (let k = 0; rest > 0; k = (k + 1) % order.length) { groups[order[k][1]].seats++; rest--; }
+    return groups;
+  }
+
+  const regional = (id, d) => {
+    const r = Data.regional[id]; if (!r) return 1;
+    const prefs = d.prefs || [d.pref];
+    const pm = prefs.reduce((a, p) => a + (r.pref[p] || 1), 0) / prefs.length;
+    return (r.type[d.type] || 1) * pm;
+  };
+  const localMult = p => 1 + (p.local.localPower || 0) / 100 * .10;
+  // 選挙区ごとの地盤のばらつき（決定的。0.65〜1.35）
+  const base = (p, d) => 1 - Data.TUNING.LOCAL_VARIANCE / 2 + Data.TUNING.LOCAL_VARIANCE * hash(`${d.id}:${p.id}`);
+  const smdFactor = id => (Data.regional[id] && Data.regional[id].smd) || 1;
+  const strength = (S, p, d) => Math.max(.01, p.support) * regional(p.id, d) * localMult(p) * base(p, d) * smdFactor(p.id);
+
+  // 12.4 各党が候補者を立てる選挙区（他党）。同じ連立・統一会派の党は同じ選挙区に立てない
+  function rivalCandidacy(S, districts) {
+    const out = {}, gov = S.government, L = S.lowerSystem;
+    const ids = Sim.state.rivals(S);
+    const scale = L.smdSeats / 289;
+    // 連立・会派の組
+    const allies = id => {
+      const set = new Set();
+      if (gov && gov.coalition.includes(id)) gov.coalition.forEach(x => set.add(x));
+      const p = S.parties[id]; if (p.bloc) set.add(p.bloc);
+      for (const x of ids) if (S.parties[x].bloc === id) set.add(x);
+      set.delete(id); return set;
+    };
+    const taken = {}; // districtId -> [party] の重複を避ける
+    const sorted = [...ids].sort((a, b) => S.parties[a].smdCandidates - S.parties[b].smdCandidates); // 小さい党から地盤を取る
+    for (const id of sorted) {
+      const p = S.parties[id];
+      let n = Math.round(p.smdCandidates * scale * (S.schedule.wind > 0 ? 1.05 : 1));
+      const al = allies(id);
+      const ranked = districts.map(d => ({ d, s: strength(S, p, d) })).sort((a, b) => b.s - a.s);
+      out[id] = new Set();
+      for (const { d } of ranked) {
+        if (n <= 0) break;
+        if ((taken[d.id] || []).some(x => al.has(x)) && d.seats === 1) continue;
+        out[id].add(d.id); (taken[d.id] = taken[d.id] || []).push(id); n--;
+      }
+    }
+    return out;
+  }
+
+  // 1つの選挙区の計算。noise=false なら乱数なしの見込み
+  function runDistrict(S, d, cands, { noise }) {
+    const turnout = clamp(Sim.indicators.turnoutRate(S) + (noise ? Sim.rng.range(S, -.04, .04) : 0), .3, .85);
+    const valid = Math.round(d.voters * turnout);
+    const list = cands.map(c => {
+      const p = S.parties[c.party];
+      let v = strength(S, p, d) / (c.split || 1);
+      if (S.districtState[d.id]?.incumbent === c.party) v *= T().INCUMBENT_BONUS;
+      v *= c.quality || 1;
+      v *= (1 + (c.bonus || 0));
+      if (noise) v *= Sim.rng.range(S, .9, 1.1);
+      return { ...c, raw: v };
+    });
+    // 立てていない党の支持者は、路線の近い候補に移る（同じ連立・協定の相手なら移りやすい）
+    const running = new Set(list.map(c => c.party));
+    for (const id of Sim.state.alive(S)) {
+      if (running.has(id)) continue;
+      const p = S.parties[id], base = strength(S, p, d);
+      for (const c of list) {
+        const q = S.parties[c.party];
+        let share = Math.max(0, A2(p.axes, q.axes) - .5) * .5;
+        if (c.partners && c.partners.includes(id)) share = T().PARTNER_TRANSFER * (c.partnerRate || 1);
+        c.raw += base * share / Math.max(1, list.length * .5);
+      }
+    }
+    const total = sum(list.map(c => c.raw)) || 1;
+    list.forEach(c => { c.votes = Math.round(valid * c.raw / total); c.share = c.raw / total; });
+    list.sort((a, b) => b.votes - a.votes);
+    // 決選投票（単記・1人区）
+    if (S.lowerSystem.ballot === "runoff" && d.seats === 1 && list.length > 2 && list[0].share < .5) {
+      const [a, b] = list;
+      for (const c of list.slice(2)) {
+        const pa = A2(S.parties[c.party].axes, S.parties[a.party].axes), pb = A2(S.parties[c.party].axes, S.parties[b.party].axes);
+        if (pa >= pb) a.final = (a.final || a.votes) + c.votes; else b.final = (b.final || b.votes) + c.votes;
+      }
+      a.final = a.final || a.votes; b.final = b.final || b.votes;
+      if (b.final > a.final) { list[0] = b; list[1] = a; }
+      d.runoff = true;
+    }
+    list.forEach((c, i) => { c.won = i < d.seats; });
+    const top = list[0]?.votes || 1;
+    list.forEach(c => { c.ratio = c.won ? 1 : c.votes / (list[d.seats - 1]?.votes || top); });
+    return { id: d.id, pref: d.pref, block: d.block, seats: d.seats, valid, candidates: list };
+  }
+
+  // 比例の配分
+  function allocate(votes, seats, method, start = null) {
+    const out = votes.map(() => 0);
+    const div = (n, i) => { const k = n + (start ? start[i] : 0); return method === "sainte" ? (k === 0 ? 1.4 : 2 * k + 1) : k + 1; };
+    for (let s = 0; s < seats; s++) {
+      let best = -1, bv = -1;
+      votes.forEach((v, i) => { const q = v / div(out[i], i); if (q > bv) { bv = q; best = i; } });
+      if (best < 0) break; out[best]++;
+    }
+    return out;
+  }
+  function blockSeats(S) {
+    const L = S.lowerSystem;
+    if (L.prNationwide) return { nation: ["全国", L.prSeats] };
+    const keys = Object.keys(Data.blocks), base = keys.map(k => Data.blocks[k][1]), tb = sum(base);
+    const raw = base.map(b => L.prSeats * b / tb), fl = raw.map(Math.floor);
+    let rest = L.prSeats - sum(fl);
+    const ord = raw.map((r, i) => [r - fl[i], i]).sort((a, b) => b[0] - a[0]);
+    for (let k = 0; rest > 0; k = (k + 1) % ord.length) { fl[ord[k][1]]++; rest--; }
+    const out = {}; keys.forEach((k, i) => out[k] = [Data.blocks[k][0], fl[i]]); return out;
+  }
+
+  // 衆院選の計算。dry=true なら乱数なしの見込みで、状態を変えない
+  function computeLower(S, { dry = false } = {}) {
+    const noise = !dry;
+    const districts = buildDistricts(S);
+    const cand = rivalCandidacy(S, districts);
+    const me = S.parties.player;
+    const placement = Sim.campaign.lowerPlacement(S, districts);
+    const pacts = Sim.campaign.activePacts(S);
+    const gov = S.government;
+    const res = { districts: [], blocks: [], parties: {} };
+    for (const id of Sim.state.alive(S)) res.parties[id] = { smd: 0, pr: 0, votesSmd: 0, votesPr: 0 };
+    for (const d of districts) {
+      const cands = [];
+      for (const id of Sim.state.rivals(S)) {
+        if (!cand[id].has(d.id)) continue;
+        if (pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))) continue;
+        const partners = gov && gov.coalition.includes(id) ? gov.coalition.filter(x => x !== id) : [];
+        cands.push({ party: id, name: fakeName(`${d.id}:${id}:${S.t}`), partners, quality: 1 });
+      }
+      for (const c of placement[d.id] || []) {
+        const partners = pacts.filter(pc => pc.weDrop.length === 0 || !pc.weDrop.includes(d.id)).filter(pc => pc.theyDrop.includes(d.id)).map(pc => pc.party);
+        cands.push({ party: "player", name: c.name, personId: c.id, quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), partners, partnerRate: .3 + (S.player.ties[partners[0]] || 0) / 100, split: (placement[d.id] || []).length > d.seats ? 1 : 1 });
+      }
+      // 協定で自党が降りた選挙区：協定の相手に自党の支持者が移る
+      for (const pc of pacts) if (pc.weDrop.includes(d.id)) { const c = cands.find(x => x.party === pc.party); if (c) { c.partners = [...(c.partners || []), "player"]; c.partnerRate = .3 + (S.player.ties[pc.party] || 0) / 100; } }
+      if (!cands.length) continue;
+      const r = runDistrict(S, d, cands, { noise });
+      res.districts.push(r);
+      for (const c of r.candidates) { res.parties[c.party].votesSmd += c.votes; if (c.won) res.parties[c.party].smd++; }
+    }
+    // 比例
+    const blocks = blockSeats(S), turnout = Sim.indicators.turnoutRate(S);
+    const ids = Sim.state.alive(S).filter(id => !S.parties[id].independent);
+    for (const [bk, [bname, seats]] of Object.entries(blocks)) {
+      const ds = bk === "nation" ? Data.districts : Data.districts.filter(d => d.block === bk);
+      const votes = ids.map(id => {
+        const p = S.parties[id];
+        return sum(ds.map(d => d.voters * turnout * Math.max(.01, p.support) * Math.sqrt(regional(id, d)))) * (noise ? Sim.rng.range(S, .95, 1.05) : 1) * (id === "player" ? 1 + Sim.campaign.prBonus(S) : 1);
+      });
+      const tv = sum(votes) || 1;
+      const allVotes = sum(ds.map(d => d.voters * turnout));
+      const v2 = votes.map(v => Math.round(allVotes * v / tv));
+      // 連用制：選挙区の当選数から割り始める
+      let start = null;
+      if (S.lowerSystem.linkage === "renyo") start = ids.map(id => res.districts.filter(d => (bk === "nation" || d.block === bk)).reduce((a, d) => a + d.candidates.filter(c => c.won && c.party === id).length, 0));
+      let alloc = allocate(v2, seats, S.lowerSystem.allocation, start);
+      // 自党の名簿の人数が足りなければ、他党に回す
+      const pi = ids.indexOf("player");
+      const elected = { player: [] };
+      if (pi >= 0 && alloc[pi] > 0) {
+        const winners = Sim.campaign.prWinners(S, bk, res.districts, alloc[pi]);
+        elected.player = winners;
+        if (winners.length < alloc[pi]) {
+          const lack = alloc[pi] - winners.length; alloc[pi] = winners.length;
+          const others = v2.map((v, i) => i === pi ? 0 : v); const extra = allocate(others, lack, S.lowerSystem.allocation);
+          alloc = alloc.map((a, i) => a + extra[i]);
+        }
+      }
+      const blockRes = { id: bk, name: bname, seats, parties: {} };
+      ids.forEach((id, i) => { blockRes.parties[id] = { votes: v2[i], seats: alloc[i], elected: id === "player" ? elected.player.map(c => c.name) : [], electedIds: id === "player" ? elected.player.map(c => c.id) : [] }; res.parties[id].pr += alloc[i]; res.parties[id].votesPr += v2[i]; });
+      blockRes.quotients = ids.map((id, i) => ({ party: id, q: [1, 2, 3, 4, 5, 6].map(n => Math.round(v2[i] / (S.lowerSystem.allocation === "sainte" ? (n === 1 ? 1.4 : 2 * n - 1) : n))) }));
+      blockRes.prRevived = elected.player.filter(c => c.dual).map(c => c.name);
+      res.blocks.push(blockRes);
+      for (const c of elected.player) for (const d of res.districts) for (const x of d.candidates) if (x.personId === c.id) x.prRevived = true;
+    }
+    return res;
+  }
+
+  // 衆院選を行う（12章）。結果を状態に反映する
+  function lowerElection(S) {
+    Sim.campaign.payDeposits(S, "lower");
+    const before = {}; for (const id of Sim.state.alive(S)) before[id] = S.parties[id].lower;
+    const res = computeLower(S);
+    const totalPr = sum(Object.values(res.parties).map(x => x.votesPr)) || 1;
+    for (const id of Sim.state.alive(S)) {
+      const p = S.parties[id], r = res.parties[id];
+      p.lower = r.smd + r.pr; p.lowerSmd = r.smd;
+      const share = r.votesPr / totalPr * 100;
+      if (id !== "player") {
+        p.lastPrShare = share; p.anchor = .7 * p.anchor + .3 * share;
+        p.smdShare = p.lower ? r.smd / p.lower : p.smdShare;
+        p.stance = clamp(.7 * p.base + .3 * p.smdShare, p.base - .15, p.base + .15);
+      } else p.lastPrShare = share;
+    }
+    for (const d of res.districts) { const w = d.candidates.find(c => c.won); if (w) S.districtState[d.id] = { incumbent: w.party, name: w.name }; }
+    Sim.campaign.afterLower(S, res);
+    S.player.cohesion = clamp(S.player.cohesion + (S.parties.player.lower > before.player ? 8 : S.parties.player.lower < before.player ? -10 : 0), 0, 100);
+    S.stats.maxLower = Math.max(S.stats.maxLower, S.parties.player.lower);
+    const rec = record(S, "lower", res, before);
+    S.schedule.lastLowerAt = S.t; S.schedule.lowerElection = S.t + 48; S.schedule.wind = 0; S.schedule.windMonths = 0; S.schedule.trialBalloonAt = null;
+    S.courts.pending.push({ house: "lower", at: S.t + 8 });
+    S.log.push({ type: "election", kind: "lower", seats: S.parties.player.lower, smd: res.parties.player.smd, pr: res.parties.player.pr, before: before.player });
+    return rec;
+  }
+
+  // 23.15 結果の記録
+  function record(S, kind, res, before) {
+    const rec = { kind, t: S.t, parties: {}, districts: res.districts?.map(d => ({ id: d.id, pref: d.pref, block: d.block, seats: d.seats, valid: d.valid, runoff: !!d.runoff, candidates: d.candidates.map(c => ({ party: c.party, name: c.name, votes: c.votes, won: c.won, ratio: Math.round(c.ratio * 1000) / 10, prRevived: !!c.prRevived })) })), blocks: res.blocks };
+    for (const [id, r] of Object.entries(res.parties)) rec.parties[id] = { smd: r.smd, pr: r.pr, votesSmd: r.votesSmd, votesPr: r.votesPr, before: before?.[id] ?? null, name: S.parties[id]?.name };
+    S.electionLog.push(rec);
+    // 候補者ごとの得票は直近4回だけ残す（23.15）
+    const detailed = S.electionLog.filter(e => e.districts);
+    if (detailed.length > 4) delete detailed[0].districts;
+    return rec;
+  }
+
+  // 19.2 参院選
+  function upperCohort(S) { const y = ym(S.t).y; return ((y - 2028) / 3) % 2 === 0 ? "A" : "B"; }
+  function upperDistricts(S) {
+    const U = S.upperSystem;
+    let list;
+    if (U.system === "pref" || U.system === "stateGov") list = Data.prefTable.map(([pref, n, block]) => ({ id: pref, prefs: [pref], block, voters: n * 357000, type: n >= 12 ? "metro" : n >= 5 ? "urban" : "rural", seats: 2 }));
+    else if (U.system === "block") list = Object.entries(Data.blocks).map(([k, [name]]) => { const ds = Data.districts.filter(d => d.block === k); return { id: name + "ブロック", prefs: [...new Set(ds.map(d => d.pref))], block: k, voters: sum(ds.map(d => d.voters)), type: "urban", seats: 1 }; });
+    else {
+      list = Data.upperDistricts.map(d => ({ ...d }));
+      if (!U.goku) { list = list.flatMap(d => d.prefs.length > 1 ? d.prefs.map(p => ({ ...d, id: p, prefs: [p], voters: d.voters / 2, seats: 1 })) : [d]); }
+    }
+    if (U.system === "pref" || U.system === "stateGov") return list;
+    // 選挙区の改選数を有権者数で配る
+    const total = U.districtSeats; if (total <= 0) return [];
+    const tv = sum(list.map(d => d.voters)), raw = list.map(d => total * d.voters / tv);
+    if (U.system !== "block" && total >= 74 && U.goku) return list; // 現行の配分のまま
+    list.forEach((d, i) => d.seats = Math.max(U.system === "block" ? 1 : 1, Math.floor(raw[i])));
+    let rest = total - sum(list.map(d => d.seats));
+    const ord = raw.map((r, i) => [r - Math.floor(r), i]).sort((a, b) => b[0] - a[0]);
+    for (let k = 0; rest > 0; k = (k + 1) % ord.length) { list[ord[k][1]].seats++; rest--; }
+    while (rest < 0) { const i = list.findIndex(d => d.seats === Math.max(...list.map(x => x.seats))); list[i].seats--; rest++; }
+    return list;
+  }
+  function computeUpper(S, { dry = false } = {}) {
+    const noise = !dry, U = S.upperSystem;
+    const res = { districts: [], blocks: [], parties: {} };
+    for (const id of Sim.state.alive(S)) res.parties[id] = { smd: 0, pr: 0, votesSmd: 0, votesPr: 0 };
+    const ids = Sim.state.alive(S);
+    const placement = Sim.campaign.upperPlacement(S);
+    if (U.system === "indirect" || U.system === "appointed" || U.system === "stateGov") {
+      // 19.4 選挙以外の方法
+      let shares = {};
+      if (U.system === "indirect") for (const id of ids) shares[id] = S.parties[id].local.prefAssembly + S.parties[id].local.muniAssembly;
+      else if (U.system === "appointed") for (const id of S.government.coalition) shares[id] = S.parties[id].lower;
+      else for (const id of ids) shares[id] = S.parties[id].local.governors;
+      const keys = Object.keys(shares), alloc = allocate(keys.map(k => shares[k]), U.system === "stateGov" ? 94 : U.districtSeats || 74, "dhondt");
+      keys.forEach((k, i) => res.parties[k].smd += alloc[i]);
+    } else {
+      for (const d of upperDistricts(S)) {
+        const cands = [];
+        for (const id of Sim.state.rivals(S)) {
+          const p = S.parties[id];
+          const share = strength(S, p, d) / sum(ids.map(x => strength(S, S.parties[x], d)));
+          const n = Math.min(d.seats, Math.max(share * d.seats * 1.3 >= .35 ? 1 : 0, Math.round(share * d.seats * 1.2)));
+          for (let k = 0; k < n; k++) cands.push({ party: id, name: fakeName(`u${d.id}:${id}:${k}:${S.t}`), split: n, quality: 1 });
+        }
+        const mine = placement[d.id] || [];
+        for (const c of mine) cands.push({ party: "player", name: c.name, personId: c.id, quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), split: mine.length });
+        if (!cands.length) continue;
+        if (U.system === "stv") for (const c of cands) c.bonus = (c.bonus || 0) + (c.party === "player" ? (avgFav(S) - 50) / 500 : 0);
+        const r = runDistrict(S, { ...d, seats: d.seats }, cands, { noise });
+        res.districts.push(r);
+        for (const c of r.candidates) { res.parties[c.party].votesSmd += c.votes; if (c.won) res.parties[c.party].smd++; }
+      }
+    }
+    // 比例（全国）
+    if (U.prSeats > 0 && U.system !== "appointed") {
+      const pids = ids.filter(id => !S.parties[id].independent);
+      const votes = pids.map(id => Math.max(.01, S.parties[id].support) * (noise ? Sim.rng.range(S, .95, 1.05) : 1) * (id === "player" ? 1 + Sim.campaign.prBonus(S) : 1));
+      const tv = sum(votes), all = 1.03e8 * Sim.indicators.turnoutRate(S);
+      const v2 = votes.map(v => Math.round(all * v / tv));
+      let alloc = allocate(v2, U.prSeats, U.allocation);
+      const pi = pids.indexOf("player");
+      let names = [];
+      if (pi >= 0 && alloc[pi] > 0) {
+        names = Sim.campaign.upperPrWinners(S, alloc[pi]);
+        if (names.length < alloc[pi]) { const lack = alloc[pi] - names.length; alloc[pi] = names.length; const extra = allocate(v2.map((v, i) => i === pi ? 0 : v), lack, U.allocation); alloc = alloc.map((a, i) => a + extra[i]); }
+      }
+      const b = { id: "nation", name: "全国比例", seats: U.prSeats, parties: {} };
+      pids.forEach((id, i) => { b.parties[id] = { votes: v2[i], seats: alloc[i], elected: id === "player" ? names.map(c => c.name) : [] }; res.parties[id].pr += alloc[i]; res.parties[id].votesPr += v2[i]; });
+      res.blocks.push(b);
+      res.playerPrUpper = names;
+    }
+    return res;
+  }
+  const avgFav = S => { const r = Sim.state.rivals(S); return r.length ? sum(r.map(id => Sim.state.favorability(S, S.parties[id]))) / r.length : 50; };
+  function upperElection(S) {
+    Sim.campaign.payDeposits(S, "upper");
+    const cohort = upperCohort(S), key = cohort === "A" ? "upperA" : "upperB";
+    const before = {}; for (const id of Sim.state.alive(S)) before[id] = S.parties[id][key];
+    const res = computeUpper(S);
+    const totalPr = sum(Object.values(res.parties).map(x => x.votesPr)) || 1;
+    for (const id of Sim.state.alive(S)) {
+      const p = S.parties[id], r = res.parties[id];
+      p[key] = r.smd + r.pr;
+      if (id !== "player" && r.votesPr) { p.anchor = .7 * p.anchor + .3 * (r.votesPr / totalPr * 100); }
+      const up = p.upperA + p.upperB;
+      if (up) { p.upperSmdShare = clamp(((p.upperSmdShare || .5) * (up - r.smd - r.pr) + r.smd) / up, 0, 1); p.upperStance = clamp(.7 * p.base + .3 * p.upperSmdShare, p.base - .15, p.base + .15); }
+    }
+    Sim.campaign.afterUpper(S, res, cohort);
+    // 19.4 任命制：任命のたびに与党の信頼と内閣支持率が下がる
+    if (S.upperSystem.system === "appointed") { S.government.approval = clamp(S.government.approval - 5, 0, 100); if (S.government.coalition.includes("player")) S.player.trust = clamp(S.player.trust - 3, 0, 100); }
+    const rec = record(S, "upper", res, before); rec.cohort = cohort;
+    S.courts.pending.push({ house: "upper", at: S.t + 8 });
+    S.log.push({ type: "election", kind: "upper", seats: res.parties.player.smd + res.parties.player.pr, smd: res.parties.player.smd, pr: res.parties.player.pr, total: S.parties.player.upperA + S.parties.player.upperB });
+    return rec;
+  }
+
+  // 補欠選挙（12.1。22.3 地方組織が効く）
+  function byeScore(S) { const P = S.player; return S.parties.player.support * 6 + P.union * .25 + P.youth * .2 + P.attention * .15 + S.parties.player.local.localPower * .15; }
+  function byeElection(S) {
+    const sc = byeScore(S) + Sim.rng.range(S, -8, 10);
+    const won = sc > T().BYE_LINE;
+    if (won) {
+      const loser = Sim.state.rivals(S).filter(id => S.parties[id].lower > 0).sort((a, b) => S.parties[b].lower - S.parties[a].lower)[0];
+      S.parties[loser].lower--; S.parties.player.lower++; S.parties.player.lowerSmd++;
+      S.parties.player.support += 1.1; S.player.members += 3300;
+      Sim.people.addLegislator(S, { house: "lower", seatType: "smd", terms: 1 });
+    } else S.parties.player.support += .35;
+    const rec = { kind: "bye", t: S.t, score: Math.round(sc), line: T().BYE_LINE, won, parties: {} };
+    S.electionLog.push(rec);
+    S.log.push({ type: "election", kind: "bye", won, score: Math.round(sc) });
+    return rec;
+  }
+
+  // 開始時：選挙区の現職を、初期の支持率で計算した結果で置く
+  function initDistricts(S) {
+    const res = computeLower(S, { dry: true });
+    for (const d of res.districts) { const w = d.candidates.find(c => c.won); if (w) S.districtState[d.id] = { incumbent: w.party, name: w.name }; }
+    for (const id of Sim.state.rivals(S)) {
+      const p = S.parties[id], r = res.parties[id];
+      p.lowerSmd = Math.min(p.lower, r.smd);
+      p.smdShare = p.lower ? p.lowerSmd / p.lower : p.smdShare;
+      p.stance = clamp(.7 * p.base + .3 * p.smdShare, p.base - .15, p.base + .15);
+    }
+  }
+
+  // 見込み（12.3）
+  function forecastLower(S) {
+    const res = computeLower(S, { dry: true });
+    const seats = {}; for (const [id, r] of Object.entries(res.parties)) seats[id] = r.smd + r.pr;
+    const band = S.player.surveyUntil !== null && S.t <= S.player.surveyUntil ? .08 : .20;
+    const gov = S.government, q = Sim.state.lowerQuota(S), maj = Sim.state.half(q);
+    const ruling = sum(gov.coalition.filter(x => x !== "player").map(x => seats[x] || 0));
+    const oppFirst = Sim.cabinet.oppositionFirst(S);
+    const oppCamp = Sim.state.rivals(S).filter(id => !gov.coalition.includes(id) && id !== oppFirst && Sim.util.A2(S.parties[id].axes, S.parties[oppFirst]?.axes || [50, 50, 50, 50, 50]) >= .7);
+    const opp = (seats[oppFirst] || 0) + sum(oppCamp.map(x => seats[x] || 0));
+    const mine = seats.player || 0;
+    let position;
+    if (ruling >= maj) position = "rulingAlone";
+    else if (opp >= maj) position = "oppAlone";
+    else if (ruling + mine >= maj && opp < maj) position = "kingmaker";
+    else if (opp + mine >= maj && opp < maj) position = "oppWithUs";
+    else position = "kingmaker";
+    if (ruling < maj && opp < maj && ruling + mine < maj && opp + mine < maj) position = "hung";
+    const first = Object.entries(seats).sort((a, b) => b[1] - a[1])[0][0];
+    return { seats, smd: res.parties.player.smd, pr: res.parties.player.pr, lo: Math.round(mine * (1 - band)), hi: Math.round(mine * (1 + band)), band, majority: maj, ruling, opp, oppFirst, position, firstParty: first, res };
+  }
+  function forecastUpper(S) { const res = computeUpper(S, { dry: true }); return { seats: res.parties.player.smd + res.parties.player.pr, res }; }
+
+  Sim.elections = { buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, byeScore, initDistricts, forecastLower, forecastUpper, allocate, record, fakeName, strength, regional };
+})();

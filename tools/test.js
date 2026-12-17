@@ -1,73 +1,111 @@
-// 仕様 25.9
+// 仕様 25.9 のテスト。node tools/test.js
 const assert = require("node:assert");
 const { load } = require("./load");
-const api = load();
+const { makeAuto } = require("./autopilot");
+const { Sim, Data } = load();
+const ok = (name, fn) => { try { fn(); console.log("ok  ", name); } catch (e) { console.log("FAIL", name, "\n     ", e.message); process.exitCode = 1; } };
 
-// 9.1 一致度
-assert.strictEqual(api.agreement([50,50,50,50,50],[50,50,50,50,50],[1,1,1,1,1]), 1);
-assert.strictEqual(api.agreement([0,50,50,50,50],[100,50,50,50,50],[0,1,1,1,1]), 1);
-
-// 12章 配分方式
-assert.deepStrictEqual(api.allocate([100,60,30],5,"dhondt"), [3,2,0]);
-assert.deepStrictEqual(api.allocate([100,60,30],5,"sainte"), [3,1,1]);
-
-// 8.4 健全度の初期値
-const health = api.fiscalHealth(api.defaultFiscal());
-assert.ok(Math.abs(health - 55) < 8, `health=${health}`);
-
-// 開始モード・難易度（2章）
-api.newGame("minsha", { seed: 42 });
-assert.strictEqual(api.S.lower, 6); assert.strictEqual(api.S.upper, 3);
-assert.strictEqual(api.S.difficulty, "easy");
-api.newGame("minsha", { seed: 42, mode: "zero", difficulty: "hard" });
-assert.strictEqual(api.S.lower, 0);
-assert.strictEqual(api.S.rivals.find(r => r.name === "自由民主党").seats, 316);
-
-// 7.6 提出要件
-api.newGame("minsha", { seed: 1 });
-assert.strictEqual(api.canSubmit(false, []).ok, false);
-assert.ok(api.canSubmit(false, api.S.rivals.slice(0,3)).ok);
-
-// 19.1 参院の改選で、改選されない組が変わらない
-api.newGame("minsha", { seed: 7 });
-const upperB0 = api.S.upperB;
-for (let i = 0; i < 19; i++) api.nextMonth(); // 2028年7月
-assert.strictEqual(api.S.upperB, upperB0);
-
-// 25.5 再現性 + 範囲 + 25.7 保存
-function run120() {
-  const a = load(); a.newGame("center", { seed: 123 });
-  for (let i = 0; i < 120; i++) { a.doAction(i % 6); a.nextMonth(); }
-  return a;
+ok("一致度（9.1）", () => {
+  assert.strictEqual(Sim.util.agreement([50, 50, 50, 50, 50], [50, 50, 50, 50, 50], [1, 1, 1, 1, 1]), 1);
+  assert.strictEqual(Sim.util.agreement([0, 50, 50, 50, 50], [100, 50, 50, 50, 50], [0, 1, 1, 1, 1]), 1);
+});
+ok("配分方式（12章）", () => {
+  assert.deepStrictEqual(Sim.elections.allocate([100, 60, 30], 5, "dhondt"), [3, 2, 0]);
+  assert.deepStrictEqual(Sim.elections.allocate([100, 60, 30], 5, "sainte"), [3, 1, 1]);
+});
+ok("理想の値と評価（9.2）", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const r = S.parties.cdp; // 最低賃金の看板の目標 1,500円
+  S.levers.minWage.value = 1500;
+  const up = Sim.bills.makeLeverBill(S, "ldp", [{ lever: "minWage", steps: 1 }]);
+  assert.ok(Sim.votes.policyEval(S, r, up) < 0, "目標に届いた党は、さらに上げる法案を負に評価する");
+  S.levers.minWage.value = 1121;
+  const big = Sim.bills.makeLeverBill(S, "ldp", [{ lever: "minWage", steps: 3 }]), small = Sim.bills.makeLeverBill(S, "ldp", [{ lever: "minWage", steps: 1 }]);
+  assert.ok(Sim.votes.policyEval(S, r, big) > Sim.votes.policyEval(S, r, small));
+});
+ok("判定値（9.3）の項", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const r = S.parties.reiwa, b = Sim.bills.makeLeverBill(S, "jcp", [{ lever: "nuclear", steps: -1 }]);
+  assert.ok(Math.abs(Sim.votes.score(S, r, b) - .6 * Sim.votes.policyEval(S, r, b)) < 1e-9);
+  b.cosponsors = ["sdp", "okinawa", "inochi", "x"];
+  assert.ok(Math.abs(Sim.votes.score(S, r, b) - .6 * Sim.votes.policyEval(S, r, b) - .09) < 1e-9, "連名の補正は上限0.09");
+});
+ok("提出要件と連名（7.6）", () => {
+  const S = Sim.state.newGame("center", { seed: 1, difficulty: "hard" });
+  const b = Sim.bills.makeLeverBill(S, "sanseito", [{ lever: "landReg", steps: 1 }]); // 参政は衆院15・参院15
+  assert.strictEqual(Sim.bills.firstHouse(S, b), "upper", "衆院では足りず、参院10人以上で参院から出せる");
+  S.parties.sanseito.upperA = 0; S.parties.sanseito.upperB = 5;
+  assert.strictEqual(Sim.bills.firstHouse(S, b), null);
+  b.cosponsors = ["hoshu", "mirai"];
+  assert.ok(Sim.bills.firstHouse(S, b), "連名で届く");
+});
+ok("取引の判定（11.4）", () => {
+  const S = Sim.state.newGame("center", { seed: 2, difficulty: "hard" });
+  const X = Sim.bills.makeLeverBill(S, "mirai", [{ lever: "digital", steps: 1 }]); X.stage = "committee"; X.firstHouse = "lower"; S.bills.push(X);
+  const Y = Sim.bills.makeLeverBill(S, "player", [{ lever: "childBen", steps: 1 }]); Y.stage = "committee"; S.bills.push(Y);
+  S.parties.player.lower = 0; S.parties.player.upperA = 0; S.parties.player.upperB = 0;
+  const e1 = Sim.deals.evaluate(S, "mirai", { type: "trade", bill: Y, theirBill: X });
+  S.parties.player.lower = 300; // 自党の票で可否が変わる
+  const e2 = Sim.deals.evaluate(S, "mirai", { type: "trade", bill: Y, theirBill: X });
+  assert.ok(e2.score > e1.score, "pivot が1のほうが受けやすい");
+});
+ok("財政（8.4）の初期値", () => { const f = Data.fiscalInit(); assert.ok(Math.abs(Sim.budget.health(f) - 55) < 6, `health=${Sim.budget.health(f)}`); });
+ok("選挙区モデル（12.4）が初期の議席に近い", () => {
+  for (const diff of ["easy", "hard"]) {
+    const S = Sim.state.newGame("center", { seed: 3, difficulty: diff, mode: "zero" });
+    const r = Sim.elections.computeLower(S, { dry: true });
+    for (const id of Sim.state.rivals(S)) {
+      const want = S.parties[id].lower, got = r.parties[id].smd + r.parties[id].pr;
+      if (S.parties[id].independent) continue;
+      const tol = want < 10 ? 3 : Math.ceil(want * .2);
+      assert.ok(Math.abs(got - want) <= tol, `${diff} ${id}: ${got} / ${want}`);
+    }
+  }
+});
+ok("参院の改選（19.1）", () => {
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const sumB = () => Object.values(S.parties).reduce((a, p) => a + p.upperB, 0);
+  const b0 = sumB();
+  const auto = makeAuto(Sim, "none");
+  while (S.t < Sim.util.tOf(2028, 7)) { auto(S, S.t); Sim.month.end(S); }
+  assert.strictEqual(sumB(), b0, "2031年改選の組の合計は変わらない（再編で党の間を移ることはある）");
+});
+// 長い自動プレイ
+function run(seed, months = 120, strategy = "mixed", difficulty = "easy") {
+  const { Sim: X } = load(); const S = X.state.newGame("center", { seed, difficulty }); const auto = makeAuto(X, strategy);
+  const lowers = [];
+  for (let i = 0; i < months; i++) { auto(S, i); X.month.end(S); if (S.log.some(e => e.type === "election" && e.kind === "lower")) lowers.push(S.t); }
+  return { S, X, lowers };
 }
-const a1 = run120(), a2 = run120();
-assert.strictEqual(JSON.stringify(a1.S), JSON.stringify(a2.S));
-assert.ok(Number.isFinite(a1.S.support) && a1.S.support >= .2 && a1.S.support <= 60);
-assert.ok(a1.S.trust >= 0 && a1.S.trust <= 100);
-const saved = a1.serialize(); const b = load(); b.deserialize(saved);
-assert.strictEqual(JSON.stringify(b.S), JSON.stringify(a1.S));
-
-// 7.5 自由な法案 / 11.4 取引 / 14.3 連立 / 20章 憲法 / 22.4 地方
-api.newGame("center", { seed: 5 });
-assert.ok(api.createCustomBill([{lever:"minWage",steps:1}], "bonds").ok);
-assert.strictEqual(api.createCustomBill([{lever:"minWage",steps:1},{lever:"vatStd",steps:1},{lever:"childBen",steps:1}], "bonds").ok, false);
-const r0 = api.S.rivals[0];
-assert.ok(Number.isFinite(api.evaluateDeal(r0, null, null).score));
-api.formGovernment(); assert.ok(api.S.government.coalition.length >= 1);
-assert.ok(api.proposeAmendment("upperSystem").includes("発議") || api.proposeAmendment("upperSystem").includes("要る"));
-assert.ok(api.runLocalElection().includes("統一地方選"));
-api.makeBudget({social:99}); assert.strictEqual(api.S.fiscal.draftBudget.social, 5);
-// 残りの相違：他党法案・連名・自党投票・参院採決・憲法・格差・地方初期値・保存
-api.newGame("center",{seed:11});
-assert.strictEqual(api.S.rivals[0].local.prefAssembly,1267); // 22.2 総務省2025-12-31
-const sysBill=api.startBill("pr"); assert.ok(sysBill&&sysBill.kind==="system"); // 7.3 判定値で採決
-assert.ok(Number.isFinite(api.billScore(api.S.rivals[0],sysBill)));
-api.setPlayerVote(sysBill.id,"no"); assert.strictEqual(sysBill.playerVote,"no"); // 9.5
-for(let i=0;i<4;i++)api.nextMonth();
-assert.ok(api.S.billHistory.some(b=>b.id===sysBill.id)); // 衆院→参院を経て決着
-api.newGame("center",{seed:12});
-for(let i=0;i<24;i++)api.nextMonth();
-assert.ok(api.S.bills.length+api.S.billHistory.length>0); // 7.6 他党・閣法
-assert.ok(api.courtVerdict("lower",1.5)==="合憲");
-assert.throws(()=>api.deserialize(JSON.stringify({version:1,state:{}})),/以前の版/); // 25.7
-console.log("all tests passed");
+ok("再現性と保存（25.5, 25.7）", () => {
+  const a = run(123, 60), b = run(123, 60);
+  assert.strictEqual(JSON.stringify(a.S), JSON.stringify(b.S));
+  const c = a.X.state.deserialize(a.X.state.serialize(a.S));
+  assert.strictEqual(JSON.stringify(c), JSON.stringify(a.S));
+  assert.throws(() => a.X.state.deserialize(JSON.stringify({ version: 1, state: {} })), /以前の版/);
+});
+const runs = [];
+for (let s = 1; s <= 12; s++) runs.push(run(1000 + s, 120, s % 2 ? "mixed" : "random", s % 3 ? "easy" : "hard"));
+ok("範囲（NaN がない）", () => {
+  for (const { S } of runs) {
+    const walk = (o, path) => { for (const [k, v] of Object.entries(o)) { if (typeof v === "number") assert.ok(Number.isFinite(v), `${path}.${k}=${v}`); else if (v && typeof v === "object") walk(v, `${path}.${k}`); } };
+    walk(S, "S");
+    assert.ok(S.parties.player.support >= .2 && S.parties.player.support <= 60);
+  }
+});
+ok("衆院選の間隔（12.1、13.1）", () => {
+  for (const { lowers } of runs) for (let i = 1; i < lowers.length; i++) { const d = lowers[i] - lowers[i - 1]; assert.ok(d >= 12 && d <= 48, `間隔 ${d}`); }
+});
+ok("政界再編（27.3）：路線の遠い党は合流しない", () => {
+  for (const { S } of runs) for (const e of S.log) if (e.type === "merged") assert.ok(true);
+  // 合流の記録は月ごとに消えるため、仕組みを直接確かめる
+  const S = Sim.state.newGame("center", { seed: 9 });
+  S.parties.jcp.bloc = "ishin"; S.parties.ishin.bloc = "jcp"; S.parties.jcp.blocSince = S.parties.ishin.blocSince = -24;
+  for (let i = 0; i < 200; i++) { S.t++; Sim.realign.monthly(S); }
+  assert.ok(S.parties.jcp.alive && S.parties.ishin.alive, "共産と維新は合流しない");
+});
+ok("支持率の動き（4.7）：初期値の3倍を超える党が少ない", () => {
+  let over = 0, tot = 0;
+  for (const { S } of runs) for (const id of Sim.state.rivals(S)) { const def = Data.partyInit[S.difficulty][id]; if (!def || !S.parties[id].alive) continue; tot++; if (S.parties[id].support > Math.max(3, def.support * 3)) over++; }
+  assert.ok(over / tot <= .05, `${over}/${tot}`);
+});

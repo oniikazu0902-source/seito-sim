@@ -1,0 +1,483 @@
+"use strict";
+// 仕様 13章 解散と不信任案、14章 連立、26.5 組閣
+(() => {
+  const { clamp, sum, A2 } = Sim.util;
+  // 26.5 閣僚の役職。levers：所管の水準。spec：合う得意分野
+  const POSTS = {
+    pm:     { name: "内閣総理大臣", levers: [], spec: "" },
+    cs:     { name: "内閣官房長官", levers: [], spec: "" },
+    mic:    { name: "総務大臣", levers: ["donation"], spec: "地方", system: true },
+    moj:    { name: "法務大臣", levers: ["surname", "samesex", "immigrant"], spec: "法務" },
+    mofa:   { name: "外務大臣", levers: ["oda"], spec: "外交安保" },
+    mof:    { name: "財務大臣", levers: ["vatStd", "vatFood", "taxWall", "gasTax"], spec: "経済財政" },
+    mext:   { name: "文部科学大臣", levers: ["eduFree"], spec: "教育子育て" },
+    mhlw:   { name: "厚生労働大臣", levers: ["minWage", "socialIns"], spec: "社会保障" },
+    maff:   { name: "農林水産大臣", levers: [], spec: "地方" },
+    meti:   { name: "経済産業大臣", levers: ["nuclear"], spec: "デジタル・産業" },
+    mlit:   { name: "国土交通大臣", levers: ["landReg"], spec: "地方" },
+    env:    { name: "環境大臣", levers: [], spec: "" },
+    mod:    { name: "防衛大臣", levers: ["defense"], spec: "外交安保" },
+    dig:    { name: "デジタル大臣", levers: ["digital"], spec: "デジタル・産業" },
+    rec:    { name: "復興大臣", levers: [], spec: "地方" },
+    npsc:   { name: "国家公安委員長", levers: ["spyLaw"], spec: "法務" },
+    child:  { name: "こども政策担当大臣", levers: ["childBen"], spec: "教育子育て" },
+    econ:   { name: "経済財政担当大臣", levers: [], spec: "経済財政" },
+    region: { name: "地方創生担当大臣", levers: [], spec: "地方" },
+  };
+  const NONPM = Object.keys(POSTS).filter(k => k !== "pm");
+  const seats = (S, id) => S.parties[id]?.lower || 0;
+  const coalitionSeats = (S, ids) => sum(ids.map(id => seats(S, id)));
+  const majority = S => Sim.state.half(Sim.state.lowerQuota(S));
+
+  function newGovernment(S, pm, coalition, outside, posts, agreements) {
+    const p = S.parties[pm];
+    const g = {
+      pm, coalition: [...new Set([pm, ...coalition])], outside: [...(outside || [])], satisfaction: {}, pmSat: 60, posts: posts || {},
+      agreements: (agreements || []).map(a => ({ ...a, due: S.t + 12, start: S.levers[a.lever].value })), cabinet: null, approval: 0, lastReshuffle: null, formedAt: S.t, scandalDrag: 0, warn: {},
+    };
+    for (const id of g.coalition) if (id !== pm) g.satisfaction[id] = 60;
+    if (!posts) { const tot = coalitionSeats(S, g.coalition) || 1; for (const id of g.coalition) g.posts[id] = id === pm ? 18 - sum(g.coalition.filter(x => x !== pm).map(x => Math.round(18 * seats(S, x) / tot))) : Math.round(18 * seats(S, id) / tot); }
+    g.approval = clamp(35 + p.support * .5 + (pm === "player" ? S.player.trust : 50) * .2, 0, 100);
+    S.government = g;
+    for (const id of Sim.state.alive(S)) S.parties[id].ruling = g.coalition.includes(id);
+    if (g.coalition.includes("player")) S.cabinetDraft = draftCabinet(S);
+    S.log.push({ type: "government", pm, coalition: [...g.coalition], outside: [...g.outside] });
+    return g;
+  }
+  const oppositionFirst = S => Sim.state.rivals(S).filter(id => !S.government?.coalition.includes(id) && !S.parties[id].independent).sort((a, b) => seats(S, b) - seats(S, a))[0] || null;
+
+  // 14.2 受け入れ判定 U(r)
+  function utility(S, id, plan) {
+    const r = S.parties[id], ids = plan.members, tot = coalitionSeats(S, ids) || 1;
+    const isOutside = (plan.outside || []).includes(id);
+    const agree = (plan.agreements || []).map(a => Sim.votes.policyEval(S, r, agreementBill(S, a)));
+    const pol = agree.length ? sum(agree) / agree.length : 0;
+    const postShare = isOutside ? 0 : (plan.posts?.[id] || 0) / 18, seatShare = isOutside ? 0 : seats(S, id) / tot;
+    const others = ids.filter(x => x !== id);
+    const near = others.length ? sum(others.map(x => A2(r.axes, S.parties[x].axes))) / others.length : .5;
+    let u = .35 * pol + .25 * (postShare - seatShare) * 4 + .20 * (near - .5) * 2;
+    if (ids.includes("player")) u += .20 * (Sim.state.favorability(S, r) - 50) / 50 + .30 * (r.trustInUs - .7) + .10 * (S.player.ties[id] || 0) / 100;
+    if (plan.pm === "player" && seats(S, id) > seats(S, "player")) u -= Math.min(.6, .3 * (seats(S, id) / Math.max(1, seats(S, "player")) - 1));
+    if (plan.pm !== id && plan.pm !== "player" && seats(S, id) > seats(S, plan.pm)) u -= .3;
+    return u;
+  }
+  function agreementBill(S, a) {
+    const d = Data.levers[a.lever], cur = S.levers[a.lever].value;
+    const steps = Math.round((a.target - cur) / d.step);
+    return { kind: "lever", changes: [{ lever: a.lever, steps: steps || 0 }], vector: d.v, weights: d.w, cosponsors: [] };
+  }
+  function proposePosts(S, members, pm, outside = []) {
+    const ins = members.filter(x => !outside.includes(x)), tot = coalitionSeats(S, ins) || 1, posts = {};
+    for (const id of ins) if (id !== pm) posts[id] = Math.round(18 * seats(S, id) / tot);
+    posts[pm] = Math.max(1, 18 - sum(Object.values(posts)));
+    return posts;
+  }
+
+  // 14.1 交渉の開始（衆院選のあと、総辞職のあと）
+  function openTalks(S, reason) {
+    const order = Sim.state.alive(S).sort((a, b) => seats(S, b) - seats(S, a));
+    S.talks = { round: 1, left: 3, reason, first: order[0], offer: null, history: [] };
+    aiOffer(S);
+    S.log.push({ type: "talksOpen", first: order[0] });
+  }
+  // 14.3 プレイヤーを含まない連立案（start から路線の近い党を加える）
+  function aiPlan(S, start, withPlayer = false) {
+    const p = S.parties[start];
+    const cands = Sim.state.alive(S).filter(id => id !== start && (withPlayer || id !== "player") && !S.parties[id].independent)
+      .sort((a, b) => A2(p.axes, S.parties[b].axes) - A2(p.axes, S.parties[a].axes));
+    const members = [start];
+    const agreements = p.flagship.slice(0, 2).map(f => ({ lever: f.lever, target: f.target }));
+    for (const id of cands) {
+      if (coalitionSeats(S, members) >= majority(S)) break;
+      if (id === "player") { members.push(id); continue; }
+      const plan = { pm: start, members: [...members, id], agreements };
+      plan.posts = proposePosts(S, plan.members, start);
+      if (utility(S, id, plan) >= -.05) members.push(id);
+    }
+    const plan = { pm: start, members, agreements, outside: [] };
+    plan.posts = proposePosts(S, members, start);
+    plan.majority = coalitionSeats(S, members) >= majority(S);
+    return plan;
+  }
+  // 14.6 相手が示す条件
+  function aiOffer(S) {
+    const t = S.talks; t.offer = null;
+    if (t.first === "player") return;
+    const plan = aiPlan(S, t.first, true);
+    if (!plan.members.includes("player")) {
+      const alt = aiPlan(S, t.first, false);
+      // 自党抜きでは3党以上が要り、自党を入れると党の数が減らせるなら、自党を誘う
+      const withMe = [t.first, "player"]; let k = 0;
+      const rest = alt.members.filter(x => x !== t.first).sort((a, b) => S.parties[b].lower - S.parties[a].lower);
+      while (coalitionSeats(S, withMe) < majority(S) && k < rest.length) withMe.push(rest[k++]);
+      if (alt.majority && !(alt.members.length >= 3 && coalitionSeats(S, withMe) >= majority(S) && withMe.length < alt.members.length)) return;
+      if (coalitionSeats(S, withMe) >= majority(S)) { plan.members = withMe; plan.posts = proposePosts(S, withMe, t.first); }
+    }
+    if (!plan.members.includes("player")) {
+      if (Sim.util.A2(S.parties[t.first].axes, S.parties.player.axes) < .6 || !S.parties.player.lower) return;
+      plan.members.push("player"); plan.posts = proposePosts(S, plan.members, t.first);
+    }
+    if (coalitionSeats(S, plan.members) < majority(S)) return; // 自党を入れても過半数に届かない案は示さない
+    t.offer = { pm: t.first, members: plan.members, posts: plan.posts, agreements: plan.agreements, outside: [], need: needPlayer(S, plan.members) };
+  }
+  const needPlayer = (S, members) => coalitionSeats(S, members.filter(x => x !== "player")) < majority(S) || upperShort(S, members);
+  const upperShort = (S, members) => { const u = sum(members.filter(x => x !== "player").map(id => S.parties[id].upperA + S.parties[id].upperB)); return u < Sim.state.half(Sim.state.upperQuota(S)) && u + S.parties.player.upperA + S.parties.player.upperB >= Sim.state.half(Sim.state.upperQuota(S)); };
+
+  // 14.6 自党の条件への相手の判定
+  function evalCounter(S, c) {
+    const pm = S.parties[c.pm];
+    const need = needPlayer(S, c.members) ? 1 : .3;
+    const F = (Sim.state.favorability(S, pm) - 50) / 50;
+    const fair = seats(S, "player") / Math.max(1, coalitionSeats(S, c.members)) * 18;
+    let cost = sum((c.agreements || []).filter(a => a.by === "player").map(a => Math.max(0, -Sim.votes.policyEval(S, pm, agreementBill(S, a))) * .5));
+    cost += Math.max(0, (c.posts?.player || 0) - fair) * .08;
+    cost += (c.wantPosts || []).filter(k => ["cs", "mof", "mofa"].includes(k)).length * .10;
+    const V = .6 * need + .2 * F + .2 * (S.player.ties[c.pm] || 0) / 100 - cost + (c.threat ? .2 * need : 0);
+    return { accept: V >= .30, V, need };
+  }
+  function counter(S, c) {
+    const t = S.talks; if (!t || !t.offer || t.left <= 0) return { ok: false };
+    t.left--;
+    const full = { ...t.offer, ...c, members: t.offer.members, pm: t.offer.pm };
+    full.agreements = [...(c.dropAgreement ? t.offer.agreements.filter((_, i) => i !== c.dropAgreement - 1) : t.offer.agreements), ...(c.addAgreements || []).map(a => ({ ...a, by: "player" }))];
+    if (c.outside) { full.outside = ["player"]; full.posts = { ...t.offer.posts, player: 0 }; }
+    else full.posts = { ...t.offer.posts, player: c.posts ?? t.offer.posts.player };
+    const ev = evalCounter(S, full);
+    t.history.push({ kind: "counter", accept: ev.accept });
+    if (ev.accept) { form(S, full); return { ok: true, ev }; }
+    // 中間の案
+    const mid = Math.round(((t.offer.posts.player || 0) + (full.posts.player || 0)) / 2);
+    t.offer = { ...t.offer, posts: { ...t.offer.posts, player: mid }, agreements: [...t.offer.agreements, ...(c.addAgreements || []).slice(0, 1).map(a => ({ ...a, by: "player" }))], wantPosts: (c.wantPosts || []).slice(0, Math.max(0, mid - 1)) };
+    return { ok: false, ev };
+  }
+  function acceptOffer(S) { const t = S.talks; if (!t?.offer) return false; form(S, t.offer); return true; }
+  // 14.2 自党の提案
+  function propose(S, plan) {
+    const t = S.talks; if (!t || t.left <= 0) return { ok: false, reason: "この回の提案は使い切った" };
+    t.left--;
+    plan.posts = plan.posts || proposePosts(S, plan.members, plan.pm, plan.outside || []);
+    if (coalitionSeats(S, plan.members) < majority(S)) { t.history.push({ kind: "propose", accept: false }); return { ok: false, reason: "過半数に届かない" }; }
+    const res = {};
+    for (const id of plan.members) if (id !== "player") res[id] = utility(S, id, plan);
+    const ok = Object.values(res).every(u => u >= 0);
+    t.history.push({ kind: "propose", accept: ok, res });
+    if (ok) form(S, plan);
+    return { ok, res };
+  }
+  function evaluatePlan(S, plan) {
+    plan.posts = plan.posts || proposePosts(S, plan.members, plan.pm, plan.outside || []);
+    const res = {}; for (const id of plan.members) if (id !== "player") res[id] = utility(S, id, plan);
+    return { res, seats: coalitionSeats(S, plan.members), majority: majority(S) };
+  }
+  // 回を終える：他党が自党抜きの連立を組もうとする（14.3）
+  function endRound(S) {
+    const t = S.talks; if (!t) return;
+    const starts = Sim.state.alive(S).filter(id => id !== "player").sort((a, b) => seats(S, b) - seats(S, a)).slice(0, 2);
+    for (const st of starts) {
+      const plan = aiPlan(S, st, false);
+      if (plan.majority && Sim.rng.chance(S, .5 + .2 * t.round)) { form(S, plan); return; }
+    }
+    t.round++; t.left = 3;
+    if (t.round > 3) {
+      const first = starts[0];
+      form(S, { pm: first, members: [first], agreements: [], outside: [] });
+      S.log.push({ type: "minority", pm: first });
+      return;
+    }
+    aiOffer(S);
+  }
+  function form(S, plan) {
+    newGovernment(S, plan.pm, plan.members.filter(x => !(plan.outside || []).includes(x)), plan.outside || [], plan.posts, plan.agreements);
+    if (plan.wantPosts) S.government.wantPosts = plan.wantPosts;
+    S.talks = null;
+    S.schedule.lastLowerSupport = S.parties[plan.pm].support;
+    if (S.government.coalition.includes("player")) S.player.cohesion = clamp(S.player.cohesion + 10, 0, 100);
+  }
+
+  // 26.5 組閣
+  function draftCabinet(S) {
+    const g = S.government, draft = { posts: {}, nominees: {} };
+    const myPosts = g.pm === "player" ? NONPM.length - sum(g.coalition.filter(x => x !== "player").map(x => g.posts[x] || 0)) : (g.posts.player || 0);
+    // 連立相手の候補：1ポストにつき2人
+    for (const id of g.coalition) if (id !== "player") {
+      draft.nominees[id] = [];
+      for (let i = 0; i < (g.posts[id] || 0) * 2; i++) draft.nominees[id].push(partnerProfile(S, id));
+    }
+    draft.civilians = g.pm === "player" ? [0, 1, 2, 3, 4].map(() => civilianProfile(S)) : [];
+    draft.myPosts = Math.max(0, myPosts);
+    return draft;
+  }
+  function partnerProfile(S, party) {
+    const p = Sim.people.makePerson(S, { avg: 5.5 }); p.party = party; p.revealed = true; return p;
+  }
+  function civilianProfile(S) {
+    const p = Sim.people.makePerson(S, { avg: 5 });
+    p.policy = Sim.rng.int(S, 7, 10); p.coord = Sim.rng.int(S, 2, 5); p.debate = Sim.rng.int(S, 3, 6); p.risk = Math.round(Sim.rng.range(S, .01, .08) * 100) / 100; p.party = "civilian"; p.revealed = true;
+    return p;
+  }
+  // plan: {postId: {party, memberId?, profileId?}}
+  function checkCabinet(S, plan) {
+    const g = S.government, d = S.cabinetDraft;
+    const used = new Set(); let civ = 0, mine = 0; const byParty = {};
+    for (const [post, x] of Object.entries(plan)) {
+      if (post === "pm") continue;
+      if (x.memberId) { if (used.has(x.memberId)) return "同じ議員を2つの役職に起用している"; used.add(x.memberId); mine++; if (Object.values(S.player.officers).includes(x.memberId)) return "党役員は閣僚を兼ねられない"; }
+      if (x.party === "civilian") civ++;
+      if (x.party && x.party !== "player" && x.party !== "civilian") byParty[x.party] = (byParty[x.party] || 0) + 1;
+    }
+    if (g.pm === "player") {
+      const total = Object.keys(plan).length; // 首相を含む
+      if (civ > Math.floor(total / 2) - (total % 2 ? 0 : 1)) return "閣僚の過半数は国会議員でなければならない（憲法68条）";
+      for (const id of g.coalition) if (id !== "player" && (byParty[id] || 0) !== (g.posts[id] || 0)) return `${S.parties[id].short}に${g.posts[id] || 0}ポストを割り当てる`;
+    } else if (mine > (g.posts.player || 0)) return `自党のポストは${g.posts.player || 0}つ`;
+    void d;
+    return null;
+  }
+  function setCabinet(S, plan) {
+    const why = checkCabinet(S, plan); if (why) return { ok: false, reason: why };
+    const g = S.government, d = S.cabinetDraft, prev = g.cabinet || {};
+    const cab = g.pm === "player" ? { pm: { party: "player", leader: true } } : { ...(g.cabinet || {}) };
+    let changedEarly = 0;
+    for (const [post, x] of Object.entries(plan)) {
+      if (post === "pm") continue;
+      const entry = { party: x.party };
+      if (x.memberId) entry.memberId = x.memberId;
+      if (x.profileId) { const pool = [...Object.values(d.nominees).flat(), ...(d.civilians || [])]; entry.profile = pool.find(p => p.id === x.profileId); }
+      if (prev[post] && prev[post].memberId && prev[post].memberId !== entry.memberId && prev[post].since !== undefined && S.t - prev[post].since < 6) changedEarly++;
+      entry.since = prev[post] && (prev[post].memberId === entry.memberId && prev[post].profile?.id === entry.profile?.id) ? prev[post].since : S.t;
+      cab[post] = entry;
+      const m = entry.memberId && S.player.legislators.find(z => z.id === entry.memberId);
+      if (m) { m.post = "cab:" + post; m.postSince = entry.since; if (entry.since === S.t) { m.loyalty = clamp(m.loyalty + 10, 0, 100); if (Sim.people.heavies(S).includes(m)) S.player.cohesion += 3; } }
+    }
+    // 連立相手が強く望む役職を外した（26.5）
+    for (const id of g.coalition) if (id !== "player") {
+      const want = Object.entries(POSTS).filter(([, v]) => v.levers.some(l => S.parties[id].flagship.some(f => f.lever === l))).map(([k]) => k);
+      if (want.length && !want.some(k => cab[k]?.party === id)) g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 5, 0, 100);
+    }
+    S.player.cohesion = clamp(S.player.cohesion - changedEarly * 4, 0, 100);
+    const first = !g.cabinet;
+    g.cabinet = cab;
+    if (first && g.pm === "player") {
+      const people = Object.values(cab).map(x => x.memberId ? S.player.legislators.find(m => m.id === x.memberId) : x.profile).filter(Boolean);
+      const avgPop = people.length ? sum(people.map(p => p.popularity)) / people.length : 50;
+      const women = people.length ? people.filter(p => p.gender === "f").length / people.length : 0;
+      const avgAb = people.length ? sum(people.map(p => (p.policy + p.debate) / 2)) / people.length : 5;
+      g.approval = clamp(g.approval + (avgPop - 50) * .2 + (women * 100 - 15) * .1 + (avgAb - 5) * 1.0, 0, 100);
+    }
+    S.cabinetDraft = null;
+    S.log.push({ type: "cabinetFormed", first });
+    return { ok: true };
+  }
+  function autoCabinet(S) {
+    const g = S.government, d = S.cabinetDraft, plan = {};
+    const free = S.player.legislators.filter(m => !Object.values(S.player.officers).includes(m.id));
+    const score = (p, post) => p.policy + p.debate * .5 + (POSTS[post].spec && p.specialty === POSTS[post].spec ? 2 : 0) - p.risk * 5;
+    const posts = [...NONPM];
+    // 連立相手
+    for (const id of g.coalition) if (id !== "player") {
+      let n = g.posts[id] || 0;
+      const want = posts.filter(k => POSTS[k].levers.some(l => S.parties[id].flagship.some(f => f.lever === l)));
+      const pool = [...(d.nominees[id] || [])];
+      for (const k of [...want, ...posts]) {
+        if (n <= 0) break; if (plan[k]) continue;
+        const best = pool.sort((a, b) => score(b, k) - score(a, k)).shift(); if (!best) break;
+        plan[k] = { party: id, profileId: best.id }; n--;
+      }
+    }
+    const mine = g.pm === "player" ? posts.filter(k => !plan[k]) : posts.filter(k => !plan[k]).slice(0, g.posts.player || 0);
+    const pool = [...free];
+    for (const k of mine) {
+      const best = pool.sort((a, b) => score(b, k) - score(a, k)).shift();
+      if (best) plan[k] = { party: "player", memberId: best.id };
+      else if (g.pm === "player" && d.civilians.length) { const c = d.civilians.shift(); d.civilians.push(c); plan[k] = { party: "civilian", profileId: c.id }; }
+    }
+    if (g.pm !== "player") for (const k of Object.keys(plan)) if (plan[k].party !== "player") delete plan[k];
+    return plan;
+  }
+  function removeMinister(S, memberId) {
+    const g = S.government; if (!g.cabinet) return;
+    for (const [k, x] of Object.entries(g.cabinet)) if (x.memberId === memberId) { delete g.cabinet[k]; const m = S.player.legislators.find(z => z.id === memberId); if (m) { m.post = null; m.postSince = null; } }
+  }
+  const minister = (S, post) => { const x = S.government.cabinet?.[post]; if (!x) return null; return x.memberId ? S.player.legislators.find(m => m.id === x.memberId) : x.profile || null; };
+  function ministerFor(S, lever) { const k = Object.keys(POSTS).find(p => POSTS[p].levers.includes(lever)); return k ? minister(S, k) : null; }
+  function reshuffle(S) {
+    const g = S.government;
+    if (g.lastReshuffle !== null && S.t - g.lastReshuffle >= 12 || g.lastReshuffle === null) g.approval = clamp(g.approval + 3, 0, 100);
+    g.lastReshuffle = S.t;
+    S.cabinetDraft = draftCabinet(S);
+  }
+
+  // 13.1, 13.3 解散の意欲（他党が首相のとき）
+  function desire(S) {
+    const g = S.government, pm = S.parties[g.pm];
+    if (!pm || g.pm === "player") return 0;
+    const since = S.t - S.schedule.lastLowerAt; if (since < 12 || S.t < 6) return 0;
+    let d = (pm.support - S.schedule.lastLowerSupport) * .05 + (g.approval - 40) * .01 + since / 12 * .08;
+    // 13.3 連立相手の反対：議席が減る見込みの党
+    const fc = S._fcCache && S._fcCache.t === S.t ? S._fcCache.v : (S._fcCache = { t: S.t, v: Sim.elections.forecastLower(S) }).v;
+    const ct = coalitionSeats(S, g.coalition) || 1;
+    for (const id of g.coalition) if (id !== g.pm && id !== "player" && (fc.seats[id] || 0) < seats(S, id)) d -= .15 * seats(S, id) / ct;
+    if (g.coalition.includes("player") && g.playerWind === "no") d -= .15 * seats(S, "player") / ct;
+    return d;
+  }
+  function monthlyDissolution(S) {
+    const g = S.government, T = Data.TUNING;
+    if (S.schedule.pendingElection) return;
+    if (g.pm !== "player") {
+      const d = desire(S); S.schedule.mood = d;
+      if (d > T.DISSOLVE_WIND) {
+        S.schedule.wind = 1; S.schedule.windMonths++;
+        if (S.schedule.windMonths === 1) { S.log.push({ type: "wind" }); if (g.coalition.includes("player")) Sim.deals.offer(S, { type: "windStance", from: g.pm }); }
+        if (d > T.DISSOLVE_GO && Sim.rng.chance(S, .5)) { dissolve(S, g.pm); return; }
+        if (S.schedule.windMonths >= 2 && d <= T.DISSOLVE_GO) { S.schedule.wind = 0; S.schedule.windMonths = 0; S.log.push({ type: "windStop" }); }
+      } else if (S.schedule.wind) { S.schedule.wind = 0; S.schedule.windMonths = 0; S.log.push({ type: "windStop" }); }
+    } else if (S.schedule.trialBalloonAt === S.t - 1) {
+      // 13.2 観測気球への反応
+      const fc = Sim.elections.forecastLower(S), react = {};
+      for (const id of g.coalition) if (id !== "player") react[id] = (fc.seats[id] || 0) > seats(S, id) ? "賛成" : (fc.seats[id] || 0) === seats(S, id) ? "様子見" : "反対";
+      S.log.push({ type: "balloonReaction", react });
+    }
+    // 13.4 不信任案
+    if (Sim.bills.inSession(S) && g.approval < 30 && Sim.rng.chance(S, .2) && S.t - S.schedule.lastLowerAt >= 1) noConfidence(S);
+  }
+  function respondWind(S, o, accept) { const g = S.government; g.playerWind = accept ? "yes" : "no"; if (!accept) Sim.state.shiftFav(S.parties[g.pm], -3); return true; }
+  // 13.2 自党が首相のときの解散
+  function dissolve(S, by) {
+    const g = S.government;
+    if (by === "player") {
+      const snap = S.schedule.trialBalloonAt === null || S.t - S.schedule.trialBalloonAt > 3;
+      if (snap) { S.schedule.snap = true; for (const id of g.coalition) if (id !== "player") { Sim.state.shiftFav(S.parties[id], -10); g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 15, 0, 100); } }
+      if (!hasCause(S)) { S.parties.player.support = Math.max(.2, S.parties.player.support - 1); g.approval = clamp(g.approval - 5, 0, 100); S.log.push({ type: "noCause" }); }
+    }
+    S.schedule.pendingElection = "lower"; S.schedule.dissolvedAt = S.t; S.schedule.wind = 0; S.schedule.windMonths = 0;
+    S.log.push({ type: "dissolved", by });
+  }
+  // 13.2 大義のない解散の判定
+  function hasCause(S) {
+    const since = S.t - 6;
+    if (S.billHistory.some(b => b.t >= since && !b.passed && (b.salience ?? .5) >= .5)) return true;
+    if ((S.causeLog || []).some(x => x >= since)) return true;
+    return false;
+  }
+  const markCause = S => { (S.causeLog = S.causeLog || []).push(S.t); };
+  // 13.4 不信任案
+  function noConfidence(S) {
+    const g = S.government;
+    markCause(S);
+    if (g.coalition.includes("player") && g.pm !== "player") { Sim.deals.offer(S, { type: "noConfidence", from: oppositionFirst(S), role: "vote", dueAt: S.t }); return; }
+    resolveNoConfidence(S, g.pm === "player" ? "no" : "yes");
+  }
+  function resolveNoConfidence(S, playerVote) {
+    const g = S.government; let yes = 0, no = 0;
+    for (const id of Sim.state.rivals(S)) { const s = seats(S, id); if (g.coalition.includes(id) && (g.satisfaction[id] ?? 60) >= 30 || id === g.pm) no += s; else yes += s; }
+    if (playerVote === "yes") yes += seats(S, "player"); else no += seats(S, "player");
+    S.log.push({ type: "noConfidence", passed: yes > no, yes, no });
+    if (playerVote === "yes" && g.coalition.includes("player") && g.pm !== "player") leaveCoalition(S, "player");
+    if (yes <= no) return;
+    if (g.pm === "player") { Sim.deals.offer(S, { type: "noConfidence", from: "player", role: "pm", dueAt: S.t }); return; }
+    if (desire(S) >= .3) dissolve(S, g.pm); else { S.log.push({ type: "resign", pm: g.pm }); openTalks(S, "resign"); }
+  }
+  function respondNoConfidence(S, o, accept) {
+    if (o.role === "vote") { resolveNoConfidence(S, accept ? "yes" : "no"); return true; }
+    if (accept) dissolve(S, "player"); else { S.log.push({ type: "resign", pm: "player" }); openTalks(S, "resign"); }
+    return true;
+  }
+  // 14.4 連立の維持（毎月）
+  function monthlyCoalition(S) {
+    const g = S.government;
+    if (g.pm === "player") S.stats.pmMonths++;
+    if (g.coalition.includes("player")) S.stats.coalitionMonths++;
+    const tot = coalitionSeats(S, g.coalition) || 1;
+    for (const id of [...g.coalition]) {
+      if (id === g.pm) continue;
+      if (id === "player") continue;
+      let s = g.satisfaction[id] ?? 60;
+      if ((g.posts[id] || 0) / 18 < seats(S, id) / tot) s -= 1;
+      if (g.approval < 30) s -= 2;
+      g.satisfaction[id] = clamp(s, 0, 100);
+      if (s < 20) { if (g.warn[id]) leaveCoalition(S, id); else { g.warn[id] = true; S.log.push({ type: "leaveWarning", party: id }); } }
+      else g.warn[id] = false;
+    }
+    // 自党が連立相手のとき：首相の党の満足度
+    if (g.coalition.includes("player") && g.pm !== "player") {
+      if (g.pmSat < 20) { if (g.warn.player) { leaveCoalition(S, "player"); S.log.push({ type: "expelled" }); } else { g.warn.player = true; S.log.push({ type: "leaveWarning", party: "pmToPlayer" }); } }
+      else g.warn.player = false;
+    }
+    // 政策合意の期限
+    for (const a of g.agreements) {
+      if (a.done || a.failed) continue;
+      if (Math.abs(S.levers[a.lever].value - a.target) < Data.levers[a.lever].step / 2 || (a.start !== undefined && Math.sign(a.target - a.start) === Math.sign(S.levers[a.lever].value - a.start) && S.levers[a.lever].value !== a.start)) {
+        a.done = true; for (const id of g.coalition) if (id !== g.pm && id !== "player") g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) + 10, 0, 100);
+        if (a.by === "player" && g.pm !== "player") S.log.push({ type: "agreementDone", lever: a.lever });
+      } else if (S.t > a.due) { a.failed = true; for (const id of g.coalition) if (id !== g.pm) { if (id === "player") continue; g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 15, 0, 100); } }
+    }
+    // 14.5 内閣支持率
+    const ind = S.indicators;
+    const mood = Sim.indicators.mood(S);
+    let dA = mood * 10 + Sim.rng.range(S, -1, 1) - (g.scandalDrag || 0) * 1.5;
+    const cs = minister(S, "cs"); if (cs && g.pm === "player") dA += (cs.debate - 5) * .2;
+    g.approval = clamp(g.approval + dA + (40 - g.approval) * .02, 0, 100);
+    if (g.scandalDrag) { if (Sim.rng.chance(S, .3)) { g.approval = clamp(g.approval - 5, 0, 100); g.scandalDrag = 0; S.log.push({ type: "forcedResignation" }); } }
+    // 26.5 失言
+    if (g.pm === "player" && g.cabinet) for (const [post, x] of Object.entries(g.cabinet)) {
+      const m = minister(S, post); if (!m || post === "pm") continue;
+      if (Sim.rng.chance(S, (10 - m.debate) * .004)) { g.approval = clamp(g.approval - 3, 0, 100); m.popularity = clamp(m.popularity - 10, 0, 100); S.log.push({ type: "gaffe", name: m.name, post: POSTS[post].name }); break; }
+    }
+    void ind;
+  }
+  function leaveCoalition(S, id) {
+    const g = S.government;
+    g.coalition = g.coalition.filter(x => x !== id); delete g.posts[id]; delete g.satisfaction[id];
+    if (g.cabinet) for (const [k, x] of Object.entries(g.cabinet)) if (x.party === id) delete g.cabinet[k];
+    if (S.parties[id]) S.parties[id].ruling = false;
+    markCause(S);
+    S.log.push({ type: "leftCoalition", party: id });
+  }
+  // 11.5(c) 連立相手からの要望（自党が首相）
+  function partnerRequests(S) {
+    const g = S.government;
+    for (const id of g.coalition) {
+      if (id === "player" || (g.satisfaction[id] ?? 60) >= 55 || !Sim.rng.chance(S, .10)) continue;
+      const p = S.parties[id], c = Sim.bills.rivalChoice(S, p);
+      if (c && Sim.rng.chance(S, .6)) Sim.deals.offer(S, { type: "partnerRequest", from: id, kind: "policy", lever: c.lever, steps: c.steps });
+      else { const cat = Object.keys(Data.budgetCategories).sort((a, b) => Sim.util.agreement(p.axes, Data.budgetCategories[b].v, Data.budgetCategories[b].w) - Sim.util.agreement(p.axes, Data.budgetCategories[a].v, Data.budgetCategories[a].w))[0]; Sim.deals.offer(S, { type: "partnerRequest", from: id, kind: "budget", cat, pct: 2 }); }
+      break;
+    }
+  }
+  function respondPartnerRequest(S, o, accept) {
+    const g = S.government;
+    if (!accept) { g.satisfaction[o.from] = clamp((g.satisfaction[o.from] ?? 60) - 5, 0, 100); return true; }
+    g.satisfaction[o.from] = clamp((g.satisfaction[o.from] ?? 60) + 8, 0, 100);
+    if (o.kind === "policy") { const b = Sim.bills.makeLeverBill(S, "player", [{ lever: o.lever, steps: o.steps }], "cabinet"); Sim.bills.submit(S, b); }
+    else (S.player.budgetPromises = S.player.budgetPromises || []).push({ cat: o.cat, pct: o.pct });
+    return true;
+  }
+  // 14.6 連立相手に要求する（自党が首班でない連立与党）
+  function demand(S, d) {
+    const g = S.government;
+    const c = { pm: g.pm, members: g.coalition, posts: { ...g.posts }, agreements: [], wantPosts: [], threat: !!d.threat };
+    if (d.kind === "policy") c.agreements = [{ lever: d.lever, target: d.target, by: "player" }];
+    if (d.kind === "post") c.posts.player = (g.posts.player || 0) + 1;
+    if (d.kind === "budget") c.agreements = [];
+    const ev = evalCounter(S, c);
+    S.log.push({ type: "demand", kind: d.kind, accepted: ev.accept });
+    if (ev.accept) {
+      if (d.kind === "policy") { const cur = S.levers[d.lever].value, step = Data.levers[d.lever].step; const steps = Math.max(-3, Math.min(3, Math.round((d.target - cur) / step))); if (steps) { const b = Sim.bills.makeLeverBill(S, g.pm, [{ lever: d.lever, steps }], "cabinet"); Sim.bills.submit(S, b); } g.agreements.push({ lever: d.lever, target: d.target, due: S.t + 12, by: "player", start: cur }); }
+      if (d.kind === "post") { g.posts.player = (g.posts.player || 0) + 1; g.posts[g.pm] = Math.max(1, (g.posts[g.pm] || 1) - 1); S.cabinetDraft = draftCabinet(S); }
+      if (d.kind === "budget") (S.player.budgetPromises = S.player.budgetPromises || []).push({ cat: d.cat, pct: d.pct || 2, from: g.pm });
+      if (d.kind === "fire") removeMinister(S, null);
+      if (d.kind === "dissolve") g.playerWind = d.value;
+      g.pmSat = clamp(g.pmSat - 3, 0, 100);
+      return { ok: true, ev };
+    }
+    if (d.threat) return { ok: false, ev, threatened: true };
+    return { ok: false, ev };
+  }
+  function onBillDone(S, b, passed) {
+    const g = S.government; if (!g) return;
+    if (passed) for (const id of g.coalition) if (id !== g.pm && id !== "player" && S.parties[id].flagship.some(f => (b.changes || []).some(c => c.lever === f.lever))) g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) + 8, 0, 100);
+    if (b.kind === "cabinet") for (const id of g.coalition) if (id !== g.pm && id !== "player" && b.firstTally?.parties[id]?.att === "no") g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 5 * (b.salience ?? .5) * 10 / 5, 0, 100);
+    if (!passed && (b.salience ?? .5) >= .5) markCause(S);
+  }
+  Sim.cabinet = { POSTS, NONPM, newGovernment, oppositionFirst, utility, proposePosts, openTalks, aiPlan, aiOffer, evalCounter, counter, acceptOffer, propose, evaluatePlan, endRound, form, draftCabinet, checkCabinet, setCabinet, autoCabinet, removeMinister, minister, ministerFor, reshuffle, desire, monthlyDissolution, respondWind, dissolve, hasCause, markCause, noConfidence, resolveNoConfidence, respondNoConfidence, monthlyCoalition, leaveCoalition, partnerRequests, respondPartnerRequest, demand, onBillDone, majority, coalitionSeats };
+})();

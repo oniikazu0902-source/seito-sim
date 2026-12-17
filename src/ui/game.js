@@ -1,0 +1,205 @@
+"use strict";
+// ゲーム画面：ヘッダー、年表（23章の冒頭）、タブ、本部（23.2）、右の列
+(() => {
+  const { esc, fmt, money, sgn, pct, V, H, col, sn } = UI.c;
+  const S = () => UI.c.S;
+  const CATS = [{ id: "org", name: "組織", sub: "人と足場" }, { id: "voice", name: "発信", sub: "注目と支持" }, { id: "money", name: "資金・信頼", sub: "お金と評判" }, { id: "diet", name: "国会", sub: "法案と交渉" }, { id: "gov", name: "政権", sub: "与党のとき" }, { id: "campaign", name: "選挙戦", sub: "選挙の前の月" }];
+
+  function bar() {
+    const s = S(), me = s.parties.player, P = s.player, ne = Sim.schedule.nextElection(s);
+    const next = ne ? `${ne.name}まで${ne.t - s.t}か月${s.schedule.wind ? "・解散風" : ""}` : "";
+    const num = (k, l, v, u, opt) => `<div class="${opt ? "opt" : ""}"><dt>${l}</dt><dd class="${V.flash[k] ? "flash" : ""}">${v}${u ? `<small>${u}</small>` : ""}</dd></div>`;
+    return `<header class="bar"><div class="bar-in">
+     <div class="bar-id"><span class="seal" aria-hidden="true">${esc([...me.short][0] || "党")}</span><div><b>${esc(me.name)}</b><small>${P.leader === "党首" ? "党首" : "党首 " + esc(P.leader)}${s.government.pm === "player" ? "・首相" : s.government.coalition.includes("player") ? "・与党" : ""}</small></div></div>
+     <div class="bar-date"><b>${Sim.util.dateText(s.t)}</b><small>${esc(next)}</small></div>
+     <dl class="bar-nums">${num("funds", "資金", money(P.funds), "円")}${num("support", "支持率", me.support.toFixed(1), "%")}${num("lower", "衆院", me.lower, "", true)}${num("upper", "参院", me.upperA + me.upperB, "", true)}</dl></div></header>`;
+  }
+  // 年表：今の月から36か月
+  function timeline() {
+    const s = S(), N = 36, list = Sim.schedule.upcoming(s, N - 1);
+    const cells = [...Array(N)].map((_, i) => `<i class="${i === 0 ? "now" : ""} ${s.schedule.wind && s.schedule.lowerElection - s.t >= i ? "dissolve" : ""}" title="${Sim.util.dateText(s.t + i)}"></i>`).join("");
+    const tag = { lower: "衆院選", upper: "参院選", local: "統一地方選", bye: "補選", governor: "知事選", referendum: "国民投票", court: "判決" };
+    let lastX = -99, lane = 0;
+    const big = list.filter(e => ["lower", "upper", "local", "bye", "referendum"].includes(e.kind));
+    const flags = big.map(e => {
+      const i = e.t - s.t, x = (i + .5) / N * 100;
+      lane = x - lastX < 9 ? (lane + 1) % 2 : 0; lastX = x;
+      return `<div class="tl-flag ${lane ? "l2" : ""} ${e.kind === "lower" ? "last" : ""}" style="left:${x}%"><span>${esc(tag[e.kind])}</span></div>`;
+    }).join("") + list.filter(e => e.kind === "governor").map(e => `<span class="tl-gov" style="left:${(e.t - s.t + .5) / N * 100}%" title="${esc(Sim.util.dateText(e.t))} 知事選：${esc(e.prefs.join("・"))}"></span>`).join("");
+    const years = []; for (let i = 0; i < N; i++) { const d = Sim.util.ym(s.t + i); if ((d.m === 1 && i > 1) || i === 0) years.push(`<span style="left:${i / N * 100}%">${d.y}</span>`); }
+    return `<div class="tlwrap" aria-label="今後36か月の予定"><div class="tl"><div class="tl-cells">${cells}</div>${flags}</div><div class="tl-years">${years.join("")}</div>
+     <p class="tl-note">点は知事選（${list.filter(e => e.kind === "governor").reduce((a, e) => a + e.prefs.length, 0)}件）。</p>${s.schedule.wind ? `<p class="tl-note">解散風が吹いている。朱色の区間のうちに衆院選が前倒しになることがある（13章）。</p>` : ""}</div>`;
+  }
+  function tabs() {
+    const s = S(), T = [["desk", "本部"], ["party", "党勢"], ["diet", "国会・他党"], ["country", "国の指標"], ["campaign", "選挙"], ["system", "選挙制度"]];
+    const badge = { desk: s.offers.length + Sim.month.pendingVotes(s).length, diet: s.bills.length };
+    return `<nav class="tabs" role="tablist">${T.map(([k, n]) => `<button class="tab" role="tab" data-act="tab" data-k="${k}" aria-selected="${V.tab === k}">${n}${badge[k] ? `<small>${badge[k]}</small>` : ""}</button>`).join("")}<span class="sp"></span>
+     <button class="tab reset" data-act="reset">${V.confirmReset ? "本当に最初から？もう一度押すと消えます" : "最初から"}</button></nav>`;
+  }
+  function html() {
+    const body = { desk, party: UI.tabs.party, diet: UI.tabs.diet, country: UI.tabs.country, campaign: UI.tabs.campaign, system: UI.tabs.system }[V.tab]();
+    return `<div class="game">${bar()}${timeline()}${tabs()}<div class="stage"><main class="main">${body}</main><aside class="rail">${dock()}${nextCard()}${vitals()}</aside></div></div>`;
+  }
+  // 右の列
+  function dock() {
+    const s = S(), max = s.government.pm === "player" || s.schedule.campaignFor ? 3 : 2, bl = Sim.month.blocker(s);
+    const pips = [...Array(max)].map((_, i) => { const used = i >= s.ap; return `<span class="pip ${used ? "used" : ""}">${used ? "済" : ""}</span>`; }).join("");
+    const hint = bl ? `${bl}。本部で決めてから月を締める。` : s.ap > 0 ? `あと${s.ap}つ行動できる。` : "行動枠を使い切った。月を締めて進める。";
+    const label = bl ? "月を締められない" : s.ap === 0 ? "今月を締める" : V.confirmEnd ? `枠が${s.ap}つ残っています。締める？` : "今月を締める";
+    return `<div class="dock"><div class="dock-h"><span>今月の行動枠 <span class="long">${s.ap}/${max}</span></span><div class="pips">${pips}</div></div>
+     <p class="dock-hint">${esc(hint)}</p><button class="btn ${s.ap === 0 && !bl ? "ready" : V.confirmEnd ? "warn" : ""}" data-act="close" ${bl ? "disabled" : ""}>${label}${s.ap === 0 && !bl ? " →" : ""}</button></div>`;
+  }
+  const POS = { oppAlone: "野党第一党の陣営が自党なしで過半数に届く見込み", rulingAlone: "与党は自党なしで過半数を保つ見込み", kingmaker: "どちらの陣営も、自党なしでは過半数に届かない見込み", oppWithUs: "自党が加われば野党陣営が過半数に届く見込み", hung: "どの組み合わせでも過半数は難しい見込み" };
+  function nextCard() {
+    const s = S(), fc = UI.c.forecast(), ne = Sim.schedule.nextElection(s);
+    const lower = s.schedule.lowerElection - s.t;
+    let head = "";
+    if (ne && ne.kind !== "lower") {
+      let row = "";
+      if (ne.kind === "bye") { const sc = Sim.elections.byeScore(s); row = `<dt>得点の見込み</dt><dd>${sc.toFixed(0)} / ${Data.TUNING.BYE_LINE}</dd>`; }
+      if (ne.kind === "upper") { const f = Sim.elections.forecastUpper(s); row = `<dt>獲得の見込み</dt><dd>約${f.seats}議席</dd>`; }
+      if (ne.kind === "local") { const c = Sim.local.caps(s), r = Sim.local.rates(s), pl = s.player.localPlan; row = `<dt>擁立</dt><dd>${pl ? `県議${pl.pref}・市町村議${pl.muni}` : "未定"}</dd><dt>当選率</dt><dd>県議${Math.round(r.pref * 100)}%</dd>`; void c; }
+      head = `<div class="big"><b>${ne.t - s.t}</b><span>か月後に ${esc(ne.name)}</span></div><dl>${row}</dl>`;
+    }
+    const g = s.government, maj = fc.majority;
+    return `<section class="card next"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:4px"><h3>次の選挙</h3></div>${head}
+     <div style="margin-top:${head ? 12 : 0}px"><b style="font-size:13px">衆院選（${s.schedule.pendingElection ? "解散済み・来月" : `あと${lower}か月`}）の見込み</b>
+      <div class="big"><b>${fc.lo}〜${fc.hi}</b><span>議席（選挙区${fc.smd}・比例${fc.pr}）${fc.band < .1 ? "　調査済み" : ""}</span></div>
+      <dl><dt>過半数</dt><dd>${maj}</dd><dt>与党（${g.coalition.filter(x => x !== "player").map(x => sn(s, x)).join("・")}）</dt><dd>${fc.ruling}</dd><dt>野党第一党（${esc(sn(s, fc.oppFirst))}）の陣営</dt><dd>${fc.opp}</dd></dl>
+      <p class="verdict-sm">${POS[fc.position]}。${fc.firstParty === "player" ? "自党が第一党になる見込みで、首班を狙える。" : ""}</p></div></section>`;
+  }
+  function vitals() {
+    const s = S(), P = s.player, me = s.parties.player;
+    const row = (l, v, show, max, cls = "") => `<div class="vit"><span>${l}</span><div class="meter ${cls}"><i style="width:${pct(v, max)}%"></i></div><b>${show}</b></div>`;
+    const cost = Sim.utilSum ? 0 : Object.values(Sim.partyFinance.monthlyCost(s)).reduce((a, b) => a + b, 0);
+    return `<section class="card"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:2px"><h3>党の数字</h3><span class="meta">毎月の支出 ${money(cost)}円</span></div>
+     <div class="vitals">${row("信頼", P.trust, Math.round(P.trust), 100, "me")}${row("注目", P.attention, Math.round(P.attention), 100)}${row("結束", P.cohesion, Math.round(P.cohesion), 100)}
+     ${row("党員", P.members, fmt(P.members) + "人", Math.max(10000, P.members * 1.2))}${row("支部", P.branches, P.branches + "/47", 47)}${row("候補者", P.candidateList.length, P.candidateList.length + "人", Sim.campaign.cap(s))}
+     ${row("地方組織", me.local.localPower, Math.round(me.local.localPower), 100)}${P.loan ? row("借入", P.loan, money(P.loan) + "円", Sim.partyFinance.limit(s)) : ""}</div></section>`;
+  }
+
+  // 本部
+  function decisions() {
+    const s = S(), out = [];
+    if (s.talks) out.push(`<div class="decide urgent"><b>連立交渉</b><p>${s.talks.round}回目。${s.talks.offer ? `${esc(UI.text.pn(s, s.talks.offer.pm))}から連立の誘いが来ている。` : "自党から提案するか、この回を終えて他党の動きを見る。"}</p><button class="btn primary" data-act="sheet" data-k="talks">交渉の画面を開く</button></div>`);
+    if (s.cabinetDraft) out.push(`<div class="decide urgent"><b>組閣</b><p>${s.government.pm === "player" ? "首相として閣僚を選ぶ。" : `自党に割り当てられた${s.government.posts.player || 0}つのポストの閣僚を選ぶ。`}</p><button class="btn primary" data-act="sheet" data-k="cabinet">組閣の画面を開く</button></div>`);
+    for (const o of s.offers) out.push(offerHTML(o));
+    for (const b of Sim.month.pendingVotes(s)) out.push(voteHTML(b));
+    return out.length ? `<div class="sec"><div class="sec-h"><h2>決めること</h2><span class="meta">${out.length}件</span></div>${out.join("")}</div>` : "";
+  }
+  function offerHTML(o) {
+    const s = S(), who = esc(UI.text.pn(s, o.from)), bill = id => s.bills.find(b => b.id === id);
+    const btns = (y = "受ける", n = "断る") => `<div class="go-row"><button class="btn primary" data-act="offer" data-id="${o.id}" data-k="1">${y}</button><button class="btn" data-act="offer" data-id="${o.id}" data-k="0">${n}</button><span class="mut">期限 ${Sim.util.dateText(o.dueAt)}</span></div>`;
+    let t = "";
+    if (o.type === "cosponsor") t = `${who}から「${esc(bill(o.billId)?.name)}」の連名の誘い。${o.needPlayer ? "自党が連名しなければ提出要件に届かない。" : ""}受けると採決まで賛成で固定される。`;
+    else if (o.type === "trade") t = `${who}から条件付き賛成の申し入れ：「${esc(bill(o.theirBillId)?.name)}」に賛成すれば、自党の「${esc(bill(o.billId)?.name)}」に賛成する。`;
+    else if (o.type === "hold") t = `採決で態度を決めていない${who}から：${o.theirBillId ? `「${esc(bill(o.theirBillId)?.name)}」に賛成すれば` : `看板政策（${esc(Data.levers[o.flagshipLever].name)}）の法案に連名すれば`}、自党の「${esc(bill(o.billId)?.name)}」に賛成する。`;
+    else if (o.type === "partnerRequest") t = o.kind === "policy" ? `連立相手の${who}から要望：「${esc(Data.levers[o.lever].name)}」を${o.steps > 0 ? "上げる" : "下げる"}閣法を出してほしい。` : `連立相手の${who}から要望：次の予算で${esc(Data.budgetCategories[o.cat].name)}を+${o.pct}%してほしい。`;
+    else if (o.type === "scandal") { const m = [...s.player.legislators, ...s.player.candidateList].find(x => x.id === o.personId); const role = { minister: "閣僚", officer: "党役員", member: "議員", partnerMinister: "連立相手の閣僚" }[o.role]; t = `${role}${m ? "の" + esc(m.name) : ""}に不祥事が発覚した。`; return `<div class="decide"><b>不祥事</b><p>${t}</p>${btns(o.role === "member" ? "離党を求める" : o.role === "officer" ? "交代させる" : "更迭する", o.role === "member" ? "かばう" : "続投させる")}</div>`; }
+    else if (o.type === "bloc" || o.type === "merge") t = `${who}から${o.type === "bloc" ? "統一会派" : "合流（自党が吸収する）"}の申し入れ。`;
+    else if (o.type === "debt") t = "資金と借入の上限が尽きた。支部か候補者を減らす。";
+    else if (o.type === "noConfidence") { t = o.role === "vote" ? "野党が内閣不信任案を出した。自党は連立相手として賛否を決める（賛成すると連立を離脱する）。" : "内閣不信任案が可決された。解散するか、総辞職するかを決める。"; return `<div class="decide urgent"><b>内閣不信任案</b><p>${t}</p>${o.role === "vote" ? btns("賛成する", "反対する") : btns("解散する", "総辞職する")}</div>`; }
+    else if (o.type === "windStance") { t = `解散風が吹いている。首相の党（${who}）に、解散への賛否を伝える。反対すると首相の解散の意欲が下がり、首相の党の好感度が下がる。`; return `<div class="decide"><b>解散風</b><p>${t}</p>${btns("解散に賛成", "解散に反対")}</div>`; }
+    else if (o.type === "supplementary") { t = `${esc(o.reason)}のための補正予算（${o.amount}兆円、公共事業・地方）を出すか決める。出さないと内閣支持率が下がる。`; return `<div class="decide"><b>補正予算</b><p>${t}</p>${btns("出す", "出さない")}</div>`; }
+    if (o.type === "debt") return `<div class="decide urgent"><b>資金不足</b><p>${t}</p>${btns("支部を減らす", "候補者を減らす")}</div>`;
+    return `<div class="decide"><b>申し入れ</b><p>${t}</p>${btns()}</div>`;
+  }
+  function voteHTML(b) {
+    const s = S(), house = b.stage === "second" ? (b.firstHouse === "upper" ? "lower" : "upper") : b.firstHouse || "lower";
+    const ty = Sim.votes.tally(s, { ...b, playerVote: "yes" }, house, { dry: true }), tn = Sim.votes.tally(s, { ...b, playerVote: "no" }, house, { dry: true });
+    const man = Sim.votes.policyEval(s, { axes: s.player.manifesto, flagship: [] }, b);
+    const warn = man < -.3 ? "賛成すると公約違反になる" : man > .5 ? "反対すると公約に背く" : "";
+    return `<div class="decide"><b>採決（${house === "upper" ? "参院" : "衆院"}・${Sim.util.dateText(b.voteAt)}）</b><p>「${esc(b.name)}」（${esc(UI.text.ps(s, b.sponsor))}提出）。賛成なら${ty.passed ? "可決" : "否決"}、反対なら${tn.passed ? "可決" : "否決"}の見込み。${warn ? `<b class="warn">${warn}。</b>` : ""}</p>
+     <div class="go-row">${["yes", "no", "abstain"].map(v => `<button class="btn ${v === "yes" ? "primary" : ""}" data-act="vote" data-id="${b.id}" data-k="${v}">${{ yes: "賛成", no: "反対", abstain: "棄権" }[v]}</button>`).join("")}</div></div>`;
+  }
+  function memo() {
+    const s = S(), P = s.player, out = [], me = s.parties.player;
+    const ne = Sim.schedule.nextElection(s);
+    if (P.funds < 1000 && !P.loan) out.push({ t: "資金が乏しい。個人寄付は費用0で集められる。", go: "fund" });
+    if (P.loan) out.push({ t: `借入が${money(P.loan)}円ある。借入のあいだは信頼が毎月下がる。`, go: "repay" });
+    const unplaced = P.candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr).length;
+    if (unplaced && s.schedule.lowerElection - s.t <= 12) out.push({ t: `選挙区に配置していない候補者が${unplaced}人いる。選挙タブで配置する。`, tab: "campaign" });
+    if (ne && ne.kind === "local" && ne.t - s.t <= 2 && !P.localPlan) out.push({ t: "統一地方選が近い。擁立数を決めないと、地方議員が減る。", go: "localPlan" });
+    if (s.schedule.campaignFor) out.push({ t: "来月は国政選挙。今月は行動枠が3つあり、選挙戦の行動ができる。", go: "leaderTour" });
+    if (P.legislators.length && !Object.keys(P.officers).length) out.push({ t: "党役員がいない。幹事長などを決めると、選挙と国会で効く。", go: "officers" });
+    if (Sim.state.mpCount(me) > 0 && !s.bills.some(b => b.sponsor === "player")) out.push({ t: "自党の法案が審議されていない。看板政策を法案にして出せる。", go: "leverBill" });
+    if (P.cohesion < 50) out.push({ t: `結束が${Math.round(P.cohesion)}まで下がった。実力者を役職に起用すると上がる。`, go: "officers" });
+    if (!out.length) out.push({ t: "支部と候補者を増やし、次の衆院選に備える。", go: "branch" });
+    return out.slice(0, 3);
+  }
+  function desk() {
+    const s = S(), d = V.dispatch || { tag: "報告", lines: [] }, m = memo();
+    const cats = CATS.filter(c => c.id !== "gov" || s.government.coalition.includes("player")).filter(c => c.id !== "campaign" || s.schedule.campaignFor);
+    if (!cats.some(c => c.id === V.cat)) V.cat = "org";
+    return `<section class="dispatch ${V.enter ? "enter" : ""}" id="dispatch"><div class="dispatch-h"><span class="tag me">${esc(d.tag)}</span><span>${Sim.util.dateText(s.t)}</span></div>
+      ${d.lines.length ? `<p class="dispatch-b">${esc(d.lines[0])}</p>${d.lines.length > 1 ? `<ul>${d.lines.slice(1, 12).map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}` : `<p class="dispatch-b">${esc(Sim.util.dateText(s.t))}になった。</p>`}
+      ${d.chips || ""}${s.review && Sim.util.ym(s.t).m === 12 ? `<p><button class="btn" data-act="sheet" data-k="review">${s.review.final ? "総決算" : "年次決算"}を見る</button></p>` : ""}
+      <div class="memo"><h3>幹事長メモ</h3>${m.map(x => `<p><span>${esc(x.t)}</span>${x.go && Sim.actions.byId(x.go) ? `<button class="go" data-act="goto" data-id="${x.go}">${esc(Sim.actions.byId(x.go).name)} →</button>` : x.tab ? `<button class="go" data-act="tab" data-k="${x.tab}">選挙タブ →</button>` : ""}</p>`).join("")}</div></section>
+     ${decisions()}
+     <div class="sec"><div class="sec-h"><h2>行動を選ぶ</h2><span class="meta">${s.ap > 0 ? `あと${s.ap}回` : "今月は終わり"}</span></div>
+      <div class="board"><div class="cats" role="tablist">${cats.map((c, i) => `<button class="cat" role="tab" data-act="cat" data-k="${c.id}" aria-selected="${V.cat === c.id}"><span class="k">${i + 1}</span>${c.name}<small>${c.sub}</small></button>`).join("")}</div>
+      <div class="acts">${acts()}</div></div>
+      <div class="keys"><span><kbd>1</kbd>〜<kbd>6</kbd>分類</span><span><kbd>↑</kbd><kbd>↓</kbd>選択</span><span><kbd>Enter</kbd>実行</span><span><kbd>N</kbd>月を締める</span></div></div>`;
+  }
+  const visible = () => { const s = S(); const list = Sim.actions.LIST.filter(a => a.cat === V.cat); return [...list.filter(a => !Sim.actions.lock(s, a)), ...list.filter(a => Sim.actions.lock(s, a))]; };
+  function acts() {
+    const s = S(), list = visible();
+    if (!list.length) return `<div class="empty">この分類で選べる行動はありません。</div>`;
+    return list.map(a => {
+      const why = Sim.actions.lock(s, a), open = V.sel === a.id, cost = a.cost(s, {});
+      const monthsOf = cost ? cost / Math.max(1, Object.values(Sim.partyFinance.monthlyCost(s)).reduce((x, y) => x + y, 0)) : 0;
+      return `<div class="act ${why ? "locked" : ""} ${open ? "open" : ""}" data-id="${a.id}"><button class="act-row" data-act="sel" data-id="${a.id}" aria-expanded="${open}"><span class="act-n">${esc(a.name)}</span><span class="act-c">${cost ? `${money(cost)}<small>円</small>` : "無料"}</span><span class="act-fx">${(a.ap ?? 1) === 0 ? `<span class="fx now">枠を使わない</span>` : ""}${a.screen ? `<span class="fx law">画面で選ぶ</span>` : ""}${cost && monthsOf >= .5 ? `<span class="fx">支出${monthsOf.toFixed(1)}か月分</span>` : ""}</span></button>
+       ${open ? `<div class="act-d"><p>${esc(a.desc)}</p>${UI.sheets.inline(a)}<div class="go-row"><button class="stampbtn" data-act="exec" data-id="${a.id}" ${why ? "disabled" : ""}>${a.screen ? "画面を開く" : "実行する"}<small>${cost ? money(cost) + "円" : "無料"}</small></button>${why ? `<span class="why">${esc(why)}</span>` : ""}</div></div>` : ""}</div>`;
+    }).join("");
+  }
+  // 行動を実行する
+  function exec(id, args = {}) {
+    const s = S(), a = Sim.actions.byId(id);
+    if (a.screen && !args._fromSheet) { V.sheet = { kind: a.screen, action: id }; UI.c.draw(); return; }
+    const before = { support: s.parties.player.support, trust: s.player.trust, attention: s.player.attention, funds: s.player.funds, members: s.player.members, branches: s.player.branches };
+    const logLen = s.log.length;
+    const r = Sim.actions.execute(s, id, args);
+    const lines = UI.text.lines(s, s.log.slice(logLen).filter(x => x.type !== "action"));
+    V.dispatch = { tag: r.ok ? "行動の結果" : "できなかった", lines: r.ok ? [`${a.name}を行った。`, ...lines] : [r.reason], chips: r.ok ? chips(before, s) : "" };
+    V.sel = null; V.enter = true; V.confirmEnd = false; UI.c.bump(); UI.c.save(); UI.c.draw();
+    document.getElementById("dispatch")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    return r;
+  }
+  function chips(b, s) {
+    const rows = [["support", "支持率", s.parties.player.support - b.support, 2, "pt"], ["trust", "信頼", s.player.trust - b.trust, 1, ""], ["attention", "注目", s.player.attention - b.attention, 0, ""], ["members", "党員", s.player.members - b.members, 0, "人"], ["funds", "資金", s.player.funds - b.funds, 0, "万円"], ["branches", "支部", s.player.branches - b.branches, 0, ""]];
+    const out = rows.filter(r => Math.abs(r[2]) >= Math.pow(10, -r[3]) / 2).map(([, l, v, d, u]) => `<span class="chip ${v > 0 ? "up" : "down"}">${l} ${Math.abs(v).toLocaleString("ja-JP", { minimumFractionDigits: d, maximumFractionDigits: d })}${u}</span>`).join("");
+    return out ? `<div class="chips">${out}</div>` : "";
+  }
+  function closeMonth() {
+    const s = S(), bl = Sim.month.blocker(s);
+    if (bl) { V.tab = "desk"; UI.c.draw(); return; }
+    if (s.ap > 0 && !V.confirmEnd) { V.confirmEnd = true; UI.c.draw(); clearTimeout(closeMonth.t); closeMonth.t = setTimeout(() => { V.confirmEnd = false; if (V.screen === "game") UI.c.draw(); }, 3500); return; }
+    const before = { support: s.parties.player.support, trust: s.player.trust, attention: s.player.attention, funds: s.player.funds, members: s.player.members, branches: s.player.branches };
+    Sim.month.end(s);
+    const lines = UI.text.lines(s, s.log);
+    V.dispatch = { tag: "月末の報告", lines: lines.length ? lines : [`${Sim.util.dateText(s.t)}になった。`], chips: chips(before, s) };
+    Object.assign(V, { confirmEnd: false, sel: null, enter: true, tab: "desk" });
+    UI.c.bump();
+    if (s.lastResults && s.lastResults.length) { V.elec = { list: s.lastResults.filter(Boolean), idx: 0 }; V.screen = "election"; }
+    if (s.review && Sim.util.ym(s.t).m === 12 && V.screen !== "election") V.sheet = { kind: "review" };
+    UI.c.save(); UI.c.draw(); window.scrollTo({ top: 0, behavior: "smooth" });
+    flip();
+  }
+  function flip() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const d = Sim.util.ym(S().t), el = document.createElement("div"); el.className = "flip"; el.innerHTML = `<div><small>${d.y}年</small><b>${d.m}月</b></div>`;
+    document.body.appendChild(el); setTimeout(() => el.remove(), 1000);
+  }
+  Object.assign(H, {
+    tab(d) { V.tab = d.k; V.confirmEnd = false; UI.c.draw(); window.scrollTo({ top: 0 }); },
+    cat(d) { V.cat = d.k; V.sel = null; UI.c.draw(); },
+    sel(d) { V.sel = V.sel === d.id ? null : d.id; UI.c.draw(); },
+    goto(d) { const a = Sim.actions.byId(d.id); V.tab = "desk"; V.cat = a.cat; V.sel = d.id; UI.c.draw(); document.querySelector(`.act[data-id="${d.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }); },
+    exec(d) { exec(d.id, UI.sheets.inlineArgs(d.id)); },
+    close: closeMonth,
+    reset() { if (!V.confirmReset) { V.confirmReset = true; UI.c.draw(); setTimeout(() => { V.confirmReset = false; if (V.screen === "game") UI.c.draw(); }, 4000); return; } try { localStorage.removeItem(UI.c.SAVE_KEY); } catch (e) { } UI.c.S = null; V.form = null; V.screen = "setup"; V.confirmReset = false; V.sheet = null; UI.c.draw(); window.scrollTo(0, 0); },
+    vote(d) { const s = S(), b = s.bills.find(x => x.id === d.id); if (b) b.playerVote = d.k; UI.c.bump(); UI.c.save(); UI.c.draw(); },
+    offer(d) { const s = S(); const logLen = s.log.length; Sim.deals.respond(s, d.id, d.k === "1"); const lines = UI.text.lines(s, s.log.slice(logLen)); if (lines.length) V.dispatch = { tag: "決めたこと", lines }; UI.c.bump(); UI.c.save(); UI.c.draw(); },
+  });
+  UI.game = { html, exec, closeMonth, CATS, visible };
+})();

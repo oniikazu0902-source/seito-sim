@@ -1,0 +1,170 @@
+"use strict";
+// 仕様 6章 行動（費用は 29.5）
+(() => {
+  const { clamp, ym } = Sim.util;
+  const R = (S, a, b) => Sim.rng.range(S, a, b);
+  const P = S => S.player, me = S => S.parties.player;
+  const hasSeats = S => Sim.state.mpCount(me(S)) > 0;
+  const isPM = S => S.government.pm === "player";
+  const juniorPartner = S => S.government.coalition.includes("player") && !isPM(S);
+  const campaignMonth = S => S.schedule.campaignFor || null;
+  const nearNational = S => { const n = Sim.schedule.nextElection(S); return n && (n.kind === "lower" || n.kind === "upper") && n.t - S.t <= 3; };
+
+  // 6章の行動。cost は万円。ap は行動枠。cat は画面の分類。run は結果の文字列を返さず、S.log に記録する
+  const LIST = [
+    // 組織
+    { id: "branch", cat: "org", name: "地域支部を作る", desc: "支部を1つ増やす。以後、毎月50万円の維持費がかかる。", cost: () => 1000, style: 10,
+      avail: S => P(S).branches >= 47 ? "支部は47都道府県すべてにある" : null,
+      run: S => { P(S).branches++; P(S).members += Math.round(R(S, 200, 500)); } },
+    { id: "union", cat: "org", name: "労組回り", desc: "民間労組の現役世代と関係を作る。", cost: () => 100, style: 0,
+      run: S => { P(S).union += 7; P(S).members += Math.round(R(S, 60, 180)); } },
+    { id: "candidates", cat: "org", name: "候補者を増やす", desc: "新人か官僚出身の候補者を2人増やす。擁立しているあいだ、1人月30万円かかる。", cost: S => Math.round((600 + (S.difficulty === "hard" ? P(S).candidateList.length * 4 : 0)) * (S.schedule.wind ? .5 : 1)), style: 30,
+      avail: S => P(S).candidateList.length + 2 > Sim.campaign.cap(S) ? `候補者の上限は支部の数×10（${Sim.campaign.cap(S)}人）` : null,
+      run: S => { for (let i = 0; i < 2; i++) Sim.campaign.addCandidate(S, { origin: Sim.rng.chance(S, .6) ? "new" : "bureaucrat" }); } },
+    { id: "recruit", cat: "org", name: "候補者をネット公募", desc: "2〜4人の候補者が増える。人気の幅が大きい。", cost: () => 500, style: 80,
+      avail: S => P(S).candidateList.length + 2 > Sim.campaign.cap(S) ? `候補者の上限は支部の数×10（${Sim.campaign.cap(S)}人）` : null,
+      run: S => { const n = Sim.rng.int(S, 2, 4); for (let i = 0; i < n; i++) Sim.campaign.addCandidate(S, { origin: "new", popularity: Math.round(R(S, 0, 80)) }); P(S).attention += 6; P(S).members += Math.round(R(S, 150, 420)); P(S).trust += 3; } },
+    { id: "localToNational", cat: "org", name: "地方議員を国政に送る", desc: "自党の県議1人が候補者になる。地元で強い。県議が1人減る。", cost: () => 100,
+      avail: S => me(S).local.prefAssembly < 1 ? "自党の県議がいない" : P(S).candidateList.length >= Sim.campaign.cap(S) ? "候補者の上限" : null,
+      run: S => { me(S).local.prefAssembly--; const c = Sim.campaign.addCandidate(S, { origin: "local", avg: 6 }); if (c) c.popularity = Math.max(c.popularity, 35); } },
+    { id: "celebrity", cat: "org", name: "著名人を擁立する", desc: "人気の高い候補者を1人立てる。政策の能力は低め。12か月に1回。", cost: () => 1000,
+      avail: S => P(S).lastCelebrityAt !== null && S.t - P(S).lastCelebrityAt < 12 ? "12か月に1回まで" : P(S).candidateList.length >= Sim.campaign.cap(S) ? "候補者の上限" : null,
+      run: S => { const c = Sim.campaign.addCandidate(S, { origin: "celebrity" }); if (c) { c.popularity = Math.round(R(S, 60, 90)); c.policy = Math.min(c.policy, 4); } P(S).lastCelebrityAt = S.t; } },
+    { id: "training", cat: "org", name: "候補者の研修", desc: "全候補者の選挙の能力が+1。12か月に1回。", cost: () => 3000,
+      avail: S => P(S).lastTrainingAt !== null && S.t - P(S).lastTrainingAt < 12 ? "12か月に1回まで" : !P(S).candidateList.length ? "候補者がいない" : null,
+      run: S => { for (const c of P(S).candidateList) c.campaign = Math.min(10, c.campaign + 1); P(S).lastTrainingAt = S.t; } },
+    { id: "officers", cat: "org", name: "党役員人事", desc: "幹事長などの党役員を決める（人事画面）。", cost: () => 0, screen: "personnel",
+      avail: S => !P(S).legislators.length ? "議員がいない" : null, run: (S, a) => { Sim.people.setOfficers(S, a.plan || {}); } },
+    { id: "mobilize", cat: "org", name: "後援会の動員", desc: "次の国政選挙の選挙区の得票を上乗せする（地方議員が多いほど効く）。選挙ごとに1回。", cost: () => 500, style: 10,
+      avail: S => !nearNational(S) ? "国政選挙の3か月前から" : P(S).mobilizedFor ? "この選挙ではもう動員した" : (me(S).local.prefAssembly + me(S).local.muniAssembly) < 1 ? "地方議員がいない" : null,
+      run: S => { P(S).mobilizedFor = "next"; P(S).attention += 3; } },
+    { id: "localPlan", cat: "org", name: "地方選挙に擁立する", desc: "統一地方選の県議・市町村議の擁立数を決める。1人あたり県議100万円、市町村議30万円。", cost: () => 0, screen: "local", style: 10,
+      avail: S => { const n = Sim.schedule.nextUnified(S); return n - S.t > 2 ? `統一地方選（${Sim.util.dateText(n)}）の2か月前から` : null; },
+      run: (S, a) => { if (!Number.isFinite(+a.pref) || !Number.isFinite(+a.muni)) { S.log.push({ type: "fail", reason: "擁立数を決めていない" }); return; } const r = Sim.local.planLocal(S, +a.pref, +a.muni); if (!r.ok) S.log.push({ type: "fail", reason: r.reason }); } },
+    { id: "governor", cat: "org", name: "知事選に擁立・推薦する", desc: "知事選の2か月前から。独自候補3,000万円、相乗り500万円。", cost: (S, a) => a?.mode === "ride" ? 500 : 3000, screen: "local", style: 10,
+      avail: S => { const soon = []; for (let t = S.t; t <= S.t + 2; t++) soon.push(...Sim.local.governorsAt(S, t)); return soon.length ? null : "2か月以内に知事選がない"; },
+      run: (S, a) => { const r = Sim.local.planGovernor(S, a.pref, a.mode, a.with); if (!r.ok) S.log.push({ type: "fail", reason: r.reason }); } },
+    // 発信
+    { id: "speech", cat: "voice", name: "街頭演説", desc: "注目と支持率を上げる。", cost: () => 100, style: 30,
+      run: S => { P(S).attention += 8; me(S).support += R(S, .05, .18); P(S).members += Math.round(R(S, 80, 260)); } },
+    { id: "sns", cat: "voice", name: "SNSで直接訴える", desc: "動画とライブ配信で支持を広げる。", cost: () => 300, style: 100,
+      run: S => { P(S).attention += 12; P(S).youth += 5; me(S).support += R(S, .08, .28); P(S).trust += R(S, -2, 2); } },
+    { id: "tour", cat: "voice", name: "全国行脚", desc: "地方を回り、集会と対話で地域の信頼を作る。支部も1つ増える。", cost: () => 2000, style: 60,
+      run: S => { P(S).branches = Math.min(47, P(S).branches + 1); P(S).elder += 4; me(S).support += R(S, .08, .2); P(S).members += Math.round(R(S, 200, 520)); } },
+    { id: "rally", cat: "voice", name: "大規模集会", desc: "支持者を動員し、勢いを見せる。", cost: () => 3000, style: 85,
+      run: S => { P(S).attention += 15; P(S).youth += 7; me(S).support += R(S, .1, .3); P(S).trust += R(S, -3, 1); } },
+    { id: "policy", cat: "voice", name: "看板政策を発表", desc: "看板政策を打ち出す。看板政策の注目度も上がる。", cost: () => 300,
+      run: S => { P(S).youth += 8; me(S).support += R(S, .1, .25); P(S).elder -= 2; for (const f of me(S).flagship) S.levers[f.lever].salience = clamp(S.levers[f.lever].salience + .1, 0, 1); } },
+    { id: "appeal", cat: "voice", name: "政策を訴える", desc: "選んだ政策の水準の注目度を+0.15する。議席がなくても行える。", cost: () => 300, needs: "lever",
+      run: (S, a) => { const l = a.lever || me(S).flagship[0]?.lever; if (l) S.levers[l].salience = clamp(S.levers[l].salience + .15, 0, 1); P(S).attention += 4; } },
+    { id: "sovereignty", cat: "voice", name: "主権と移民を訴える", desc: "既存政党への怒りを票に変える。支持は伸びるが反発も強い。", cost: () => 300,
+      run: S => { me(S).support += R(S, .12, .35); P(S).elder += 5; P(S).trust -= 4; P(S).youth -= 2; } },
+    { id: "ad", cat: "voice", name: "テレビCM・ネット広告", desc: "注目と支持率を上げる。6か月以内にくり返すと効果が下がる。", cost: (S, a) => a?.size || 5000, needs: "adSize",
+      run: (S, a) => { const k = Math.sqrt((a.size || 5000) / 5000), n = P(S).adLog.filter(t => S.t - t < 6).length, d = Math.pow(.6, n); P(S).attention += 8 * k * d; me(S).support += .15 * k * d; P(S).adLog.push(S.t); } },
+    { id: "quickDeposit", cat: "voice", name: "供託金の引き下げを訴える", desc: "すぐ効く訴え。候補者を立てやすくする主張で、信頼が上がり、候補者が1人増える。", cost: () => 300,
+      run: S => { P(S).trust += 3; Sim.campaign.addCandidate(S, { origin: "new" }); } },
+    { id: "quickAge", cat: "voice", name: "被選挙権年齢の引き下げを訴える", desc: "すぐ効く訴え。若年層の評価が上がる。", cost: () => 300,
+      run: S => { P(S).youth += 8; me(S).support += R(S, .05, .16); } },
+    { id: "quickCampaign", cat: "voice", name: "選挙運動の規制緩和を訴える", desc: "すぐ効く訴え。注目が上がる。", cost: () => 300,
+      run: S => { P(S).attention += 10; me(S).support += R(S, .05, .16); } },
+    { id: "quickEVote", cat: "voice", name: "電子投票を訴える", desc: "すぐ効く訴え。信頼と投票率が上がる。", cost: () => 300,
+      run: S => { P(S).trust += 4; for (const g of S.segments) g.turnout = clamp(g.turnout + .005, 0, .85); } },
+    // 資金・信頼
+    { id: "fund", cat: "money", name: "個人寄付を募る", desc: "ネットで小口寄付を集める。支持率と信頼が高いほど集まる。", cost: () => 0, style: 60,
+      run: S => { const n = (P(S).actionHistory.fund || []).filter(t => S.t - t < 3 && t !== S.t).length; const g = Math.round((me(S).support * 780 + P(S).trust * 24) * R(S, .7, 1.3) * Math.pow(.6, n)); Sim.partyFinance.earn(S, g, "fundraise"); S.log.push({ type: "fundraise", amount: g }); } },
+    { id: "transparency", cat: "money", name: "政治資金を丸見えにする", desc: "寄付と支出を公開する。1回目は信頼+10、以後は12か月に1回+2。", cost: () => 200,
+      avail: S => P(S).transparencyAt !== null && S.t - P(S).transparencyAt < 12 ? "12か月に1回まで" : null,
+      run: S => { P(S).trust += P(S).transparency ? 2 : 10; P(S).transparency = true; P(S).transparencyAt = S.t; P(S).attention += 5; } },
+    { id: "survey", cat: "money", name: "世論調査を依頼する", desc: "3か月のあいだ、選挙の見込みの幅が±20%から±8%になる。", cost: () => 500, ap: 0,
+      run: S => { P(S).surveyUntil = S.t + 3; } },
+    { id: "thinkTank", cat: "money", name: "政策研究所を設立する", desc: "政調会長の政策の能力+1、法案を作る費用が0.7倍。以後、毎月300万円。", cost: () => 10000,
+      avail: S => P(S).thinkTank ? "設立済み" : null, run: S => { P(S).thinkTank = true; } },
+    { id: "corporate", cat: "money", name: "企業・団体献金の受け取りを切り替える", desc: "受けると資金が増え、信頼が毎月−0.3される。", cost: () => 0, ap: 0,
+      avail: S => S.levers.donation.value >= 2 ? "企業・団体献金は禁止されている" : null,
+      run: S => { P(S).acceptCorporate = !P(S).acceptCorporate; if (P(S).acceptCorporate && me(S).flagship.some(f => f.lever === "donation" && f.dir > 0)) P(S).trust -= 5; } },
+    { id: "repay", cat: "money", name: "借入を返す", desc: "資金から借入を返す。", cost: () => 0, ap: 0, avail: S => P(S).loan <= 0 ? "借入はない" : P(S).funds <= 0 ? "資金がない" : null,
+      run: S => { Sim.partyFinance.repay(S); } },
+    // 国会
+    { id: "leverBill", cat: "diet", name: "政策法案を出す", desc: "水準・方向・段階を選んで法案を出す。連名する党を3つまで誘える。", cost: () => 0, screen: "billBuilder",
+      run: (S, a) => { const r = Sim.bills.createCustom(S, a.changes || [], a.funding || "bonds"); if (!r.ok) { S.log.push({ type: "fail", reason: r.reason }); return; } const s = Sim.bills.submit(S, r.bill, a.invite || []); if (!s.ok && !s.pending) { S.bills = S.bills.filter(b => b !== r.bill); S.log.push({ type: "fail", reason: s.reason }); } } },
+    { id: "makeBill", cat: "diet", name: "法案を作る", desc: "自由な法案（水準2つまでと財源）を作って保存する。提出は「政策法案を出す」。", cost: S => P(S).thinkTank ? 350 : Math.max(0, 500 - (Sim.people.officer(S, "prc") ? Sim.people.ability(Sim.people.officer(S, "prc"), "policy") * 10 : 0)), screen: "billBuilder",
+      run: (S, a) => { (P(S).drafts = P(S).drafts || []).push({ changes: a.changes, funding: a.funding || "bonds", t: S.t }); } },
+    { id: "systemBill", cat: "diet", name: "選挙制度の法案を出す", desc: "選挙制度・参院・国会法の法案を出す。", cost: () => 0, screen: "systemBill",
+      run: (S, a) => { if (!Data.systemBills[a.key]) { S.log.push({ type: "fail", reason: "法案を選んでいない" }); return; } const why = Sim.systems.lockReason(S, a.key); if (why) { S.log.push({ type: "fail", reason: why }); return; } const b = Sim.bills.makeSystemBill(S, "player", a.key); const s = Sim.bills.submit(S, b, a.invite || []); if (!s.ok && !s.pending) S.log.push({ type: "fail", reason: s.reason }); } },
+    { id: "negotiate", cat: "diet", name: "他党と交渉する", desc: "賛成依頼、連名、条件付き賛成、修正、予算の修正、選挙協力、統一会派・合流を持ちかける。", cost: () => 0, screen: "negotiate",
+      run: (S, a) => { const r = Sim.deals.negotiate(S, a); if (!r.ok && r.reason === "相手がいない") S.log.push({ type: "fail", reason: r.reason }); } },
+    { id: "amendment", cat: "diet", name: "憲法改正の原案を出す", desc: "衆院100人または参院50人の賛成が要る。", cost: () => 0, needs: "amendment",
+      run: (S, a) => { const r = Sim.constitution.propose(S, Data.amendments[a.item] ? a.item : "emergency"); if (!r.ok) S.log.push({ type: "fail", reason: r.reason }); } },
+    { id: "referendum", cat: "diet", name: "国民投票運動", desc: "発議から投票までのあいだだけ。", cost: () => 5000,
+      avail: S => !S.constitution.pending ? "国民投票の予定がない" : null, run: S => { Sim.constitution.campaign(S); } },
+    // 政権
+    { id: "dissolve", cat: "gov", name: "解散する", desc: "翌月に衆院選。観測気球なしだと抜き打ち解散になる。", cost: () => 0,
+      avail: S => !isPM(S) ? "首相のときだけ" : S.schedule.pendingElection ? "すでに解散した" : null, run: S => { Sim.cabinet.dissolve(S, "player"); Sim.month.refreshCampaign(S); S.ap = Math.max(S.ap, 1); } },
+    { id: "trialBalloon", cat: "gov", name: "観測気球を上げる", desc: "解散の意向を報道に流す。翌月に連立相手と野党の反応が報告される。", cost: () => 0,
+      avail: S => !isPM(S) ? "首相のときだけ" : null, run: S => { S.schedule.trialBalloonAt = S.t; S.schedule.wind = 1; S.log.push({ type: "balloon" }); } },
+    { id: "budget", cat: "gov", name: "予算を組む", desc: "来年度予算案の分野ごとの伸び率を決める（12月）。", cost: () => 0, ap: 0, screen: "budget",
+      avail: S => !isPM(S) ? "首相のときだけ" : !S.budget || S.budget.stage !== "draft" ? "予算案を組むのは12月" : null,
+      run: (S, a) => { for (const k of Object.keys(S.budget.draft)) S.budget.draft[k] = clamp(Math.round(a.draft?.[k] ?? S.budget.draft[k]), -5, 5); } },
+    { id: "reshuffle", cat: "gov", name: "内閣改造", desc: "閣僚を選び直す。前の改造から12か月以上なら内閣支持率+3。", cost: () => 0, screen: "cabinet",
+      avail: S => !isPM(S) ? "首相のときだけ" : null, run: S => { Sim.cabinet.reshuffle(S); } },
+    { id: "demand", cat: "gov", name: "連立相手に要求する", desc: "政策、予算、ポスト、更迭、解散の時期を求める。", cost: () => 0, screen: "demand",
+      avail: S => !juniorPartner(S) ? "首班でない連立与党のときだけ" : null, run: (S, a) => { if (!["policy", "budget", "post", "dissolve"].includes(a.kind)) { S.log.push({ type: "fail", reason: "要求を選んでいない" }); return; } const r = Sim.cabinet.demand(S, a); if (!r.ok && r.threatened) S.pendingThreat = true; } },
+    { id: "leave", cat: "gov", name: "連立を離脱する", desc: "連立から抜ける。", cost: () => 0,
+      avail: S => !juniorPartner(S) ? "連立相手のときだけ" : null, run: S => { Sim.cabinet.leaveCoalition(S, "player"); } },
+    // 選挙戦（28.6）
+    { id: "leaderTour", cat: "campaign", name: "党首の遊説", desc: "選んだ3つの選挙区で、自党の候補の得票が+4%。", cost: () => 1000, needs: "districts3",
+      avail: S => !campaignMonth(S) ? "国政選挙の前の月だけ" : null, run: (S, a) => { Sim.campaign.boost(S, (a.districts || []).slice(0, 3), 4); } },
+    { id: "endorse", cat: "campaign", name: "応援演説", desc: "人気70以上の議員を2つの選挙区に送る。得票が+2%。", cost: () => 300, needs: "districts2",
+      avail: S => !campaignMonth(S) ? "国政選挙の前の月だけ" : !P(S).legislators.some(m => m.popularity >= 70) ? "人気70以上の議員がいない" : null,
+      run: (S, a) => { Sim.campaign.boost(S, (a.districts || []).slice(0, 2), 2); } },
+    { id: "fundsAlloc", cat: "campaign", name: "資金の重点配分", desc: "選んだ選挙区の得票が1,000万円につき+1%（上限+3%）。", cost: (S, a) => 1000 * (a?.units || 1), needs: "district1",
+      avail: S => !campaignMonth(S) ? "国政選挙の前の月だけ" : null, run: (S, a) => { if (!a.district) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, [a.district], a.units || 1, 3); } },
+    { id: "prAppeal", cat: "campaign", name: "政策を訴える（選挙戦）", desc: "比例の得票が全ブロックで+2%。選挙ごとに1回。", cost: () => 10000,
+      avail: S => !campaignMonth(S) ? "国政選挙の前の月だけ" : (P(S).campaignBoost?.pr || 0) > 0 ? "この選挙ではもう行った" : null, run: S => { Sim.campaign.boost(S, ["pr"], 2); } },
+  ];
+  const byId = id => LIST.find(a => a.id === id);
+  // 使えない理由（なければ null）
+  function lock(S, a, args) {
+    if (!a) return "不明な行動";
+    const ap = a.ap ?? 1;
+    if (S.ap < ap) return "今月の行動枠を使い切った";
+    if (a.cat === "diet" && !["negotiate", "referendum"].includes(a.id) && a.id !== "makeBill" && !hasSeats(S) && a.id !== "amendment") return "議席がないと法案は出せない（連名の誘いには応じられる）";
+    const r = a.avail ? a.avail(S, args) : null; if (r) return r;
+    const cost = a.cost(S, args);
+    if (cost > 0 && !Sim.partyFinance.canPay(S, cost)) return `資金があと${Math.round(cost - P(S).funds - Math.max(0, Sim.partyFinance.limit(S) - P(S).loan))}万円足りない`;
+    return null;
+  }
+  // 実行。18.2 同じ行動を3か月以内にくり返すと効果が下がる。5章 支持率の伸びの逓減
+  function execute(S, id, args = {}) {
+    const a = byId(id), why = lock(S, a, args); if (why) return { ok: false, reason: why };
+    const cost = a.cost(S, args);
+    S.ap -= a.ap ?? 1;
+    if (cost) Sim.partyFinance.spend(S, cost, "action");
+    if (a.style !== undefined) P(S).styleLog.push(a.style);
+    const hist = P(S).actionHistory[id] || []; const recent = hist.filter(t => S.t - t < 3).length;
+    P(S).actionHistory[id] = [...hist.filter(t => S.t - t < 12), S.t];
+    const keys = ["attention", "trust", "union", "youth", "elder", "members"];
+    const before = Object.fromEntries(keys.map(k => [k, P(S)[k]])); const sb = me(S).support;
+    const logLen = S.log.length;
+    a.run(S, args);
+    if (recent >= 1 && !["fund", "negotiate", "leverBill", "systemBill", "officers", "budget", "reshuffle", "demand", "localPlan", "governor", "repay", "survey", "corporate"].includes(id)) {
+      const k = recent === 1 ? .6 : .36;
+      for (const key of keys) P(S)[key] = before[key] + (P(S)[key] - before[key]) * k;
+      me(S).support = sb + (me(S).support - sb) * k;
+    }
+    if (me(S).support > sb) me(S).support = sb + (me(S).support - sb) * Data.TUNING.SUPPORT_GAIN_SCALE * clamp(1 - sb / 25, .15, 1);
+    clampPlayer(S);
+    const fail = S.log.slice(logLen).find(x => x.type === "fail");
+    if (fail) { S.ap += a.ap ?? 1; if (cost) Sim.partyFinance.earn(S, cost, "refund"); return { ok: false, reason: fail.reason }; }
+    S.log.push({ type: "action", id, name: a.name, cost });
+    return { ok: true };
+  }
+  function clampPlayer(S) {
+    const p = P(S);
+    for (const k of ["trust", "attention", "union", "youth", "elder"]) p[k] = clamp(p[k], 0, 100);
+    p.members = Math.max(0, Math.round(p.members)); p.branches = clamp(Math.round(p.branches), 0, 47);
+    me(S).support = clamp(me(S).support, .2, 60);
+  }
+  Sim.actions = { LIST, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth };
+  void ym;
+})();

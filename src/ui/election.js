@@ -1,0 +1,91 @@
+"use strict";
+// 選挙速報と、詳しい結果（23.15）
+(() => {
+  const { esc, fmt, V, H, col, sn } = UI.c;
+  const S = () => UI.c.S;
+  const NAME = { lower: "衆院選", upper: "参院選", local: "統一地方選", bye: "補欠選挙" };
+  function html() {
+    const s = S(), E = V.elec, r = E.list[E.idx];
+    const head = `<div class="ev-banner"><span class="live">開票速報</span><h1>${NAME[r.kind] || "選挙"}</h1><span class="date">${Sim.util.dateText(r.t)}</span></div>`;
+    let body = "";
+    if (r.kind === "bye") {
+      const mx = Math.max(60, r.score * 1.1);
+      body = `<div class="ev-stamp ${r.won ? "" : "lose"}">${r.won ? "当選確実" : "惜敗"}</div><div class="gauge late" style="max-width:520px"><span class="tick" style="left:${UI.c.pct(r.line, mx)}%">当選ライン ${r.line}</span><div class="meter"><i style="width:${UI.c.pct(r.score, mx)}%"></i></div><div class="cap"><span>0</span><span>得点 ${r.score}</span></div></div>`;
+    } else if (r.kind === "local") {
+      body = `<div class="ev-big"><b data-count="${r.pref}">0</b><span>人の県議が当選（改選前${r.before.pref}）</span></div><div class="ev-big"><b data-count="${r.muni}">0</b><span>人の市町村議が当選（改選前${r.before.muni}）</span></div>`;
+    } else {
+      const house = r.kind === "upper" ? "upper" : "lower";
+      const list = UI.tabs.houseParties(s, house);
+      const mine = (r.parties.player?.smd || 0) + (r.parties.player?.pr || 0);
+      const rows = Object.entries(r.parties).filter(([, x]) => x.smd + x.pr > 0 || x.before).sort((a, b) => (b[1].smd + b[1].pr) - (a[1].smd + a[1].pr)).map(([id, x]) => `<tr class="${id === "player" ? "me" : ""}"><td><span class="dot" style="background:${col(s, id)}"></span>${esc(x.name || sn(s, id))}</td><td>${x.smd}</td><td>${x.pr}</td><td><b>${x.smd + x.pr}</b></td><td>${x.before ?? "—"}</td></tr>`).join("");
+      body = `${UI.tabs.hemicycle(list, { anim: true })}<div class="ev-big" style="margin-top:6px"><b data-count="${mine}">0</b><span>議席（選挙区${r.parties.player?.smd || 0}・比例${r.parties.player?.pr || 0}）${r.kind === "upper" ? `。改選の組の結果` : ""}</span></div>
+        <div class="late"><table class="ptable"><thead><tr><th>党</th><th>選挙区</th><th>比例</th><th>計</th><th>${r.kind === "upper" ? "改選前" : "選挙前"}</th></tr></thead><tbody>${rows}</tbody></table></div>
+        ${r.kind === "lower" ? `<p class="later">このあと連立交渉が始まる。政権に入れるかは交渉で決まる。</p>` : ""}`;
+    }
+    const idx = S().electionLog.indexOf(r);
+    const more = E.idx < E.list.length - 1;
+    return `<main class="ev"><div class="ev-in" style="--d1:1.2s;--d2:1.8s">${head}${body}<div class="ev-foot later">${idx >= 0 && (r.kind === "lower" || r.kind === "upper") ? `<button class="btn alt" data-act="elecDetail" data-k="${idx}">詳しい結果</button>` : ""}<button class="btn" data-act="elecNext" autofocus>${more ? "次の結果" : "つづける"}</button></div></div></main>`;
+  }
+  function animate() {
+    document.querySelectorAll("[data-count]").forEach(el => {
+      const to = +el.dataset.count, t0 = performance.now(), dur = to ? Math.min(1500, 500 + to * 8) : 0;
+      const step = t => { const k = dur ? Math.min(1, (t - t0) / dur) : 1; el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
+  // 23.15 詳しい結果
+  function detailSheet() {
+    const s = S(), e = s.electionLog[V.sheet.idx]; if (!e) return "";
+    const tabs = e.kind === "lower" ? [["all", "全体"], ["smd", "小選挙区"], ["block", "比例ブロック"], ["mine", "自党"]] : e.kind === "upper" ? [["all", "全体"], ["smd", "選挙区"], ["block", "比例"], ["mine", "自党"]] : [["all", "全体"]];
+    const t = V.resultTab;
+    let body = `<div class="subs">${tabs.map(([k, n]) => `<button class="sub" data-act="resTab" data-k="${k}" aria-pressed="${t === k}">${n}</button>`).join("")}</div>`;
+    const pname = id => esc(e.parties[id]?.name || UI.text.pn(s, id));
+    if (t === "all") {
+      if (e.kind === "local") body += `<p>自党：県議${e.pref}人、市町村議${e.muni}人。</p><table class="ptable"><thead><tr><th>党</th><th>県議</th><th>市町村議</th></tr></thead><tbody>${Object.entries(e.parties).map(([id, x]) => `<tr><td>${pname(id)}</td><td>${fmt(x.pref)}</td><td>${fmt(x.muni)}</td></tr>`).join("")}</tbody></table>`;
+      else if (e.kind === "bye") body += `<p>得点${e.score}（当選ライン${e.line}）。${e.won ? "当選" : "落選"}。</p>`;
+      else if (e.kind === "referendum") body += `<p>${esc(Data.amendments[e.item].name)}：賛成${Math.round(e.rate * 100)}%。</p>`;
+      else {
+        const tv = Object.values(e.parties).reduce((a, x) => a + x.votesPr, 0) || 1;
+        body += `<table class="ptable"><thead><tr><th>党</th><th>選挙区</th><th>比例</th><th>計</th><th>前</th><th>比例の得票</th><th>得票率</th></tr></thead><tbody>${Object.entries(e.parties).sort((a, b) => (b[1].smd + b[1].pr) - (a[1].smd + a[1].pr)).map(([id, x]) => `<tr class="${id === "player" ? "me" : ""}"><td>${pname(id)}</td><td>${x.smd}</td><td>${x.pr}</td><td><b>${x.smd + x.pr}</b></td><td>${x.before ?? "—"}</td><td>${fmt(x.votesPr)}</td><td>${(x.votesPr / tv * 100).toFixed(1)}%</td></tr>`).join("")}</tbody></table>`;
+      }
+    } else if (t === "smd") {
+      if (!e.districts) body += `<p class="note">古い選挙の選挙区ごとの結果は残していない（直近4回まで）。</p>`;
+      else {
+        const f = V.resultFilter;
+        let ds = e.districts;
+        if (f.block) ds = ds.filter(d => d.block === f.block);
+        if (f.mine) ds = ds.filter(d => d.candidates.some(c => c.party === "player"));
+        if (f.close) ds = ds.filter(d => d.candidates.length > 1 && (d.candidates[d.seats - 1].votes - (d.candidates[d.seats]?.votes || 0)) / (d.valid || 1) < .05);
+        body += `<div class="compass-ctl"><label>ブロック<select data-in="resBlock"><option value="">すべて</option>${Object.entries(Data.blocks).map(([k, [n]]) => `<option value="${k}" ${f.block === k ? "selected" : ""}>${n}</option>`).join("")}</select></label><label><input type="checkbox" data-in="resMine" ${f.mine ? "checked" : ""}>自党の候補がいる</label><label><input type="checkbox" data-in="resClose" ${f.close ? "checked" : ""}>接戦（差5%未満）</label></div>
+         <p class="mut">${ds.length}区</p>${ds.slice(0, 80).map(d => `<details class="dres"><summary><b>${esc(d.id)}</b> ${d.candidates.filter(c => c.won).map(c => `<span class="dot" style="background:${col(s, c.party)}"></span>${esc(sn(s, c.party))} ${esc(c.name)}`).join("、")}${d.runoff ? "（決選投票）" : ""}</summary><table class="ptable"><tbody>${d.candidates.map(c => `<tr class="${c.party === "player" ? "me" : ""}"><td>${esc(sn(s, c.party))}</td><td>${esc(c.name)}</td><td>${fmt(c.votes)}</td><td>${(c.votes / (d.valid || 1) * 100).toFixed(1)}%</td><td>${c.won ? "当選" : `惜敗率${c.ratio}%${c.prRevived ? "・比例復活" : ""}`}</td></tr>`).join("")}</tbody></table></details>`).join("")}${ds.length > 80 ? `<p class="note">ほか${ds.length - 80}区（絞り込みで表示）。</p>` : ""}`;
+      }
+    } else if (t === "block") {
+      body += (e.blocks || []).map(b => `<h3>${esc(b.name)}（定数${b.seats}）</h3><table class="ptable"><thead><tr><th>党</th><th>得票</th><th>議席</th>${b.quotients ? "<th>÷1</th><th>÷2</th><th>÷3</th><th>÷4</th>" : ""}</tr></thead><tbody>${Object.entries(b.parties).filter(([, x]) => x.votes > 0).sort((a, c) => c[1].votes - a[1].votes).map(([id, x]) => { const q = b.quotients?.find(y => y.party === id); return `<tr class="${id === "player" ? "me" : ""}"><td>${pname(id)}</td><td>${fmt(x.votes)}</td><td><b>${x.seats}</b>${x.elected?.length ? `<br><small>${x.elected.map(esc).join("、")}</small>` : ""}</td>${q ? q.q.slice(0, 4).map((v, k) => `<td class="${k < x.seats ? "won" : ""}">${fmt(v)}</td>`).join("") : ""}</tr>`; }).join("")}</tbody></table>`).join("");
+    } else if (t === "mine") {
+      const rows = (e.districts || []).flatMap(d => d.candidates.filter(c => c.party === "player").map(c => `<tr><td>${esc(c.name)}</td><td>${esc(d.id)}</td><td>${fmt(c.votes)}</td><td>${c.won ? "当選" : c.prRevived ? `比例復活（惜敗率${c.ratio}%）` : `落選（惜敗率${c.ratio}%）`}</td></tr>`)).join("");
+      const pr = (e.blocks || []).flatMap(b => (b.parties.player?.elected || []).map(n => `<li>${esc(b.name)}：${esc(n)}</li>`)).join("");
+      body += `${rows ? `<table class="ptable"><thead><tr><th>候補</th><th>選挙区</th><th>得票</th><th>結果</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="note">選挙区の候補はいなかった。</p>`}<h3>比例の当選者</h3>${pr ? `<ul>${pr}</ul>` : `<p class="note">いない。</p>`}<p class="note">落選した候補は元職として候補者の一覧に残る。</p>`;
+    }
+    return `<div class="overlay" role="dialog" aria-modal="true"><div class="sheet2 wide"><div class="sheet2-h"><h2>${NAME[e.kind] || "選挙"}の結果（${Sim.util.dateText(e.t)}）</h2><button class="btn ghost" data-act="sheetClose">閉じる</button></div><div class="sheet2-b">${body}</div></div></div>`;
+  }
+  Object.assign(H, {
+    elecNext() {
+      const E = V.elec; if (E.idx < E.list.length - 1) { E.idx++; UI.c.draw(); return; }
+      V.screen = "game"; V.elec = null; V.tab = "desk";
+      const s = S(); if (s.talks) V.sheet = { kind: "talks" };
+      else if (s.review && Sim.util.ym(s.t).m === 12) V.sheet = { kind: "review" };
+      UI.c.draw(); window.scrollTo(0, 0);
+    },
+    elecDetail(d) { V.screen = "game"; const s = S(); V.elec = null; V.sheet = { kind: "result", idx: +d.k, then: s.talks ? "talks" : null }; V.resultTab = "all"; UI.c.draw(); },
+    resTab(d) { V.resultTab = d.k; UI.c.draw(); },
+  });
+  function onInput(t) {
+    const k = t.dataset.in;
+    if (k === "resBlock") V.resultFilter.block = t.value || null;
+    else if (k === "resMine") V.resultFilter.mine = t.checked;
+    else if (k === "resClose") V.resultFilter.close = t.checked;
+    else return false;
+    UI.c.draw(); return true;
+  }
+  UI.election = { html, animate, detailSheet, onInput };
+})();

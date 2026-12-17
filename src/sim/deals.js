@@ -1,0 +1,193 @@
+"use strict";
+// 仕様 11章 交渉、11.5 申し入れ、11.6 約束、11.7 協力関係
+(() => {
+  const { clamp } = Sim.util;
+  const dealBias = S => S.difficulty === "hard" ? -.05 : .10;
+  const tiesOf = (S, id) => S.player.ties[id] || 0;
+  // 26.4 国会対策委員長の補正
+  const dacBonus = S => { const m = Sim.people.officer(S, "dac"); return m ? (Sim.people.ability(m, "coord") - 5) * .01 : 0; };
+  const billById = (S, id) => S.bills.find(b => b.id === id);
+  const F = (S, r) => (Sim.state.favorability(S, r) - 50) / 50;
+
+  // 11.4 imp
+  function importance(S, r, bill) {
+    if (!bill) return 0;
+    if (r.flagship.some(f => (bill.changes || []).some(c => c.lever === f.lever))) return 1;
+    return .3 + .5 * (bill.salience ?? .4);
+  }
+  // 相手の受け入れ判定（状態を変えない）。offer: {type, bill?, theirBill?, ...}
+  function evaluate(S, id, offer) {
+    const r = S.parties[id]; if (!r) return { accept: false, score: -9, reasons: ["相手がいない"] };
+    const base = .10 * (r.trustInUs - .5) * 2 + dealBias(S) + .15 * tiesOf(S, id) / 100 + dacBonus(S);
+    const reasons = [];
+    let sc = -9, need = .10;
+    switch (offer.type) {
+      case "support": { sc = Sim.votes.score(S, r, offer.bill) + base; need = .15; reasons.push(`法案への判定値 ${Sim.votes.score(S, r, offer.bill).toFixed(2)}`); break; }
+      case "cosponsor": { sc = Sim.votes.score(S, r, offer.bill) + base; need = .10; reasons.push(`法案への判定値 ${Sim.votes.score(S, r, offer.bill).toFixed(2)}`); break; }
+      case "trade": {
+        const X = offer.theirBill, Y = offer.bill;
+        const gain = importance(S, r, X) * Sim.votes.pivot(S, X);
+        const cost = Y ? Math.max(0, -Sim.votes.score(S, r, Y, { ignoreLocks: true })) * (1 + (Y.salience ?? .4)) : 0;
+        sc = gain - cost + .20 * F(S, r) + .30 * (r.trustInUs - .7) + dealBias(S) + .15 * tiesOf(S, id) / 100 + dacBonus(S);
+        reasons.push(`得るもの ${gain.toFixed(2)}`, `払うもの ${cost.toFixed(2)}`); break;
+      }
+      case "amend": {
+        const Y = offer.bill, alt = { ...Y, changes: offer.changes };
+        sc = Sim.votes.score(S, r, alt, { ignoreLocks: true }) + base; need = .15; reasons.push("修正後の判定値"); break;
+      }
+      case "budgetChange": {
+        const pm = S.parties[S.government.pm], bud = S.budget?.bill; if (!bud) break;
+        const alt = { ...bud, draft: { ...bud.draft, [offer.cat]: clamp((bud.draft[offer.cat] || 0) + offer.pct, -5, 5) } };
+        const gain = Sim.votes.pivot(S, bud) * .6;
+        const cost = Math.max(0, Sim.votes.policyEval(S, pm, bud) - Sim.votes.policyEval(S, pm, alt));
+        sc = gain - cost * 2 + .2 * F(S, pm) + dealBias(S) + .15 * tiesOf(S, pm.id) / 100 + dacBonus(S); break;
+      }
+      case "pact": {
+        if (tiesOf(S, id) < 30) return { accept: false, score: -1, reasons: ["協力関係が30未満"] };
+        sc = (Sim.util.A2(r.axes, S.parties.player.axes) - .6) + F(S, r) * .3 + dealBias(S); reasons.push("路線の近さと好感度"); break;
+      }
+      case "bloc": case "merge": return Sim.realign.evaluatePlayer(S, id, offer.type);
+    }
+    return { accept: sc >= need, score: sc, need, reasons };
+  }
+  const chanceText = (ev) => ev.score >= ev.need + .1 ? "受けそう" : ev.score >= ev.need - .1 ? "五分" : "断りそう";
+
+  function makeDeal(S, withId, weGive, theyGive, dueAt) {
+    const d = { id: "d" + (++S.seq.deal), with: withId, weGive, theyGive, madeAt: S.t, dueAt, status: "open" };
+    S.deals.push(d); return d;
+  }
+
+  // 自党から持ちかける交渉（行動）。offer: {type, party, billId, theirBillId, changes, cat, pct, n}
+  function negotiate(S, o) {
+    const r = S.parties[o.party]; if (!r) return { ok: false, reason: "相手がいない" };
+    const bill = o.billId ? billById(S, o.billId) : null, theirBill = o.theirBillId ? billById(S, o.theirBillId) : null;
+    if (["support", "cosponsor", "amend"].includes(o.type) && !bill) return { ok: false, reason: "自党の法案がない" };
+    if (o.type === "amend" && !o.changes) return { ok: false, reason: "修正の内容がない" };
+    if (o.type === "budgetChange" && !S.budget?.bill) return { ok: false, reason: "審議中の予算がない" };
+    const ev = evaluate(S, o.party, { ...o, bill, theirBill });
+    S.log.push({ type: "negotiation", party: o.party, kind: o.type, accepted: ev.accept });
+    if (!ev.accept) { Sim.state.shiftFav(r, -1); return { ok: false, reason: "相手が断った", ev }; }
+    Sim.state.shiftFav(r, 3);
+    switch (o.type) {
+      case "support": bill.locked[o.party] = "yes"; makeDeal(S, o.party, null, { type: "voteYes", billId: bill.id }, S.t + 6); break;
+      case "cosponsor": bill.cosponsors.push(o.party); bill.locked[o.party] = "yes";
+        if (bill.stage === "draft") { /* 提出時に使う */ }
+        makeDeal(S, o.party, null, { type: "cosponsor", billId: bill.id }, S.t + 6); break;
+      case "trade":
+        if (bill) bill.locked[o.party] = "yes";
+        if (theirBill) theirBill.playerVote = "yes";
+        makeDeal(S, o.party, theirBill ? { type: "voteYes", billId: theirBill.id } : null, bill ? { type: "voteYes", billId: bill.id } : null, S.t + 6); break;
+      case "amend": bill.changes = o.changes; Object.assign(bill, Sim.bills.vectorOf(o.changes)); bill.budgetCost = Sim.bills.budgetCost(o.changes);
+        bill.locked[o.party] = "yes"; makeDeal(S, o.party, null, { type: "voteYes", billId: bill.id }, S.t + 6);
+        S.log.push({ type: "billAmended", name: bill.name }); break;
+      case "budgetChange": { const bud = S.budget.bill; bud.draft[o.cat] = clamp((bud.draft[o.cat] || 0) + o.pct, -5, 5); bud.playerVote = "yes";
+        makeDeal(S, S.government.pm, { type: "voteYes", billId: bud.id }, null, S.t + 4); break; }
+      case "pact": Sim.campaign.makePact(S, o.party, o.n || 10); break;
+      case "bloc": Sim.realign.playerBloc(S, o.party); break;
+      case "merge": Sim.realign.playerMerge(S, o.party); break;
+    }
+    return { ok: true, ev };
+  }
+
+  // 11.5 申し入れ
+  function offer(S, o) {
+    if (S.offers.some(x => x.type === o.type && x.from === o.from && x.billId === o.billId)) return;
+    S.offers.push({ id: "o" + (++S.seq.offer), dueAt: S.t + 2, ...o });
+  }
+  function respond(S, id, accept) {
+    const o = S.offers.find(x => x.id === id); if (!o) return false;
+    S.offers = S.offers.filter(x => x !== o);
+    const r = S.parties[o.from];
+    if (o.type === "cosponsor") {
+      const bill = billById(S, o.billId);
+      if (accept && bill) {
+        bill.cosponsors.push("player"); bill.playerVote = "yes";
+        if (bill.stage === "waiting") { const h = Sim.bills.firstHouse(S, bill); if (h) Sim.bills.start(S, bill, h); }
+        if (r) Sim.state.shiftFav(r, 3);
+        makeDeal(S, o.from, { type: "cosponsor", billId: bill.id }, null, S.t + 6);
+      } else if (bill && bill.stage === "waiting") { S.bills = S.bills.filter(b => b !== bill); S.log.push({ type: "billNotSubmitted", party: o.from, name: bill.name }); }
+      return true;
+    }
+    if (o.type === "trade" || o.type === "hold") {
+      if (accept) {
+        const X = billById(S, o.theirBillId), Y = billById(S, o.billId);
+        if (X) X.playerVote = "yes";
+        if (Y) Y.locked[o.from] = "yes";
+        if (o.type === "hold" && o.flagshipLever && !X) {
+          // 保留の党の看板政策を、自党の連名で出す
+          const p = S.parties[o.from], c = Sim.bills.rivalChoice(S, p);
+          if (c) { const nb = Sim.bills.makeLeverBill(S, o.from, [c]); nb.cosponsors.push("player"); nb.locked.player = "yes"; Sim.bills.submit(S, nb); makeDeal(S, o.from, { type: "voteYes", billId: nb.id }, Y ? { type: "voteYes", billId: Y.id } : null, S.t + 6); }
+        } else makeDeal(S, o.from, X ? { type: "voteYes", billId: X.id } : null, Y ? { type: "voteYes", billId: Y.id } : null, S.t + 6);
+        if (r) Sim.state.shiftFav(r, 3);
+      } else if (r) Sim.state.shiftFav(r, -2);
+      return true;
+    }
+    if (o.type === "partnerRequest") return Sim.cabinet.respondPartnerRequest(S, o, accept);
+    if (o.type === "scandal") return Sim.people.respondScandal(S, o, accept);
+    if (o.type === "bloc" || o.type === "merge") { if (accept) (o.type === "bloc" ? Sim.realign.playerBloc : Sim.realign.playerMerge)(S, o.from); else if (r) Sim.state.shiftFav(r, -2); return true; }
+    if (o.type === "debt") return Sim.partyFinance.respondShortfall(S, o, accept);
+    if (o.type === "noConfidence") return Sim.cabinet.respondNoConfidence(S, o, accept);
+    if (o.type === "windStance") return Sim.cabinet.respondWind(S, o, accept);
+    if (o.type === "supplementary") { if (accept) Sim.budget.supplementary(S, o.amount, "public", o.reason); else S.government.approval = clamp(S.government.approval - 3, 0, 100); return true; }
+    if (accept === false && r) Sim.state.shiftFav(r, -2);
+    return true;
+  }
+  // 期限切れと、毎月の申し入れの発生
+  function monthly(S) {
+    for (const o of [...S.offers]) if (S.t > o.dueAt) {
+      if (o.type === "scandal") { respond(S, o.id, false); continue; }
+      respond(S, o.id, false); const r = S.parties[o.from]; if (r) Sim.state.shiftFav(r, -2);
+      S.log.push({ type: "offerExpired", from: o.from });
+    }
+    let made = 0;
+    const me = S.parties.player;
+    // (a) 他党の法案で、自党の票で可否が変わるとき
+    for (const X of S.bills) {
+      if (made >= 2) break;
+      if (X.sponsor === "player" || X.stage === "waiting" || X.playerVote === "yes" || X.voteAt !== S.t + 1) continue;
+      const Y = S.bills.find(b => b.sponsor === "player" && !b.locked[X.sponsor] && b.stage !== "waiting");
+      if (!Y || Sim.votes.pivot(S, X) < 1) continue;
+      const ev = evaluate(S, X.sponsor, { type: "trade", bill: Y, theirBill: X });
+      if (ev.score >= 0) { offer(S, { type: "trade", from: X.sponsor, billId: Y.id, theirBillId: X.id }); made++; }
+    }
+    // (b) 自党の法案が保留の党で決まるとき
+    for (const Y of S.bills.filter(b => b.sponsor === "player" && b.voteAt === S.t + 1)) {
+      if (made >= 2) break;
+      const house = Y.stage === "second" ? (Y.firstHouse === "upper" ? "lower" : "upper") : Y.firstHouse;
+      const t = Sim.votes.tally(S, Y, house, { dry: true });
+      if (t.passed) continue;
+      const holder = Object.entries(t.parties).filter(([id, x]) => id !== "player" && x.att === "abstain" && t.yes + x.seats > t.no && S.parties[id].flagship.length && !Y.locked[id]).map(([id]) => id)[0];
+      if (!holder) continue;
+      const X = S.bills.find(b => b.sponsor === holder && b.playerVote !== "yes");
+      offer(S, { type: "hold", from: holder, billId: Y.id, theirBillId: X ? X.id : null, flagshipLever: X ? null : S.parties[holder].flagship[0].lever }); made++;
+    }
+    // (c) 自党が首相のとき、連立相手からの要望
+    if (S.government.pm === "player") Sim.cabinet.partnerRequests(S);
+    for (const id of Object.keys(S.player.ties)) S.player.ties[id] = clamp(S.player.ties[id] - 1, 0, 100); // 11.7 毎月−1
+    void me;
+  }
+  // 11.6 約束の履行
+  function onBillDone(S, b) {
+    for (const d of S.deals.filter(x => x.status === "open")) {
+      const touches = [d.weGive, d.theyGive].some(g => g && g.billId === b.id);
+      if (!touches) continue;
+      if (d.weGive && d.weGive.billId === b.id && b.playerVote !== "yes") { breakByUs(S, d); continue; }
+      if (d.theyGive && d.theyGive.billId === b.id && b.brokenBy === d.with) { d.status = "brokenByThem"; Sim.state.addTies(S, d.with, -30); S.player.trust = clamp(S.player.trust + 2, 0, 100); S.log.push({ type: "dealBrokenByThem", party: d.with }); continue; }
+      d.done = d.done || []; d.done.push(b.id);
+      const need = [d.weGive, d.theyGive].filter(g => g && g.billId).map(g => g.billId);
+      if (need.every(id => d.done.includes(id))) {
+        d.status = "kept"; Sim.state.addTies(S, d.with, need.length >= 2 ? 12 : 6);
+        const r = S.parties[d.with]; if (r) r.trustInUs = clamp(r.trustInUs + .05, 0, 1);
+        S.log.push({ type: "dealKept", party: d.with });
+      }
+    }
+  }
+  function breakByUs(S, d) {
+    d.status = "brokenByUs"; const r = S.parties[d.with];
+    if (r) { Sim.state.shiftFav(r, -20); r.trustInUs = clamp(r.trustInUs - .3, 0, 1); }
+    for (const id of Sim.state.rivals(S)) if (id !== d.with) S.parties[id].trustInUs = clamp(S.parties[id].trustInUs - .05, 0, 1);
+    Sim.state.addTies(S, d.with, -30);
+    S.log.push({ type: "dealBrokenByUs", party: d.with });
+  }
+  Sim.deals = { evaluate, chanceText, negotiate, offer, respond, monthly, onBillDone, breakByUs, makeDeal, importance };
+})();

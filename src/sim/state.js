@@ -1,0 +1,131 @@
+"use strict";
+// 仕様 2章、4章、25.3、25.7 ゲームの状態
+(() => {
+  const { clamp, vecDist, agreement, tOf } = Sim.util;
+
+  function makeParty(id, def, init) {
+    const loc = Data.localInit[id] || [0, 0, 0, 0];
+    return {
+      id, name: def.name, short: def.short, color: def.color, axes: [...def.axes],
+      support: init.support, anchor: init.support, vol: def.vol, lastPrShare: init.support,
+      lower: init.lower, lowerSmd: 0, upperA: init.upperA, upperB: init.upperB,
+      base: def.base, stance: def.base, smdShare: def.base, upperSmdShare: .6, upperStance: def.base,
+      favDelta: 0, trustInUs: .7, flagship: def.flagship.map(f => ({ ...f })),
+      local: { prefAssembly: loc[0], muniAssembly: loc[1], governors: loc[2], mayors: loc[3], localPower: 0 },
+      spread: def.spread, faultAxis: def.faultAxis, bloc: null, blocSince: null,
+      smdCandidates: init.smd || 0, reqFail: 0, organized: !!def.organized, independent: !!def.independent,
+      alive: true,
+    };
+  }
+
+  // 2.1 新党結成、2.2 難易度。opts: {name, short, leader, axes, style, mode, difficulty, seed}
+  function newGame(key, opts = {}) {
+    const difficulty = opts.difficulty || "easy", mode = opts.mode || "founding";
+    const preset = key === "custom" ? customPreset(opts.axes, opts.style) : Data.presets[key];
+    const axes = [...(key === "custom" ? preset.axes : (opts.axes && key === "custom" ? opts.axes : preset.axes))];
+    const S = {
+      version: 2, difficulty, mode, seed: opts.seed ?? 1, rng: (opts.seed ?? 1) >>> 0, t: 0, ap: 2, over: false,
+      parties: {}, order: [], seq: { bill: 0, deal: 0, offer: 0, person: 0, party: 0 },
+      segments: Data.segmentsInit.map(s => ({ ...s, v: [...s.v] })),
+      levers: {}, bills: [], billHistory: [], deals: [], offers: [], log: [], events: [], history: [],
+      fiscal: Data.fiscalInit(), indicators: Data.indicatorsInit(), indicatorFx: [],
+      lowerSystem: { district: "single", ballot: "single", allocation: "dhondt", linkage: "parallel", unifiedList: false, smdSeats: 289, prSeats: 176, magnitude: 1 },
+      upperSystem: { districtSeats: 74, prSeats: 50, goku: true, specialFrame: true, system: "standard", allocation: "dhondt", pending: null },
+      submitReqScale: 1,
+      courts: { gapLower: 2.06, gapUpper: 3.13, pending: [], correction: null },
+      constitution: { amended: [], pending: null, cooldown: {} },
+      schedule: {
+        lowerElection: difficulty === "hard" ? tOf(2030, 2) : tOf(2028, 10),
+        lastLowerAt: difficulty === "hard" ? tOf(2026, 2) : tOf(2024, 10), lastLowerSupport: 0,
+        wind: 0, windMonths: 0, trialBalloonAt: null, pendingElection: null, campaignFor: null,
+      },
+      government: null, talks: null, budget: null, electionLog: [], districtState: {}, governors: {},
+      review: null, firstSnapshot: null, stats: { passedBills: 0, pmMonths: 0, coalitionMonths: 0, maxLower: 0, flagshipStart: {} },
+    };
+    for (const [k, d] of Object.entries(Data.levers)) S.levers[k] = { value: d.value, salience: d.salience, lastChanged: null };
+    const init = Data.partyInit[difficulty];
+    for (const id of Object.keys(init)) { S.parties[id] = makeParty(id, Data.partyDefs[id], init[id]); S.order.push(id); }
+    // 自党
+    const name = (opts.name || "").trim() || preset.name, short = (opts.short || "").trim() || preset.short;
+    const me = makeParty("player", { name, short, color: "#df3f26", axes, base: clamp(.5 - (axes[4] - 50) / 200, 0, 1), vol: 0, spread: 0, faultAxis: 0, flagship: [] },
+      { support: preset.support, lower: 0, upperA: 0, upperB: 0, smd: 0 });
+    me.local = { prefAssembly: 0, muniAssembly: 0, governors: 0, mayors: 0, localPower: 10 };
+    S.parties.player = me; S.order.unshift("player");
+    S.player = {
+      leader: (opts.leader || "").trim() || "党首", manifesto: [...axes], style: clamp(opts.style ?? preset.style ?? 50, 0, 100), styleLog: [],
+      trust: preset.trust, attention: 20, union: preset.union, youth: preset.youth, elder: preset.elder,
+      members: 2400, funds: mode === "founding" ? (difficulty === "hard" ? 10000 : 20000) : (difficulty === "hard" ? 2000 : 3000),
+      loan: 0, branches: 3, acceptCorporate: false, thinkTank: false, surveyUntil: null,
+      segBonus: {}, cohesion: 70, legislators: [], officers: {}, candidateList: [], placement: {}, prList: {}, pacts: [],
+      ties: {}, transparency: false, transparencyAt: null, actionHistory: {}, mobilizedFor: null, lastTrainingAt: null, lastCelebrityAt: null,
+      adLog: [], localPlan: null, governorPlans: {}, income: {}, expense: {}, financeLog: [], history: [preset.support],
+    };
+    // 2.1 新党結成：路線の最も近い党から、衆院6・参院3（2028年改選2、2031年改選1）
+    if (mode === "founding") {
+      const from = S.order.filter(id => id !== "player" && id !== "ind" && S.parties[id].lower >= 6 && S.parties[id].upperA >= 2 && S.parties[id].upperB >= 1)
+        .sort((a, b) => vecDist(axes, S.parties[a].axes) - vecDist(axes, S.parties[b].axes))[0];
+      const f = S.parties[from];
+      f.lower -= 6; f.upperA -= 2; f.upperB -= 1;
+      me.lower = 6; me.upperA = 2; me.upperB = 1;
+      S.player.ties[from] = 20; S.foundedFrom = from;
+    }
+    for (const id of S.order) {
+      const p = S.parties[id];
+      p.local.localPower = Sim.local.powerOf(S, p);
+    }
+    // 4.4 他党の看板政策：表にない党は空
+    // 自党の看板政策（7.2）：公約の理想の値と現在の値の差が最も大きい2つ
+    const gaps = Object.keys(Data.levers).map(lever => {
+      const ideal = Sim.votes.idealPlain(axes, lever), cur = S.levers[lever].value, d = Data.levers[lever];
+      return { lever, dir: Math.sign(ideal - cur) || 1, target: Sim.votes.snap(lever, ideal), gap: Math.abs(ideal - cur) / (d.max - d.min) };
+    }).sort((a, b) => b.gap - a.gap).slice(0, 2);
+    me.flagship = gaps.map(({ lever, dir, target }) => ({ lever, dir, target }));
+    for (const id of S.order) for (const f of S.parties[id].flagship) S.stats.flagshipStart[id + ":" + f.lever] = S.levers[f.lever].value;
+    // 選挙区の現職を、初期の支持率で計算した結果で置く（12.4）
+    Sim.elections.initDistricts(S);
+    Sim.local.initGovernors(S);
+    Sim.people.initLegislators(S);
+    Sim.campaign.initCandidates(S, 10);
+    // 政権
+    const ruling = S.order.filter(id => init[id]?.ruling);
+    S.government = Sim.cabinet.newGovernment(S, "ldp", ruling, []);
+    S.schedule.lastLowerSupport = S.parties.ldp.support;
+    S.fiscal.health = Sim.budget.health(S.fiscal);
+    S.firstSnapshot = Sim.review.snapshot(S);
+    S.log.unshift({ type: "founded", mode, from: S.foundedFrom || null });
+    return S;
+  }
+
+  function customPreset(axes = [50, 50, 50, 50, 50], style = 50) {
+    const [econ, soc, , , org] = axes; const st = clamp(style ?? 50, 0, 100);
+    return { name: "新党", short: "新党", axes: [...axes], style: st, support: .7 + st / 90, trust: 42 + Math.abs(50 - econ) / 4, union: clamp(80 - org, 0, 80), youth: clamp(20 + st * .45 + (100 - soc) * .15, 0, 90), elder: clamp(15 + soc * .4, 0, 85) };
+  }
+
+  // 補助
+  const party = (S, id) => S.parties[id];
+  const alive = S => S.order.filter(id => S.parties[id].alive);
+  const rivals = S => alive(S).filter(id => id !== "player");
+  const upper = p => p.upperA + p.upperB;
+  const mpCount = p => p.lower + upper(p);
+  const upperQuota = S => 2 * (S.upperSystem.districtSeats + S.upperSystem.prSeats);
+  const lowerQuota = S => S.lowerSystem.smdSeats + S.lowerSystem.prSeats;
+  const half = n => Math.floor(n / 2) + 1;
+  // 4.4 好感度（保存しない）
+  function favorability(S, r) {
+    const me = S.parties.player, d = vecDist(me.axes, r.axes) / 2.2;
+    const aff = clamp(18 - d * .45, -14, 14);
+    return clamp(Math.round(72 - d * 1.15 + (S.player.trust - 50) * .25 + aff + (r.favDelta || 0)), 0, 95);
+  }
+  const shiftFav = (r, d) => { r.favDelta = clamp((r.favDelta || 0) + d, -35, 35); };
+  function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
+
+  // 25.7 保存
+  const serialize = S => JSON.stringify({ version: 2, state: S });
+  function migrate(data) {
+    if (!data || data.version !== 2 || !data.state || !data.state.parties) throw new Error("以前の版の保存データは読み込めません");
+    return data;
+  }
+  const deserialize = json => migrate(typeof json === "string" ? JSON.parse(json) : json).state;
+
+  Sim.state = { newGame, customPreset, party, alive, rivals, upper, mpCount, upperQuota, lowerQuota, half, favorability, shiftFav, addTies, serialize, deserialize, migrate };
+})();
