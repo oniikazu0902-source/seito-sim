@@ -156,7 +156,7 @@
     if (c.house === "upper") return false;
     c.district = districtId; c.upperDistrict = null; c.upperPr = false; c.placedAt = S.t; return true;
   }
-  function placeUpper(S, personId, districtId) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperDistrict = districtId || null; c.upperPr = false; c.district = null; for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId); return true; }
+  function placeUpper(S, personId, districtId) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperDistrict = districtId || null; if (districtId) c.upperPr = false; c.district = null; for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId); return true; }
   function setUpperPr(S, personId, on) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperPr = on; if (on) { c.upperDistrict = null; c.district = null; } return true; }
   function setPr(S, block, personId, rank) { Sim.cache.touch(S);
     const l = P(S).prList; for (const k of Object.keys(l)) l[k] = l[k].filter(e => e.id !== personId);

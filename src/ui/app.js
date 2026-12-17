@@ -11,7 +11,7 @@
     if (V.screen === "setup") { UI.setup.onInput(t); return; }
     if (UI.election.onInput(t)) return;
     const k = t.dataset.in;
-    if (k === "upPlace" && t.value) { Sim.campaign.placeUpper(UI.c.S, t.value, t.dataset.d); UI.c.bump(); UI.c.save(); }
+    if (k === "upPlace") { Sim.campaign.placeUpper(UI.c.S, t.dataset.id, t.value || null); UI.c.bump(); UI.c.save(); }
     else if (k === "upPrAdd" && t.value) { Sim.campaign.setUpperPr(UI.c.S, t.value, true); UI.c.bump(); UI.c.save(); }
     else if (k === "cx") V.compass.x = +t.value; else if (k === "cy") V.compass.y = +t.value; else return;
     UI.c.draw();

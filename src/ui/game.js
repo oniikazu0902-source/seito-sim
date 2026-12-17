@@ -117,7 +117,7 @@
     const c = w ? v / w : 0;
     const base = c > .2 ? `<b class="up">支持層は賛成が多い</b>` : c < -.2 ? `<b class="warn">支持層は反対が多い</b>` : "支持層の意見は割れている";
     return `<div class="decide"><b>採決（${house === "upper" ? "参院" : "衆院"}・${Sim.util.dateText(b.voteAt)}）</b><p>「${esc(b.name)}」（${esc(UI.text.ps(s, b.sponsor))}提出）</p>
-     <dl class="vote-kv"><div><dt>公約</dt><dd>${pledge}</dd></div><div><dt>支持層の反応</dt><dd>${base}</dd></div></dl>
+     <dl class="vote-kv"><div><dt>見込み</dt><dd>${(() => { const ty = Sim.votes.tally(s, { ...b, playerVote: "yes" }, house, { dry: true }), tn = Sim.votes.tally(s, { ...b, playerVote: "no" }, house, { dry: true }); return ty.passed === tn.passed ? `自党の票に関係なく${ty.passed ? "可決" : "否決"}` : `<b>自党の票で決まる</b>（賛成なら可決、反対なら否決）`; })()}</dd></div><div><dt>公約</dt><dd>${pledge}</dd></div><div><dt>支持層の反応</dt><dd>${base}</dd></div></dl>
      <div class="go-row">${["yes", "no", "abstain"].map(x => `<button class="btn ${x === "yes" ? "primary" : ""}" data-act="vote" data-id="${b.id}" data-k="${x}">${{ yes: "賛成", no: "反対", abstain: "棄権" }[x]}</button>`).join("")}</div></div>`;
   }
   function memo() {
