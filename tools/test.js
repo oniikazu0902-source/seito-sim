@@ -190,3 +190,15 @@ ok("格差は選挙区人口から計算し、人口動態で動く（21.1）", 
   for (let i = 0; i < 120; i++) Sim.constitution.populationMonthly(S2);
   assert.ok(Sim.constitution.gap(S2, "lower") < g0, "分散投資で格差が縮む");
 });
+ok("借入の猶予（29.6）と広報費（28.10）", () => {
+  const S = Sim.state.newGame("center", { seed: 5, start: "zero" });
+  assert.ok(Sim.partyFinance.grace(S), "交付金を受け取るまでは猶予");
+  assert.strictEqual(Sim.partyFinance.limit(S) >= Data.TUNING.LOAN_GRACE_LIMIT, true);
+  S.player.loan = 10000; const tr = S.player.trust;
+  assert.strictEqual(Sim.partyFinance.monthlyCost(S).interest, 0);
+  Sim.partyFinance.monthly(S);
+  assert.ok(S.player.trust >= tr, "猶予中は信頼が下がらない");
+  assert.ok(Sim.campaign.adEffect(20000) > Sim.campaign.adEffect(5000) && Sim.campaign.adEffect(0) === 0);
+  Sim.campaign.setAdBudget(S, 0); const c0 = Sim.campaign.electionCost(S, "lower").cost;
+  Sim.campaign.setAdBudget(S, 10000); assert.strictEqual(Sim.campaign.electionCost(S, "lower").cost - c0, 10000);
+});

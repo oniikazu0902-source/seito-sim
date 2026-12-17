@@ -124,7 +124,7 @@
     const s = S(), P = s.player, out = [], me = s.parties.player;
     const ne = Sim.schedule.nextElection(s);
     if (P.funds < 1000 && !P.loan) out.push({ t: "資金が乏しい。個人寄付は費用0で集められる。", go: "fund" });
-    if (P.loan) out.push({ t: `借入が${money(P.loan)}円ある。借入のあいだは信頼が毎月下がる。`, go: "repay" });
+    if (P.loan) out.push(Sim.partyFinance.grace(s) ? { t: `借入が${money(P.loan)}円ある。政党交付金を受け取るまでは返済が猶予され、利息も信頼の低下もない。`, go: "fund" } : { t: `借入が${money(P.loan)}円ある。借入のあいだは信頼が毎月下がる。`, go: "repay" });
     const unplaced = P.candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr).length;
     if (unplaced && s.schedule.lowerElection - s.t <= 12) out.push({ t: `選挙区に配置していない候補者が${unplaced}人いる。選挙タブで配置する。`, tab: "campaign" });
     if (ne && ne.kind === "local" && ne.t - s.t <= 2 && !P.localPlan) out.push({ t: "統一地方選が近い。擁立数を決めないと、地方議員が減る。", go: "localPlan" });
