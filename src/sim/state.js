@@ -58,7 +58,7 @@
       members: 2400, funds: sc.funds[mode],
       loan: 0, branches: 3, acceptCorporate: false, thinkTank: false, surveyUntil: null,
       segBonus: {}, cohesion: 70, legislators: [], officers: {}, candidateList: [], placement: {}, prList: {}, pacts: [],
-      ties: {}, transparency: false, transparencyAt: null, actionHistory: {}, mobilizedFor: null, lastTrainingAt: null, lastCelebrityAt: null,
+      ties: {}, transparency: false, transparencyAt: null, actionHistory: {}, mobilizedFor: null, lastTrainingAt: null, manifestoAt: null, lastCelebrityAt: null,
       adLog: [], localPlan: null, governorPlans: {}, income: {}, expense: {}, financeLog: [], history: [preset.support],
     };
     // 2.1 新党結成：路線の最も近い党から、衆院6・参院3（2028年改選2、2031年改選1）

@@ -142,3 +142,12 @@ ok("議席0と提出要件（0章、7.6、20.1）", () => {
   assert.strictEqual(Sim.constitution.propose(S2, "emergency").ok, false);
   assert.strictEqual(Sim.deals.negotiate(S2, { type: "trade", party: "cdp" }).ok, false, "議席0では取引はできない");
 });
+ok("公約の修正", () => {
+  const S = Sim.state.newGame("minsha", { seed: 3 });
+  S.parties.player.axes = S.parties.player.axes.map(x => Math.min(100, x + 30));
+  const before = Sim.review.drift(S), trust = S.player.trust;
+  Sim.actions.execute(S, "reviseManifesto", {});
+  assert.ok(Sim.review.drift(S) < before, "ぶれが減る");
+  assert.ok(S.player.trust < trust, "信頼が下がる");
+  assert.ok(Sim.actions.lock(S, Sim.actions.byId("reviseManifesto"), {}), "12か月に1回");
+});
