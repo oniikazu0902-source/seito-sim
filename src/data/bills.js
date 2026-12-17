@@ -10,7 +10,16 @@ Data.systemBills = {
   renyo:           b("連用制", 40, 45, 60, -.6, "lower", "選挙区の当選数を比例の配分に反映する"),
   runoff:          b("決選投票制", 55, 55, 45, .3, "lower", "選挙区で過半数がなければ上位2人で決選投票"),
   heiyo:           b("比例代表並用制", 40, 45, 65, -.5, "lower", "比例を47%にし、選挙区と切り離す"),
-  sainte:          b("修正サンラグ方式", 35, 40, 70, -.6, "lower", "比例の配分を修正サンラグ方式にする"),
+  sainte:          b("修正サンラグ方式", 35, 40, 70, -.6, "lower", "比例の配分を修正サンラグ式（÷1.4, 3, 5…）にする"),
+  allocDhondt:     b("ドント式に戻す", 55, 55, 45, .4, "lower", "比例の配分をドント式（÷1, 2, 3…）に戻す"),
+  allocSainteP:    b("サンラグ方式", 35, 40, 70, -.7, "lower", "比例の配分をサンラグ式（÷1, 3, 5…）にする。小党に1議席目が届きやすい"),
+  allocDanish:     b("デンマーク方式", 35, 40, 72, -.8, "lower", "比例の配分をデンマーク式（÷1, 4, 7…）にする。小党にさらに有利"),
+  allocAdams:      b("アダムズ方式（比例）", 30, 40, 75, -.9, "lower", "比例の配分をアダムズ式（÷0, 1, 2…）にする。得票のある党にまず1議席ずつ配る"),
+  allocHare:       b("ヘア式最大剰余法", 38, 42, 68, -.7, "lower", "得票÷（総得票÷定数）の整数部を配り、残りを剰余の大きい順に配る"),
+  allocDroop:      b("ドループ式最大剰余法", 45, 48, 58, -.3, "lower", "ヘア式の基数を（総得票÷（定数＋1））＋1にする。ドント式に近い"),
+  allocImperiali:  b("インペリアリ方式", 60, 58, 40, .6, "lower", "比例の配分をインペリアリ式（÷2, 3, 4…）にする。大党に有利"),
+  threshold3:      b("阻止条項（全国得票3%）", 58, 55, 40, .5, "lower", "全国の比例の得票が3%に届かない党には比例の議席を配らない"),
+  thresholdOff:    b("阻止条項の撤廃", 38, 42, 68, -.4, "lower", "比例の阻止条項をなくす"),
   unified:         b("比例統一名簿", 40, 45, 65, -.4, "lower", "近い党が比例名簿をひとつにまとめられる"),
   nationwide:      b("衆院比例の全国一区化", 45, 40, 80, -.5, "lower", "比例ブロックをやめ、全国で配分する"),
   parallel:        b("小選挙区比例代表並立制", 55, 55, 40, .6, "lower", "現行の並立制（比例38%）に戻す"),
@@ -55,10 +64,23 @@ Data.amendments = {
 Data.systemBillGenres = [
   { id: "lowerSystem", name: "衆院の選挙制度", note: "選挙区と比例の組み合わせ方", keys: ["parallel", "pr", "mid", "renyo", "heiyo", "prRatioUp", "prRatioDown", "abolishSMD", "abolishPR", "restoreParallel", "restoreRenyo", "restoreHeiyo"] },
   { id: "lowerQuota", name: "衆院の定数・区割り", note: "議席の数と、選挙区の配り方", keys: ["quotaUp", "quotaDown", "quotaDown10", "quotaDownSMD", "quotaDownPR", "quotaPop", "adams"] },
-  { id: "voting", name: "投票・配分の方法", note: "票の数え方と、比例の議席の分け方", keys: ["runoff", "sainte", "unified", "nationwide"] },
+  { id: "voting", name: "投票の方法", note: "票の数え方と、比例の名簿・ブロック", keys: ["runoff", "unified", "nationwide"] },
+  { id: "alloc", name: "比例の配分方式", note: "比例の議席を党に分ける計算。小党に有利な順：アダムズ＞デンマーク＞サンラグ＞修正サンラグ≒ヘア＞ドループ＞ドント＞インペリアリ", keys: ["allocDhondt", "sainte", "allocSainteP", "allocDanish", "allocAdams", "allocHare", "allocDroop", "allocImperiali", "threshold3", "thresholdOff"] },
   { id: "upperSystem", name: "参院の選挙制度", note: "選挙区と比例の形", keys: ["upperPRUp", "upperPRonly", "upperBlock", "upperSTV", "upperPref", "upperGoku", "upperFrame"] },
   { id: "upperQuota", name: "参院の定数", note: "議席の数と、一票の格差", keys: ["upperQuotaDown", "upperFix"] },
   { id: "upperSelect", name: "参院の選び方（改憲が要る）", note: "選挙によらずに議員を選ぶ。憲法43条の改正が要る", keys: ["upperIndirect", "upperStateGov", "upperAppointed"] },
   { id: "rules", name: "国会のルール", note: "法案の提出要件", keys: ["submitRelax", "submitStrict"] },
 ];
+
+// 12.2 比例の配分方式。kind "div" は除数方式（d(n) は n 議席目を持つ党の次の除数）、"lr" は最大剰余法
+Data.allocMethods = {
+  dhondt:    { name: "ドント式", kind: "div", d: n => n + 1, label: "÷1, 2, 3…" },
+  sainte:    { name: "修正サンラグ式", kind: "div", d: n => n === 0 ? 1.4 : 2 * n + 1, label: "÷1.4, 3, 5…" },
+  sainteP:   { name: "サンラグ式", kind: "div", d: n => 2 * n + 1, label: "÷1, 3, 5…" },
+  danish:    { name: "デンマーク式", kind: "div", d: n => 3 * n + 1, label: "÷1, 4, 7…" },
+  adams:     { name: "アダムズ式", kind: "div", d: n => n, label: "÷0, 1, 2…" },
+  imperiali: { name: "インペリアリ式", kind: "div", d: n => n + 2, label: "÷2, 3, 4…" },
+  hare:      { name: "ヘア式最大剰余法", kind: "lr", quota: (v, s) => v / s, label: "基数 総得票÷定数" },
+  droop:     { name: "ドループ式最大剰余法", kind: "lr", quota: (v, s) => Math.floor(v / (s + 1)) + 1, label: "基数 総得票÷（定数＋1）＋1" },
+};
 
