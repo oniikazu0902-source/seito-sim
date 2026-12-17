@@ -151,3 +151,14 @@ ok("公約の修正", () => {
   assert.ok(S.player.trust < trust, "信頼が下がる");
   assert.ok(Sim.actions.lock(S, Sim.actions.byId("reviseManifesto"), {}), "12か月に1回");
 });
+ok("補欠選挙は選挙区モデルに接続する", () => {
+  const S = Sim.state.newGame("minsha", { seed: 5 });
+  const plan = Sim.elections.byePlan(S);
+  assert.ok(plan && plan.district && plan.incumbent !== "player");
+  const totalBefore = Sim.state.alive(S).reduce((a,id)=>a+S.parties[id].lower,0);
+  const rec = Sim.elections.byeElection(S);
+  assert.strictEqual(rec.district, plan.district.id);
+  assert.strictEqual(S.districtState[rec.district].incumbent, rec.winner);
+  assert.strictEqual(Sim.state.alive(S).reduce((a,id)=>a+S.parties[id].lower,0), totalBefore);
+  if (rec.won) assert.ok(S.player.legislators.some(m=>m.district===rec.district));
+});

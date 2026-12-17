@@ -56,7 +56,7 @@
     let head = "";
     if (ne && ne.kind !== "lower") {
       let row = "";
-      if (ne.kind === "bye") { const sc = Sim.elections.byeScore(s); row = `<dt>得点の見込み</dt><dd>${sc.toFixed(0)} / ${Data.TUNING.BYE_LINE}</dd>`; }
+      if (ne.kind === "bye") { const plan = Sim.elections.byePlan(s); row = plan ? `<dt>空く選挙区</dt><dd>${esc(plan.district.id)}（現職 ${esc(sn(s, plan.incumbent))}）</dd><dt>自党候補</dt><dd>${esc(plan.candidate?.name || "未定")}</dd>` : ""; }
       if (ne.kind === "upper") { const f = Sim.elections.forecastUpper(s); row = `<dt>獲得の見込み</dt><dd>約${f.seats}議席</dd>`; }
       if (ne.kind === "local") { const c = Sim.local.caps(s), r = Sim.local.rates(s), pl = s.player.localPlan; row = `<dt>擁立</dt><dd>${pl ? `県議${pl.pref}・市町村議${pl.muni}` : "未定"}</dd><dt>当選率</dt><dd>県議${Math.round(r.pref * 100)}%</dd>`; void c; }
       head = `<div class="big"><b>${ne.t - s.t}</b><span>か月後に ${esc(ne.name)}</span></div><dl>${row}</dl>`;
@@ -202,6 +202,8 @@
   function closeMonth() {
     const s = S(), bl = Sim.month.blocker(s);
     if (bl) { V.tab = "desk"; UI.c.draw(); return; }
+    // 28.9 選挙の月は、締める前に点検の画面を出す
+    if (s.schedule.campaignFor && V.prepOk !== s.t) { V.sheet = { kind: "electionPrep" }; UI.c.draw(); return; }
     if (s.ap > 0 && !V.confirmEnd) { V.confirmEnd = true; UI.c.draw(); clearTimeout(closeMonth.t); closeMonth.t = setTimeout(() => { V.confirmEnd = false; if (V.screen === "game") UI.c.draw(); }, 3500); return; }
     const before = snap(s);
     Sim.month.end(s);

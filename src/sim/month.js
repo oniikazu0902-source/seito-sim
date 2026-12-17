@@ -85,11 +85,14 @@
   ];
   function runElections(S) {
     const { m, y } = ym(S.t), kinds = [];
-    if (S.schedule.pendingElection) { kinds.push(S.schedule.pendingElection); S.schedule.pendingElection = null; }
+    // 13.2 解散した翌月の月末に投票する。月末の処理の中で解散したとき（他党の首相）は、まだ投票しない
+    const dissolvedNow = S.schedule.pendingElection && S.schedule.dissolvedAt >= S.t;
+    if (S.schedule.pendingElection && !dissolvedNow) { kinds.push(S.schedule.pendingElection); S.schedule.pendingElection = null; }
+    else if (dissolvedNow) { /* 来月の月末に投票する */ }
     else if (S.t >= S.schedule.lowerElection) kinds.push("lower");
     if (m === 7 && y >= 2028 && (y - 2028) % 3 === 0) kinds.push("upper");
     if (Sim.local.isUnified(S)) kinds.push("local");
-    if (S.t === tOf(2027, 3) || ([4, 10].includes(m) && S.t > tOf(2027, 3) && Sim.rng.chance(S, .3))) kinds.push("bye");
+    if (S.t === tOf(2027, 10) || ([4, 10].includes(m) && S.t > tOf(2027, 10) && Sim.rng.chance(S, .3))) kinds.push("bye");
     S.lastResults = kinds.map(k => k === "lower" ? Sim.elections.lowerElection(S) : k === "upper" ? Sim.elections.upperElection(S) : k === "bye" ? Sim.elections.byeElection(S) : (Sim.local.unifiedElection(S), S.electionLog[S.electionLog.length - 1]));
   }
   function end(S) { for (const step of STEPS) step.run(S); }

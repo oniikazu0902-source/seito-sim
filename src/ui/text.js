@@ -32,7 +32,7 @@
     election: (S, e) => ({
       lower: () => `衆院選で${e.seats}議席を得た（選挙区${e.smd}・比例${e.pr}、選挙前${e.before}）。`,
       upper: () => `参院選で${e.seats}議席を得た（選挙区${e.smd}・比例${e.pr}）。参院は合計${e.total}議席。`,
-      bye: () => e.won ? `補欠選挙で勝った（得点${e.score}）。衆院に1議席増えた。` : `補欠選挙は敗れた（得点${e.score}、当選ライン${Data.TUNING.BYE_LINE}）。`,
+      bye: () => e.won ? `${e.district}の補欠選挙で${e.candidate}が勝った。衆院に1議席増えた。` : `${e.district}の補欠選挙は敗れた。`,
       local: () => `統一地方選で県議${e.pref}人、市町村議${e.muni}人が当選した（改選前 県議${e.before.pref}・市町村議${e.before.muni}）。`,
     })[e.kind](),
     electionCost: (S, e) => `選挙の費用（供託金・公認料・広報費）として${UI.money(e.amount)}円を払った。`,
