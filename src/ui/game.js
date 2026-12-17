@@ -105,28 +105,20 @@
     if (o.type === "debt") return `<div class="decide urgent"><b>資金不足</b><p>${t}</p>${btns("支部を減らす", "候補者を減らす")}</div>`;
     return `<div class="decide"><b>申し入れ</b><p>${t}</p>${btns()}</div>`;
   }
+  // 採決：公約に背くかどうかと、支持層の反応だけを出す（賛成・反対の場合分けはしない）
   function voteHTML(b) {
     const s = S(), house = b.stage === "second" ? (b.firstHouse === "upper" ? "lower" : "upper") : b.firstHouse || "lower";
-    const ty = Sim.votes.tally(s, { ...b, playerVote: "yes" }, house, { dry: true }), tn = Sim.votes.tally(s, { ...b, playerVote: "no" }, house, { dry: true });
     const man = Sim.votes.policyEval(s, { axes: s.player.manifesto, flagship: [] }, b);
-    const warn = man < -.3 ? "賛成すると公約違反になる" : man > .5 ? "反対すると公約に背く" : "";
-    return `<div class="decide"><b>採決（${house === "upper" ? "参院" : "衆院"}・${Sim.util.dateText(b.voteAt)}）</b><p>「${esc(b.name)}」（${esc(UI.text.ps(s, b.sponsor))}提出）。賛成なら${ty.passed ? "可決" : "否決"}、反対なら${tn.passed ? "可決" : "否決"}の見込み。${warn ? `<b class="warn">${warn}。</b>` : ""}</p>
-     ${b.firstTally ? "" : ["yes", "no"].map(v => `<div class="vfx"><b>${v === "yes" ? "賛成" : "反対"}すると</b>${voteEffects(b, v)}</div>`).join("")}
-     <div class="go-row">${["yes", "no", "abstain"].map(v => `<button class="btn ${v === "yes" ? "primary" : ""}" data-act="vote" data-id="${b.id}" data-k="${v}">${{ yes: "賛成", no: "反対", abstain: "棄権" }[v]}</button>`).join("")}</div></div>`;
-  }
-  // 10章 賛否で動く数値（状態を写してから計算し、元の状態は変えない）
-  function voteEffects(b, vote) {
-    const s = S(), c = structuredClone(s), bill = c.bills.find(x => x.id === b.id); if (!bill) return "";
-    bill.playerVote = vote; bill.effectsDone = false;
-    Sim.stance.applyVote(c, bill);
-    const out = [], P0 = s.player, P1 = c.player;
-    const d = (x, l, dg = 1) => { if (Math.abs(x) >= Math.pow(10, -dg) / 2) out.push(`<span class="chip ${x > 0 ? "up" : "down"}">${l} ${Math.abs(x).toFixed(dg)}</span>`); };
-    d(P1.trust - P0.trust, "信頼");
-    d(Sim.review.drift(s) - Sim.review.drift(c), "公約との近さ");
-    for (const g of s.segments) d((P1.segBonus[g.name] || 0) - (P0.segBonus[g.name] || 0), g.name + "の評価");
-    const favs = Sim.state.rivals(s).map(id => ({ id, d: Sim.state.favorability(c, c.parties[id]) - Sim.state.favorability(s, s.parties[id]) })).filter(x => Math.abs(x.d) >= 1).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 3);
-    for (const f of favs) d(f.d, `${sn(s, f.id)}の好感度`, 0);
-    return out.join("") || `<span class="mut">ほとんど動かない</span>`;
+    const pledge = man < -.3 ? `<b class="warn">公約に反する法案。賛成すると公約違反になる</b>` : man > .5 ? `<b class="up">公約に沿う法案。反対すると公約に背く</b>` : "公約とは関係が薄い";
+    // 支持層：自党に近い年代ほど重く数える（10.3 の年代ごとの近さ）
+    const me = s.parties.player.axes;
+    let w = 0, v = 0;
+    for (const g of s.segments) { const k = g.w * g.turnout * Math.max(0, 1 - Sim.util.vecDist(me, g.v) / 130 + (s.player.segBonus[g.name] || 0) / 100); w += k; v += k * Sim.votes.policyEval(s, { axes: g.v, flagship: [] }, b); }
+    const c = w ? v / w : 0;
+    const base = c > .2 ? `<b class="up">支持層は賛成が多い</b>` : c < -.2 ? `<b class="warn">支持層は反対が多い</b>` : "支持層の意見は割れている";
+    return `<div class="decide"><b>採決（${house === "upper" ? "参院" : "衆院"}・${Sim.util.dateText(b.voteAt)}）</b><p>「${esc(b.name)}」（${esc(UI.text.ps(s, b.sponsor))}提出）</p>
+     <dl class="vote-kv"><div><dt>公約</dt><dd>${pledge}</dd></div><div><dt>支持層の反応</dt><dd>${base}</dd></div></dl>
+     <div class="go-row">${["yes", "no", "abstain"].map(x => `<button class="btn ${x === "yes" ? "primary" : ""}" data-act="vote" data-id="${b.id}" data-k="${x}">${{ yes: "賛成", no: "反対", abstain: "棄権" }[x]}</button>`).join("")}</div></div>`;
   }
   function memo() {
     const s = S(), P = s.player, out = [], me = s.parties.player;
