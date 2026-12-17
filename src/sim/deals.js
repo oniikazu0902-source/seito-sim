@@ -65,6 +65,10 @@
       return { ok: results.some(r => r.ok), results };
     }
     const r = S.parties[o.party]; if (!r) return { ok: false, reason: "相手がいない" };
+    // 議席0では賛否の表明だけ（0章）。票・会派・予算を動かす交渉はできない。
+    // 連名の誘い（提出要件を満たす協力）と選挙協力は行える
+    if (Sim.state.mpCount(S.parties.player) === 0 && ["support", "trade", "amend", "budgetChange", "bloc", "merge"].includes(o.type))
+      return { ok: false, reason: "議席がないとその交渉はできない（賛否の表明と連名・選挙協力だけ）" };
     const bill = o.billId ? billById(S, o.billId) : null, theirBill = o.theirBillId ? billById(S, o.theirBillId) : null;
     if (["support", "cosponsor", "amend"].includes(o.type) && !bill) return { ok: false, reason: "自党の法案がない" };
     if (o.type === "amend" && !o.changes) return { ok: false, reason: "修正の内容がない" };
@@ -106,7 +110,7 @@
     const r = S.parties[o.from];
     if (o.type === "cosponsor") {
       const bill = billById(S, o.billId);
-      if (accept && bill) {
+      if (accept && bill && Sim.state.mpCount(S.parties.player) > 0) {
         bill.cosponsors.push("player"); bill.playerVote = "yes";
         if (bill.stage === "waiting") { const h = Sim.bills.firstHouse(S, bill); if (h) Sim.bills.start(S, bill, h); }
         if (r) Sim.state.shiftFav(r, 3);

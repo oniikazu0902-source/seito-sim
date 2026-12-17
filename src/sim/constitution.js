@@ -4,6 +4,7 @@
   const { clamp, sum } = Sim.util;
   // 20.1 原案の提出（衆院100人または参院50人）
   function propose(S, item) {
+    if (Sim.state.mpCount(S.parties.player) === 0) return { ok: false, reason: "議席がないと憲法改正の原案は出せない" };
     if (S.constitution.amended.includes(item)) return { ok: false, reason: "すでに改正済み" };
     if ((S.constitution.cooldown[item] || -1) > S.t) return { ok: false, reason: "同じ項目は3年間発議できない" };
     if (S.constitution.pending || S.bills.some(b => b.kind === "amendment")) return { ok: false, reason: "審議中または国民投票の前" };

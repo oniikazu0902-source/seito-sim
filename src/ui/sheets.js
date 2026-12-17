@@ -102,7 +102,8 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     f.party = f.party || rivalsAlive()[0]; f.negTypes = f.negTypes?.length ? f.negTypes : [f.type || "trade"]; const has = t => f.negTypes.includes(t);
     const ours = s.bills.filter(b => b.sponsor === "player"), theirs = s.bills.filter(b => b.sponsor === f.party);
     f.bill = f.bill || ours[0]?.id || ""; f.their = f.their || theirs[0]?.id || "";
-    const types = [["support", "賛成依頼"], ["cosponsor", "連名の誘い"], ["trade", "取引（条件付き賛成）"], ["amend", "修正協議"], ["budgetChange", "予算の修正要求"], ["pact", "選挙協力"], ["bloc", "統一会派"], ["merge", "合流（相手を吸収）"]];
+    const noSeats = Sim.state.mpCount(s.parties.player) === 0;
+    const types = [["support", "賛成依頼"], ["cosponsor", "連名の誘い"], ["trade", "取引（条件付き賛成）"], ["amend", "修正協議"], ["budgetChange", "予算の修正要求"], ["pact", "選挙協力"], ["bloc", "統一会派"], ["merge", "合流（相手を吸収）"]].filter(([k]) => !noSeats || ["cosponsor", "pact"].includes(k));
     let fields = "";
     if (["support", "cosponsor", "trade", "amend"].some(has)) fields += `<div class="field"><label>自党の法案</label>${sel("bill", [["", "なし"], ...ours.map(b => [b.id, b.name])], f.bill)}</div>`;
     if (has("trade")) fields += `<div class="field"><label>相手の法案（自党が賛成する）</label>${sel("their", [["", "なし"], ...theirs.map(b => [b.id, b.name])], f.their)}</div>`;

@@ -95,7 +95,7 @@
     { id: "systemBill", cat: "diet", name: "選挙制度の法案を出す", desc: "選挙制度・参院・国会法の法案を出す。", cost: () => 0, screen: "systemBill",
       run: (S, a) => { if (!Data.systemBills[a.key]) { S.log.push({ type: "fail", reason: "法案を選んでいない" }); return; } const why = Sim.systems.lockReason(S, a.key); if (why) { S.log.push({ type: "fail", reason: why }); return; } const b = Sim.bills.makeSystemBill(S, "player", a.key); const s = Sim.bills.submit(S, b, a.invite || []); if (!s.ok && !s.pending) S.log.push({ type: "fail", reason: s.reason }); } },
     { id: "negotiate", cat: "diet", name: "他党と交渉する", desc: "賛成依頼、連名、条件付き賛成、修正、予算の修正、選挙協力、統一会派・合流を持ちかける。", cost: () => 0, screen: "negotiate",
-      run: (S, a) => { const r = Sim.deals.negotiate(S, a); if (!r.ok && r.reason === "相手がいない") S.log.push({ type: "fail", reason: r.reason }); } },
+      run: (S, a) => { const r = Sim.deals.negotiate(S, a); if (!r.ok && r.reason && r.reason !== "相手が断った") S.log.push({ type: "fail", reason: r.reason }); } },
     { id: "amendment", cat: "diet", name: "憲法改正の原案を出す", desc: "衆院100人または参院50人の賛成が要る。", cost: () => 0, needs: "amendment",
       run: (S, a) => { const r = Sim.constitution.propose(S, Data.amendments[a.item] ? a.item : "emergency"); if (!r.ok) S.log.push({ type: "fail", reason: r.reason }); } },
     { id: "referendum", cat: "diet", name: "国民投票運動", desc: "発議から投票までのあいだだけ。", cost: () => 5000,
@@ -187,7 +187,9 @@
     if (!a) return "不明な行動";
     const ap = a.ap ?? 1;
     if (S.ap < ap) return "今月の行動枠を使い切った";
-    if (a.cat === "diet" && !["negotiate", "referendum"].includes(a.id) && a.id !== "makeBill" && !hasSeats(S) && a.id !== "amendment") return "議席がないと法案は出せない（連名の誘いには応じられる）";
+    // 議席0でも、要件を満たす他党の連名があれば法案は出せる（7.6）。提出時に要件で止まる。
+    // 憲法改正の原案は、提出する議員が自党にいないと出せない（20.1）
+    if (a.id === "amendment" && !hasSeats(S)) return "議席がないと憲法改正の原案は出せない";
     const r = a.avail ? a.avail(S, args) : null; if (r) return r;
     const cost = a.cost(S, args);
     if (cost > 0 && !Sim.partyFinance.canPay(S, cost)) return `資金があと${Math.round(cost - P(S).funds - Math.max(0, Sim.partyFinance.limit(S) - P(S).loan))}万円足りない`;

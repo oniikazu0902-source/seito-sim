@@ -130,3 +130,15 @@ ok("支持率の動き（4.7）：初期値の3倍を超える党が少ない", 
   for (const { S } of runs) for (const id of Sim.state.rivals(S)) { const def = Data.partyInit[S.difficulty][id]; if (!def || !S.parties[id].alive) continue; tot++; if (S.parties[id].support > Math.max(3, def.support * 3)) over++; }
   assert.ok(over / tot <= .05, `${over}/${tot}`);
 });
+ok("議席0と提出要件（0章、7.6、20.1）", () => {
+  const S = Sim.state.newGame("minsha", { mode: "zero", difficulty: "easy", seed: 1 });
+  const r = Sim.bills.createCustom(S, [{ lever: "surname", steps: 1 }]);
+  assert.ok(r.ok);
+  assert.strictEqual(Sim.bills.submit(S, r.bill, []).ok, false, "連名なしでは出せない");
+  const S2 = Sim.state.newGame("minsha", { mode: "zero", difficulty: "easy", seed: 1 });
+  const r2 = Sim.bills.createCustom(S2, [{ lever: "surname", steps: 1 }]);
+  assert.ok(Sim.bills.submit(S2, r2.bill, ["cdp"]).ok, "要件を満たす連名があれば出せる");
+  assert.ok(Sim.actions.lock(S2, Sim.actions.byId("amendment"), {}), "議席0では憲法改正の原案は出せない");
+  assert.strictEqual(Sim.constitution.propose(S2, "emergency").ok, false);
+  assert.strictEqual(Sim.deals.negotiate(S2, { type: "trade", party: "cdp" }).ok, false, "議席0では取引はできない");
+});

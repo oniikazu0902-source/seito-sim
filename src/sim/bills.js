@@ -99,8 +99,9 @@
       const ev = Sim.deals.evaluate(S, id, { type: "cosponsor", bill });
       if (ev.accept) { bill.cosponsors.push(id); bill.locked[id] = "yes"; }
     }
-    // 要件に届くまで、判定値+0.10以上の党を高い順に誘う（他党の法案も同じ）
-    if (!firstHouse(S, bill)) {
+    // 要件に届くまで、判定値+0.10以上の党を高い順に誘う（他党の法案だけ。
+    // 自党の法案は、プレイヤーが明示的に誘った党・事前に合意した連名だけを数える）
+    if (bill.sponsor !== "player" && !firstHouse(S, bill)) {
       const cands = Sim.state.rivals(S).filter(id => id !== bill.sponsor && !bill.cosponsors.includes(id))
         .map(id => ({ id, sc: Sim.votes.score(S, S.parties[id], bill) })).filter(x => x.sc >= .10).sort((a, b) => b.sc - a.sc);
       for (const { id } of cands) { if (firstHouse(S, bill)) break; bill.cosponsors.push(id); bill.locked[id] = "yes"; }
@@ -121,7 +122,7 @@
       }
     }
     const house = firstHouse(S, bill);
-    if (!house) return { ok: false, reason: "提出要件に届かない" };
+    if (!house) { const req = bill.kind === "amendment" ? { lower: 100, upper: 50 } : requirement(S, needsBudget(bill)); return { ok: false, reason: `提出要件に届かない（衆院${req.lower}人・参院${req.upper}人の連名が要る）` }; }
     start(S, bill, house);
     return { ok: true, bill };
   }
