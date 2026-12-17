@@ -6,7 +6,7 @@
   function powerOf(S, p) {
     const L = Data.LOCAL_TOTAL, l = p.local;
     const branches = p.id === "player" ? S.player.branches : Math.min(47, p.lower / 4 + l.prefAssembly / 30);
-    const st = p.id === "player" ? (1 + (50 - S.player.style) / 200) : 1;
+    const st = p.id === "player" ? (1 + (50 - S.player.style) / 200) * Sim.state.orgK(S, "OPEN_LOCALPOWER") : 1;
     let v = l.prefAssembly / L.pref * 200 + l.muniAssembly / L.muni * 150 + l.governors * .8 + l.mayors * .01 + branches / 47 * 20 * st;
     return clamp(v, 0, 100);
   }
@@ -65,11 +65,11 @@
   }
   // 22.4 統一地方選
   const isUnified = S => { const d = ym(S.t); return d.m === 4 && (d.y - 2027) % 4 === 0 && d.y >= 2027; };
-  function caps(S) { return { pref: S.player.branches * 8, muni: Math.floor(S.player.branches * 30 + S.player.members / 300) }; }
+  function caps(S) { return { pref: S.player.branches * 8, muni: Math.floor(S.player.branches * 30 + S.player.members / (Sim.state.isOpen(S) ? Data.TUNING.OPEN_LOCAL_CAP : 300)) }; }
   function rates(S) {
     const me = S.parties.player, P = S.player, lp = me.local.localPower;
     const perBranch = P.members / Math.max(1, P.branches);
-    const weak = perBranch < 500 ? .8 : 1; // 22.6
+    const weak = (perBranch < 500 ? .8 : 1) * Sim.state.orgK(S, "OPEN_LOCAL_RATE"); // 22.6、5章 組織の形
     const add = P.union * .0005 + P.elder * .0005;
     return {
       pref: clamp(.15 + me.support * .04 + lp / 250 + perBranch / 20000 + add, .05, .85) * weak,

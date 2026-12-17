@@ -74,7 +74,7 @@
     const cost = Object.values(Sim.partyFinance.monthlyCost(s)).reduce((a, b) => a + b, 0);
     return `<section class="card"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:2px"><h3>党の数字</h3><span class="meta">毎月の支出 ${money(cost)}円</span></div>
      <div class="vitals">${row("信頼", P.trust, Math.round(P.trust), 100, "me")}${row("注目", P.attention, Math.round(P.attention), 100)}${row("結束", P.cohesion, Math.round(P.cohesion), 100)}
-     ${row("党員", P.members, fmt(P.members) + "人", Math.max(10000, P.members * 1.2))}${row("支部", P.branches, P.branches + "/47", 47)}${row("候補者", P.candidateList.length, P.candidateList.length + "人", Sim.campaign.cap(s))}
+     ${row(Sim.state.memberWord(s), P.members, fmt(P.members) + "人", Math.max(10000, P.members * 1.2))}${row("支部", P.branches, P.branches + "/47", 47)}${row("候補者", P.candidateList.length, P.candidateList.length + "人", Sim.campaign.cap(s))}
      ${row("労組", P.union, Math.round(P.union), 100)}${row("若年層", P.youth, Math.round(P.youth), 100)}${row("高齢層", P.elder, Math.round(P.elder), 100)}
      ${row("地方組織", me.local.localPower, Math.round(me.local.localPower), 100)}${P.loan ? row("借入", P.loan, money(P.loan) + "円", Sim.partyFinance.limit(s)) : ""}</div></section>`;
   }
@@ -171,12 +171,12 @@
   }
   // 行動の効果のタグ（前の版と同じ見た目：「注目+」「信頼−」）
   function fxTags(id) {
-    return (Sim.actions.FX[id] || []).slice(0, 4).map(([l, v]) => { const c = v[0] === "+" ? "up" : v[0] === "−" ? "down" : ""; const sign = c === "up" ? "+" : c === "down" ? "−" : v[0] === "±" ? "±" : ""; return `<span class="fx ${c}">${esc(l.length > 8 ? l.slice(0, 8) : l)}${sign}</span>`; }).join("");
+    return (Sim.actions.FX[id] || []).slice(0, 4).map(([l0, v]) => [l0 === "党員" ? Sim.state.memberWord(S()) : l0, v]).map(([l, v]) => { const c = v[0] === "+" ? "up" : v[0] === "−" ? "down" : ""; const sign = c === "up" ? "+" : c === "down" ? "−" : v[0] === "±" ? "±" : ""; return `<span class="fx ${c}">${esc(l.length > 8 ? l.slice(0, 8) : l)}${sign}</span>`; }).join("");
   }
   // 開いた行動の、数値がどれだけ動くかの表
   function fxTable(a, rf, cost, monthsOf) {
-    const s = S(), P = s.player, me = s.parties.player, rows = (Sim.actions.FX[a.id] || []).map(([l, v]) => [l, v]);
-    const now = { 支部: `${P.branches}/47`, 候補者: `${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）`, 注目: Math.round(P.attention), 信頼: Math.round(P.trust), 支持率: me.support.toFixed(2) + "%", 党員: fmt(P.members) + "人", 労組: Math.round(P.union), 若年層: Math.round(P.youth), 高齢層: Math.round(P.elder), 県議: fmt(me.local.prefAssembly) + "人", 借入: money(P.loan) + "円", 資金: money(P.funds) + "円", 結束: Math.round(P.cohesion) };
+    const s = S(), P = s.player, me = s.parties.player, W = Sim.state.memberWord(s), rows = (Sim.actions.FX[a.id] || []).map(([l, v]) => [l === "党員" ? W : l, v]);
+    const now = { 支部: `${P.branches}/47`, 候補者: `${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）`, 注目: Math.round(P.attention), 信頼: Math.round(P.trust), 支持率: me.support.toFixed(2) + "%", [W]: fmt(P.members) + "人", 労組: Math.round(P.union), 若年層: Math.round(P.youth), 高齢層: Math.round(P.elder), 県議: fmt(me.local.prefAssembly) + "人", 借入: money(P.loan) + "円", 資金: money(P.funds) + "円", 結束: Math.round(P.cohesion) };
     if (a.id === "branch") { const cur = Sim.partyFinance.branchTier(s), nx = Sim.partyFinance.branchTier(s, 1); rows[2] = ["毎月の支出", `−${money(nx.cost * (P.branches + 1) - cur.cost * P.branches)}円（${nx.name}：1支部${nx.cost}万円）`]; }
     if (a.id === "branch" || a.id === "tour") { const cur = Sim.partyFinance.branchTier(s); now.支部 = `${P.branches}/47・${cur.name}（党員${fmt(cur.per)}人/支部、1支部${cur.cost}万円/月）`; }
     if (a.id === "fund") { const n = (P.actionHistory.fund || []).filter(t => s.t - t < 3).length; const m = me.support * Data.TUNING.FUNDRAISE_SUPPORT + P.trust * Data.TUNING.FUNDRAISE_TRUST, k = Math.pow(.6, n), fl = Data.TUNING.FUNDRAISE_MIN; rows[0] = ["資金", `+${money(Math.max(fl, m * .7) * k)}〜${money(Math.max(fl, m * 1.3) * k)}円`]; }
@@ -203,7 +203,7 @@
   function snap(s) { const P = s.player, me = s.parties.player; return { support: me.support, trust: P.trust, attention: P.attention, union: P.union, youth: P.youth, elder: P.elder, funds: P.funds, members: P.members, branches: P.branches, cands: P.candidateList.length, cohesion: P.cohesion, lower: me.lower, upper: me.upperA + me.upperB }; }
   function chips(b, s) {
     const P = s.player, me = s.parties.player;
-    const rows = [["support", "支持率", me.support - b.support, 2, "pt"], ["trust", "信頼", P.trust - b.trust, 1, ""], ["attention", "注目", P.attention - b.attention, 0, ""], ["union", "労組", P.union - b.union, 0, ""], ["youth", "若年層", P.youth - b.youth, 0, ""], ["elder", "高齢層", P.elder - b.elder, 0, ""], ["members", "党員", P.members - b.members, 0, "人"], ["funds", "資金", P.funds - b.funds, 0, "万円"], ["branches", "支部", P.branches - b.branches, 0, ""], ["cands", "候補者", P.candidateList.length - b.cands, 0, "人"], ["cohesion", "結束", P.cohesion - b.cohesion, 0, ""], ["lower", "衆院", me.lower - b.lower, 0, "議席"], ["upper", "参院", me.upperA + me.upperB - b.upper, 0, "議席"]];
+    const rows = [["support", "支持率", me.support - b.support, 2, "pt"], ["trust", "信頼", P.trust - b.trust, 1, ""], ["attention", "注目", P.attention - b.attention, 0, ""], ["union", "労組", P.union - b.union, 0, ""], ["youth", "若年層", P.youth - b.youth, 0, ""], ["elder", "高齢層", P.elder - b.elder, 0, ""], ["members", Sim.state.memberWord(s), P.members - b.members, 0, "人"], ["funds", "資金", P.funds - b.funds, 0, "万円"], ["branches", "支部", P.branches - b.branches, 0, ""], ["cands", "候補者", P.candidateList.length - b.cands, 0, "人"], ["cohesion", "結束", P.cohesion - b.cohesion, 0, ""], ["lower", "衆院", me.lower - b.lower, 0, "議席"], ["upper", "参院", me.upperA + me.upperB - b.upper, 0, "議席"]];
     const out = rows.filter(r => Math.abs(r[2]) >= Math.pow(10, -r[3]) / 2).map(([, l, v, d, u]) => `<span class="chip ${v > 0 ? "up" : "down"}">${l} ${Math.abs(v).toLocaleString("ja-JP", { minimumFractionDigits: d, maximumFractionDigits: d })}${u}</span>`).join("");
     return out ? `<div class="chips">${out}</div>` : "";
   }
