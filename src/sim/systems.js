@@ -16,8 +16,8 @@
     nationwide: S => { L(S).prNationwide = true; },
     parallel: S => { Object.assign(L(S), { district: "single", ballot: "single", linkage: "parallel", magnitude: 1, prNationwide: false }); setRatio(S, 176 / 465); },
     quotaUp: S => scale(S, 1.03), quotaDown: S => scale(S, .97),
-    quotaPop: S => { S.courts.gapLower = 1.7; },
-    adams: S => { S.courts.gapLower = 1.7; },
+    quotaPop: S => Sim.constitution.redrawLower(S),
+    adams: S => Sim.constitution.redrawLower(S),
     quotaDownSMD: S => { L(S).smdSeats = Math.max(0, L(S).smdSeats - 10); },
     quotaDownPR: S => { L(S).prSeats = Math.max(0, L(S).prSeats - 10); },
     quotaDown10: S => { L(S).prSeats = Math.max(0, L(S).prSeats - Math.round(quota(S) * .1)); },
@@ -31,18 +31,18 @@
   };
   const U = S => S.upperSystem;
   const upper = {
-    upperGoku: S => { U(S).goku = false; S.courts.gapUpper = 4.5; },
+    upperGoku: S => { U(S).goku = false; },
     upperFrame: S => { U(S).specialFrame = false; },
     upperPRUp: S => { U(S).districtSeats = Math.max(0, U(S).districtSeats - 10); U(S).prSeats += 10; },
     upperQuotaDown: S => { U(S).districtSeats = Math.max(0, U(S).districtSeats - 3); U(S).prSeats = Math.max(0, U(S).prSeats - 3); },
-    upperPRonly: S => { Object.assign(U(S), { districtSeats: 0, prSeats: 124, system: "standard" }); S.courts.gapUpper = 1; },
-    upperPref: S => { Object.assign(U(S), { districtSeats: 94, prSeats: 0, system: "pref", goku: false }); S.courts.gapUpper = 25; },
-    upperBlock: S => { Object.assign(U(S), { system: "block", goku: false }); S.courts.gapUpper = 1.2; },
+    upperPRonly: S => { Object.assign(U(S), { districtSeats: 0, prSeats: 124, system: "standard" }); },
+    upperPref: S => { Object.assign(U(S), { districtSeats: 94, prSeats: 0, system: "pref", goku: false }); },
+    upperBlock: S => { Object.assign(U(S), { system: "block", goku: false }); },
     upperSTV: S => { U(S).system = "stv"; },
     upperIndirect: S => { U(S).system = "indirect"; },
     upperStateGov: S => { Object.assign(U(S), { system: "stateGov", districtSeats: 94, prSeats: 0 }); },
     upperAppointed: S => { Object.assign(U(S), { system: "appointed", districtSeats: 0, prSeats: 124 }); },
-    upperFix: S => { S.courts.gapUpper = 2.9; },
+    upperFix: S => { U(S).fixed = true; },
   };
   function apply(S, key) {
     const f = lower[key] || upper[key]; if (!f) return;

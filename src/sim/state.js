@@ -33,7 +33,8 @@
       lowerSystem: { district: "single", ballot: "single", allocation: "dhondt", linkage: "parallel", unifiedList: false, smdSeats: 289, prSeats: 176, magnitude: 1 },
       upperSystem: { districtSeats: 74, prSeats: 50, goku: true, specialFrame: true, system: "standard", allocation: "dhondt", pending: null },
       submitReqScale: 1,
-      courts: { gapLower: sc.gaps.lower, gapUpper: sc.gaps.upper, pending: [], correction: null },
+      courts: { pending: [], correction: null },
+      population: { voters: Object.fromEntries(Data.districts.map(d => [d.id, d.voters])) },
       constitution: { amended: [], pending: null, cooldown: {} },
       schedule: {
         lowerElection: tOf(...sc.lowerTerm),
@@ -120,10 +121,11 @@
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
   // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
-  const SCHEMA = 4;
+  const SCHEMA = 5;
   const MIGRATIONS = {
     2: st => { delete st._fcCache; st.rev = 0; st.scenario = st.scenario || st.difficulty; st.version = 3; return st; },
     3: st => { st.player.membership = st.player.membership || "dues"; st.player.membershipAt = null; st.version = 4; return st; },
+    4: st => { st.population = { voters: Object.fromEntries(Data.districts.map(d => [d.id, d.voters])) }; delete st.courts.gapLower; delete st.courts.gapUpper; st.levers.decentral = st.levers.decentral || { value: 0, salience: .5, lastChanged: null }; st.version = 5; return st; },
   };
   const rules = S => Data.scenarios[S.scenario || S.difficulty].rules;
   // 5章 組織の形。"dues"：党員制（党費を集める）、"open"：党員を作らない（サポーター制）

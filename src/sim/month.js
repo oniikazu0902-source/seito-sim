@@ -62,6 +62,7 @@
     { id: "dissolution", spec: "13章", run: S => Sim.cabinet.monthlyDissolution(S) },
     { id: "elections", spec: "12章, 19章, 22.4", run: S => runElections(S) },
     { id: "local", spec: "22章", run: S => Sim.local.monthly(S) },
+    { id: "population", spec: "21.1", run: S => Sim.constitution.populationMonthly(S) },
     { id: "courts", spec: "21章", run: S => Sim.constitution.courts(S) },
     { id: "referendum", spec: "20.2", run: S => Sim.constitution.referendum(S) },
     { id: "talks", spec: "14.1", run: S => { if (S.lastResults.some(r => r && r.kind === "lower")) { Sim.cabinet.openTalks(S, "election"); S.schedule.snap = false; } } },

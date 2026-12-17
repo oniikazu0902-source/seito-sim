@@ -14,7 +14,7 @@
 
   // 12.4 いまの衆院の制度から選挙区を作る
   function buildDistricts(S) {
-    const L = S.lowerSystem, base = Data.districts;
+    const L = S.lowerSystem, base = Data.districts.map(d => ({ ...d, voters: S.population?.voters[d.id] ?? d.voters }));
     if (L.smdSeats <= 0) return [];
     let groups = [];
     if (L.district === "multi") {
@@ -268,17 +268,18 @@
   function upperDistricts(S) {
     const U = S.upperSystem;
     let list;
-    if (U.system === "pref" || U.system === "stateGov") list = Data.prefTable.map(([pref, n, block]) => ({ id: pref, prefs: [pref], block, voters: n * 357000, type: n >= 12 ? "metro" : n >= 5 ? "urban" : "rural", seats: 2 }));
-    else if (U.system === "block") list = Object.entries(Data.blocks).map(([k, [name]]) => { const ds = Data.districts.filter(d => d.block === k); return { id: name + "ブロック", prefs: [...new Set(ds.map(d => d.pref))], block: k, voters: sum(ds.map(d => d.voters)), type: "urban", seats: 1 }; });
+    const prefVoters = pref => sum(Data.districts.filter(d => d.pref === pref).map(d => S.population?.voters[d.id] ?? d.voters));
+    if (U.system === "pref" || U.system === "stateGov") list = Data.prefTable.map(([pref, n, block]) => ({ id: pref, prefs: [pref], block, voters: prefVoters(pref), type: n >= 12 ? "metro" : n >= 5 ? "urban" : "rural", seats: 2 }));
+    else if (U.system === "block") list = Object.entries(Data.blocks).map(([k, [name]]) => { const ds = Data.districts.filter(d => d.block === k); return { id: name + "ブロック", prefs: [...new Set(ds.map(d => d.pref))], block: k, voters: sum(ds.map(d => S.population?.voters[d.id] ?? d.voters)), type: "urban", seats: 1 }; });
     else {
-      list = Data.upperDistricts.map(d => ({ ...d }));
+      list = Data.upperDistricts.map(d => ({ ...d, voters: sum(d.prefs.map(prefVoters)) }));
       if (!U.goku) { list = list.flatMap(d => d.prefs.length > 1 ? d.prefs.map(p => ({ ...d, id: p, prefs: [p], voters: d.voters / 2, seats: 1 })) : [d]); }
     }
     if (U.system === "pref" || U.system === "stateGov") return list;
     // 選挙区の改選数を有権者数で配る
     const total = U.districtSeats; if (total <= 0) return [];
     const tv = sum(list.map(d => d.voters)), raw = list.map(d => total * d.voters / tv);
-    if (U.system !== "block" && total >= 74 && U.goku) return list; // 現行の配分のまま
+    if (U.system !== "block" && total >= 74 && U.goku && !U.fixed) return list; // 現行の配分のまま（是正後は人口で配り直す）
     list.forEach((d, i) => d.seats = Math.max(U.system === "block" ? 1 : 1, Math.floor(raw[i])));
     let rest = total - sum(list.map(d => d.seats));
     const ord = raw.map((r, i) => [r - Math.floor(r), i]).sort((a, b) => b[0] - a[0]);

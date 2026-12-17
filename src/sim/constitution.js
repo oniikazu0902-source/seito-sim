@@ -35,33 +35,51 @@
   }
   function campaign(S) { const p = S.constitution.pending; if (!p) return false; const dir = (p.attitudes.player ?? .5) >= .5 ? 1 : -1; p.campaign = clamp(p.campaign + dir, -5, 5); return true; }
 
-  // 21.2 判決
-  function verdict(S, house, gap) {
+  // 21.1 人口動態と格差。選挙区ごとの有権者数から最大格差を計算する
+  function gap(S, house) {
+    const ds = house === "lower" ? Sim.elections.buildDistricts(S) : Sim.elections.upperDistricts(S);
+    const per = ds.filter(d => d.seats > 0).map(d => d.voters / d.seats);
+    return per.length ? Math.max(...per) / Math.min(...per) : 1;
+  }
+  // 一極集中と過疎化。地方分権・分散投資（decentral）が進むと逆向きに動く
+  function populationMonthly(S) {
+    if (!S.population) S.population = { voters: Object.fromEntries(Data.districts.map(d => [d.id, d.voters])) };
+    const lv = S.levers.decentral?.value || 0;
+    const growth = Math.max(0, S.indicators.growth || 0);
+    const annual = { metro: .006 + growth * .001 - .004 * lv, urban: .001 - .0005 * lv, rural: -.009 + .005 * lv };
+    for (const d of Data.districts) {
+      const rate = (annual[d.type] - .003) / 12; // 全国の人口減
+      S.population.voters[d.id] = Math.max(20000, (S.population.voters[d.id] ?? d.voters) * (1 + rate));
+    }
+  }
+  // 区割りの見直し：選挙区の有権者数を平均へ寄せる（人口そのものは動かない）
+  function redrawLower(S) {
+    const ds = Data.districts, mean = sum(ds.map(d => S.population.voters[d.id])) / ds.length;
+    for (const d of ds) S.population.voters[d.id] += (mean - S.population.voters[d.id]) * .75;
+  }
+  // 21.2 判決。衆院は格差2倍超で違憲状態
+  function verdict(S, house, g) {
     const u = Sim.rng.next(S);
     if (house === "upper" && S.constitution.amended.includes("upperRegion")) return "合憲";
-    if (house === "lower") { if (gap < 2) return "合憲"; if (gap < 2.3) return u < .3 ? "違憲状態" : "合憲"; return u < .2 ? "違憲" : u < .9 ? "違憲状態" : "合憲"; }
-    if (gap < 3) return "合憲"; if (gap < 3.5) return u < .3 ? "違憲状態" : "合憲"; if (gap < 5) return u < .2 ? "違憲" : u < .9 ? "違憲状態" : "合憲";
-    return u < .6 ? "違憲" : "違憲状態";
+    if (house === "lower") { if (g <= 2) return "合憲"; if (g < 2.5) return "違憲状態"; return u < .2 ? "違憲" : "違憲状態"; }
+    if (g <= 3) return "合憲"; if (g < 5) return "違憲状態"; return u < .6 ? "違憲" : "違憲状態";
   }
   function courts(S) {
     const c = S.courts, g = S.government;
     for (const p of [...c.pending]) {
       if (S.t < p.at) continue; c.pending = c.pending.filter(x => x !== p);
-      const gap = p.house === "lower" ? c.gapLower : c.gapUpper, v = verdict(S, p.house, gap);
-      S.log.push({ type: "verdict", house: p.house, verdict: v, gap });
+      const gp = gap(S, p.house), v = verdict(S, p.house, gp);
+      S.log.push({ type: "verdict", house: p.house, verdict: v, gap: gp });
       if (v === "合憲") continue;
-      c.correction = { house: p.house, by: p.house === "lower" ? S.schedule.lowerElection : Sim.schedule.nextUpper(S), gapAt: gap };
+      c.correction = { house: p.house, by: p.house === "lower" ? S.schedule.lowerElection : Sim.schedule.nextUpper(S), gapAt: gp };
       if (v === "違憲") { for (const id of g.coalition) S.parties[id].support = Math.max(.2, S.parties[id].support - 1.5); g.approval = clamp(g.approval - 10, 0, 100); }
-      // 21.3 是正の法案が与党から出される
       if (g.pm !== "player") { const key = p.house === "lower" ? "adams" : "upperFix"; if (!Sim.systems.lockReason(S, key)) { const b = Sim.bills.makeSystemBill(S, g.pm, key); b.kind = "system"; Sim.bills.submit(S, b); } }
     }
     if (c.correction && S.t >= c.correction.by) {
-      const gap = c.correction.house === "lower" ? c.gapLower : c.gapUpper, base = c.correction.house === "lower" ? 2 : 3;
-      if (gap >= base) { for (const id of g.coalition) S.parties[id].support = Math.max(.2, S.parties[id].support - .5); g.approval = clamp(g.approval - 5, 0, 100); S.log.push({ type: "correctionLate" }); }
+      const gp = gap(S, c.correction.house), base = c.correction.house === "lower" ? 2 : 3;
+      if (gp > base) { for (const id of g.coalition) S.parties[id].support = Math.max(.2, S.parties[id].support - .5); g.approval = clamp(g.approval - 5, 0, 100); S.log.push({ type: "correctionLate" }); }
       c.correction = null;
     }
-    c.gapLower += .03 / 12; c.gapUpper += .05 / 12;
-    void sum;
   }
-  Sim.constitution = { propose, referendum, campaign, verdict, courts };
+  Sim.constitution = { propose, referendum, campaign, verdict, courts, gap, populationMonthly, redrawLower };
 })();

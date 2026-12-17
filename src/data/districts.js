@@ -14,13 +14,20 @@ Data.prefTable = [
   ["福岡県",11,"kyushu",3,4],["佐賀県",2,"kyushu",0,1],["長崎県",3,"kyushu",0,1],["熊本県",4,"kyushu",0,2],["大分県",3,"kyushu",0,1],["宮崎県",3,"kyushu",0,1],["鹿児島県",4,"kyushu",0,1],["沖縄県",4,"kyushu",0,2],
 ];
 Data.blocks = { hokkaido: ["北海道", 8], tohoku: ["東北", 12], kitakanto: ["北関東", 19], minamikanto: ["南関東", 23], tokyo: ["東京", 19], hokuriku: ["北陸信越", 10], tokai: ["東海", 21], kinki: ["近畿", 28], chugoku: ["中国", 10], shikoku: ["四国", 6], kyushu: ["九州", 20] };
+// 都道府県人口（万人。2020年国勢調査の概数）
+Data.prefPop = { "北海道":522,"青森県":124,"岩手県":121,"宮城県":231,"秋田県":96,"山形県":107,"福島県":183,"茨城県":287,"栃木県":194,"群馬県":194,"埼玉県":734,"千葉県":628,"東京都":1405,"神奈川県":924,"新潟県":220,"富山県":104,"石川県":113,"福井県":77,"山梨県":81,"長野県":205,"岐阜県":198,"静岡県":363,"愛知県":754,"三重県":177,"滋賀県":141,"京都府":258,"大阪府":884,"兵庫県":547,"奈良県":132,"和歌山県":92,"鳥取県":55,"島根県":67,"岡山県":189,"広島県":280,"山口県":134,"徳島県":72,"香川県":95,"愛媛県":133,"高知県":69,"福岡県":514,"佐賀県":81,"長崎県":131,"熊本県":174,"大分県":112,"宮崎県":107,"鹿児島県":159,"沖縄県":147 };
 Data.districts = (() => {
-  const out = [], typeVoters = { metro: 1.08, urban: 1.0, rural: .9 };
+  const out = [], typeVoters = { metro: 1.10, urban: 1.0, rural: .90 };
+  const hash = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
   for (const [pref, n, block, metro, urban] of Data.prefTable) {
+    const raw = [];
     for (let i = 1; i <= n; i++) {
       const type = i <= metro ? "metro" : i <= metro + urban ? "urban" : "rural";
-      out.push({ id: `${pref.replace(/[都道府県]$/, "")}${i}`, pref, block, type, voters: Math.round(357000 * typeVoters[type]) });
+      const id = `${pref.replace(/[都道府県]$/, "")}${i}`;
+      raw.push({ id, pref, block, type, w: typeVoters[type] * (.90 + .20 * hash(id)) });
     }
+    const tw = raw.reduce((a, d) => a + d.w, 0), voters = Data.prefPop[pref] * 8200; // 有権者は人口の約82%
+    for (const d of raw) out.push({ id: d.id, pref: d.pref, block: d.block, type: d.type, voters: Math.round(voters * d.w / tw) });
   }
   return out;
 })();
@@ -33,7 +40,8 @@ Data.upperDistricts = (() => {
     const name = pref === "島根県" ? "鳥取・島根" : pref === "高知県" ? "徳島・高知" : pref;
     const prefs = pref === "島根県" ? ["鳥取県", "島根県"] : pref === "高知県" ? ["徳島県", "高知県"] : [pref];
     const smd = Data.prefTable.filter(p => prefs.includes(p[0])).reduce((a, p) => a + p[1], 0);
-    out.push({ id: name, prefs, block, seats: seats[pref] || 1, voters: smd * 357000, type: smd >= 12 ? "metro" : smd >= 5 ? "urban" : "rural" });
+    const pop = prefs.reduce((a, p) => a + Data.prefPop[p], 0);
+    out.push({ id: name, prefs, block, seats: seats[pref] || 1, voters: pop * 8200, type: smd >= 12 ? "metro" : smd >= 5 ? "urban" : "rural" });
   }
   return out;
 })();

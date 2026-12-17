@@ -21,6 +21,7 @@ Data.levers = {
   spyLaw:   { name: "防諜法制", unit: "", value: 0, min: 0, max: 1, step: 1, v: [50, 80, 85, 65, 50], w: [0, .5, .9, .4, 0], budget: 0, salience: .4, fx: [] },
   oda:      { name: "政府開発援助（GNI比）", unit: "%", value: .4, min: .1, max: .7, step: .05, v: [45, 45, 40, 15, 50], w: [.1, 0, .2, .9, 0], budget: -.3, kind: "spend", cat: "other", salience: .4, fx: [] }, // 仮
   landReg:  { name: "外国人の土地取得規制", unit: "", value: 0, min: 0, max: 2, step: 1, v: [50, 70, 75, 85, 50], w: [0, .3, .5, .8, 0], budget: 0, salience: .5, fx: [{ ind: "growth", amount: -.02, lag: 12 }] },
+  decentral:{ name: "地方分権・分散投資", unit: "", value: 0, min: 0, max: 3, step: 1, v: [35, 45, 50, 50, 30], w: [.6, .2, 0, 0, .5], budget: -.8, kind: "spend", cat: "public", salience: .5, fx: [{ ind: "growth", amount: .03, lag: 24 }] },
   digital:  { name: "行政のデジタル化", unit: "", value: 1, min: 0, max: 3, step: 1, v: [60, 35, 50, 50, 85], w: [.3, .3, 0, 0, .6], budget: -.2, kind: "spend", cat: "industry", salience: .4, fx: [{ ind: "growth", amount: .05, lag: 24 }] },
 };
 Data.leverLabel = {
@@ -28,4 +29,5 @@ Data.leverLabel = {
   donation: ["規制なし", "政党本部だけ", "禁止"],
   surname: ["なし", "導入"], samesex: ["なし", "導入"], spyLaw: ["なし", "制定"], landReg: ["なし", "重要施設の周辺", "全国"],
   digital: ["遅れ", "一部", "標準", "全面"],
+  decentral: ["なし", "地方交付の拡充", "分散投資", "多極化の推進"],
 };

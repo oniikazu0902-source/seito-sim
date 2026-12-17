@@ -179,3 +179,14 @@ ok("供託金の数え漏れがない", () => {
   assert.strictEqual(S3.parties.player.support, sup, "候補者なしでは支持率が動かない");
   assert.strictEqual(S3.player.funds, funds, "候補者なしでは費用がかからない");
 });
+ok("格差は選挙区人口から計算し、人口動態で動く（21.1）", () => {
+  const S = Sim.state.newGame("minsha", { seed: 11 });
+  const g0 = Sim.constitution.gap(S, "lower");
+  assert.ok(g0 > 1.9 && g0 < 2.2, `初期の衆院格差 ${g0}`);
+  assert.strictEqual(Sim.constitution.verdict(S, "lower", 2.11), "違憲状態", "2倍超は違憲状態");
+  for (let i = 0; i < 120; i++) Sim.constitution.populationMonthly(S);
+  assert.ok(Sim.constitution.gap(S, "lower") > g0, "一極集中で格差が広がる");
+  const S2 = Sim.state.newGame("minsha", { seed: 11 }); S2.levers.decentral.value = 3;
+  for (let i = 0; i < 120; i++) Sim.constitution.populationMonthly(S2);
+  assert.ok(Sim.constitution.gap(S2, "lower") < g0, "分散投資で格差が縮む");
+});
