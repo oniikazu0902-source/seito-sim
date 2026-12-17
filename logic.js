@@ -524,7 +524,7 @@ function forecast(kind){
  if(kind==="bye"){const b=byeBase();return {kind,base:b,line:42,chance:clamp((10-(42-b))/18,0,1)};}
  if(kind==="local"){return {kind,seats:clamp(Math.round(S.branches*1.1+S.support*2+1),0,80)};}
  if(kind==="upper"){return {kind,seats:clamp(Math.round(S.support/2.4+.2),0,12)};}
- const c=calcLower(.975);return {kind:"lower",...c,govGoal:120,coalGoal:45};
+ const c=calcLower(.975);return {kind:"lower",...c};
 }
 function election(kind){
  let msg="";const res={kind,year:S.year,month:S.month};
@@ -551,11 +551,9 @@ function election(kind){
   const bySize=[...S.rivals].sort((a,b)=>b.seats-a.seats);
   for(let i=0;diff!==0&&bySize.length;i=(i+1)%bySize.length){const r=bySize[i];if(diff>0){r.seats++;diff--;}else if(r.seats>0){r.seats--;diff++;}}}
   res.seats=seats;res.smd=smdSeats;res.pr=prSeats;
-  // 仕様 1章,14章 連立で終わらない
-  if(seats>=120){res.ending="gov";S.government={pm:S.short,coalition:[S.short],satisfaction:{},posts:{}};msg=`衆院選で${seats}議席を得た。連立交渉の中心となり、政権樹立へ進んだ。`;}
-  else if(seats>=45){res.ending="coalition";msg=`衆院選で${seats}議席を得た。連立の要として政権入りし、政策を実現する立場になった。`;}
-  else{res.ending="opposition";msg=`衆院選は${seats}議席にとどまった。政権には届かなかったが、党は国会に残った。`;}
-  if(seats<120)formGovernment();
+  formGovernment(); // 12.3 固定の議席目標は持たず、連立交渉で決まる
+  res.ending=S.government.pm===S.short?"gov":S.government.coalition.includes(S.short)?"coalition":"opposition";
+  msg=`衆院選で${seats}議席を得た。${res.ending==="gov"?"連立交渉の中心となり、政権樹立へ進んだ。":res.ending==="coalition"?"連立の要として政権に入った。":"政権には届かなかったが、党は国会に残った。"}`;
   for(const r of S.rivals){r.smdShare=r.seats?clamp(r.base,0,1):0;r.stance=clamp(.7*r.base+.3*r.smdShare,r.base-.15,r.base+.15);} // 4.3
  }
  res.msg=msg;S.lastElection=res;

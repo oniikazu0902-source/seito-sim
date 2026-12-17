@@ -148,7 +148,7 @@ function setupHTML(){
  <div class="rules">
   <div><b>2<small>回</small></b><span>月に動ける回数。使い切ったら月を締める</span></div>
   <div><b>毎年</b><span>12月に年次決算。2037年12月に総決算し、その後も続けられる</span></div>
-  <div><b>45<small>と</small>120</b><span>衆院選の議席。連立交渉で政権入りが決まる</span></div>
+  <div><b>連立</b><span>政権入りは固定の議席数ではなく、連立交渉で決まる</span></div>
  </div>
  <div class="setup-body">
   <section class="types" aria-label="党の型">
@@ -224,7 +224,7 @@ function dockHTML(){
 function nextCardHTML(){
  const e=upcomingElection();const lf=forecast("lower");
  const goalGauge=(v)=>{const max=Math.floor(S.quota/2)+1;
-  return `<div class="gauge"><span class="tick" style="left:${pct(45,max)}%">連立入り 45</span><span class="tick" style="left:${pct(120,max)}%">政権 120</span><div class="meter me"><i style="width:${pct(v,max)}%"></i></div><div class="cap"><span>0</span><span>過半数 ${max}</span></div></div>`;};
+  return `<div class="gauge"><div class="meter me"><i style="width:${pct(v,max)}%"></i></div><div class="cap"><span>0</span><span>過半数 ${max}</span></div></div>`;};
  let main="";
  if(!e){main=`<p class="verdict-sm">選挙の予定はありません。</p>`;}
  else{
@@ -237,7 +237,7 @@ function nextCardHTML(){
   else{rows=`<dt>見込み</dt><dd>約${lf.seats}議席</dd>`;ver="";}
   main=`<div class="big"><b>${e.months}</b><span>か月後に ${esc(e.name)}</span></div><dl>${rows}</dl>${ver?`<p class="verdict-sm">${ver}</p>`:""}`;
  }
- const goalLine=lf.seats>=120?"政権の中心に立てる水準です。":lf.seats>=45?`政権入りの水準です。政権の中心まであと${120-lf.seats}議席。`:`連立入りまであと${45-lf.seats}議席。`;
+ const goalLine="政権入りは連立交渉で決まります。";
  const lower=(!e||e.kind!=="lower")?`<div style="margin-top:13px;border-top:1px solid var(--paper-3);padding-top:9px"><b style="font-size:13px">いま衆院選なら 約${lf.seats}議席</b>${goalGauge(lf.seats)}<p class="verdict-sm">${goalLine}　内訳は選挙区${lf.smd}・比例${lf.pr}。選挙区は擁立できた候補者数（${S.candidates}人）が上限になる。</p></div>`:`<div style="margin-top:6px"><b style="font-size:13px">衆院選の見込み 約${lf.seats}議席</b>${goalGauge(lf.seats)}<p class="verdict-sm">${goalLine}　内訳は選挙区${lf.smd}・比例${lf.pr}。選挙区は擁立できた候補者数（${S.candidates}人）が上限になる。</p></div>`;
  return `<section class="card next"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:4px"><h3>次の選挙</h3></div>${main}${lower}</section>`;
 }
