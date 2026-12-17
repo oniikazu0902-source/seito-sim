@@ -28,7 +28,7 @@
     // 解党
     for (const id of ids) {
       const p = S.parties[id];
-      if (p.independent || p.reqFail < 12 || p.support >= 1 || Sim.state.mpCount(p) > 2) continue;
+      const T = Data.TUNING; if (p.independent || p.reqFail < T.DISSOLVE_MONTHS || p.support >= T.DISSOLVE_SUPPORT || Sim.state.mpCount(p) > T.DISSOLVE_MAX_MPS) continue;
       dissolveParty(S, id);
     }
   }
@@ -92,7 +92,7 @@
       let mult = 1;
       if (p.splitBoost && p.splitBoost.until >= S.t) mult = p.splitBoost.mult;
       if ((S.t + id.length * 7) % 24 === 0) mult = Math.max(mult, 2); // 党首選
-      if (!Sim.rng.chance(S, .003 * p.spread / 20 * mult)) continue;
+      if (!Sim.rng.chance(S, T().SPLIT_RATE * p.spread / 20 * mult)) continue;
       const k = Sim.rng.range(S, .1, .3), fa = p.faultAxis, dir = p.axes[fa] >= 50 ? 1 : -1;
       const axes = [...p.axes]; axes[fa] = clamp(axes[fa] + dir * p.spread, 0, 100);
       const lo = Math.round(p.lower * k), ua = Math.round(p.upperA * k), ub = Math.round(p.upperB * k);
@@ -111,7 +111,7 @@
     const ids = Sim.state.alive(S);
     for (const g of S.segments) {
       const empty = 1 - Math.max(...ids.map(id => A2(g.v, S.parties[id].axes)));
-      if (empty <= .25 || g.w < .15 || !Sim.rng.chance(S, .01)) continue;
+      if (empty <= .25 || g.w < .15 || !Sim.rng.chance(S, T().NEW_PARTY_RATE)) continue;
       const axes = g.v.map(v => clamp(v + Sim.rng.range(S, -10, 10), 0, 100));
       let sup = 0;
       for (const id of Sim.state.rivals(S)) { const p = S.parties[id]; if (A2(p.axes, axes) >= .7) { const d = Math.min(p.support * .1, 1.5 - sup); p.support -= d; sup += d; } }
@@ -135,13 +135,13 @@
       const P = pressure(S, small);
       if (a.bloc === b.id && b.bloc === a.id) {
         if (near < .70) { a.bloc = b.bloc = null; S.log.push({ type: "blocEnd", a: a.name, b: b.name }); return true; }
-        if (S.t - a.blocSince >= 6 && near >= .80 && bd <= .25 && Sim.rng.chance(S, .04 * P * (near - .8) / .2 * crowd)) { S.log.push({ type: "merged", a: big.name, b: small.name }); mergeParties(S, big.id, small.id); return true; }
+        if (S.t - a.blocSince >= 6 && near >= .80 && bd <= .25 && Sim.rng.chance(S, T().MERGE_RATE * P * (near - .8) / .2 * crowd)) { S.log.push({ type: "merged", a: big.name, b: small.name }); mergeParties(S, big.id, small.id); return true; }
         continue;
       }
       if (a.bloc || b.bloc) continue;
       // 第一党の吸収
-      if (big.id === first) { if (small.lower <= big.lower / 5 && P >= .5 && near >= .8 && Sim.rng.chance(S, .04 * P * (near - .8) / .2)) { S.log.push({ type: "absorbed", a: big.name, b: small.name }); mergeParties(S, big.id, small.id); return true; } continue; }
-      if (near >= .75 && bd <= .30 && Sim.rng.chance(S, .02 * P * (near - .75) / .25 * crowd)) { a.bloc = b.id; b.bloc = a.id; a.blocSince = b.blocSince = S.t; S.log.push({ type: "bloc", a: a.name, b: b.name }); return true; }
+      if (big.id === first) { if (small.lower <= big.lower / 5 && P >= .5 && near >= .8 && Sim.rng.chance(S, T().MERGE_RATE * P * (near - .8) / .2)) { S.log.push({ type: "absorbed", a: big.name, b: small.name }); mergeParties(S, big.id, small.id); return true; } continue; }
+      if (near >= .75 && bd <= .30 && Sim.rng.chance(S, T().BLOC_RATE * P * (near - .75) / .25 * crowd)) { a.bloc = b.id; b.bloc = a.id; a.blocSince = b.blocSince = S.t; S.log.push({ type: "bloc", a: a.name, b: b.name }); return true; }
     }
     return false;
   }

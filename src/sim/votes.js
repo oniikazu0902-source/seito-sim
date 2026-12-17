@@ -98,7 +98,7 @@
       // 11.6 他党が約束を破る
       if (!dry && bill.locked?.[id] === "yes" && att === "yes" && bill.sponsor !== id) {
         const bare = score(S, p, bill, { ignoreLocks: true });
-        if (bare < -.5 && Sim.rng.chance(S, S.difficulty === "hard" ? .2 : .1)) { att = attitude(bare); bill.brokenBy = id; }
+        if (bare < -.5 && Sim.rng.chance(S, Sim.state.rules(S).breakChance)) { att = attitude(bare); bill.brokenBy = id; }
       }
       res.parties[id] = { att, seats, score: scores[id] };
       res[att] += seats;

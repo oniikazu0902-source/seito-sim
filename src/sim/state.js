@@ -21,10 +21,11 @@
   // 2.1 新党結成、2.2 難易度。opts: {name, short, leader, axes, style, mode, difficulty, seed}
   function newGame(key, opts = {}) {
     const difficulty = opts.difficulty || "easy", mode = opts.mode || "founding";
+    const sc = Data.scenarios[opts.scenario || difficulty];
     const preset = key === "custom" ? customPreset(opts.axes, opts.style) : Data.presets[key];
     const axes = [...(key === "custom" ? preset.axes : (opts.axes && key === "custom" ? opts.axes : preset.axes))];
     const S = {
-      version: 2, difficulty, mode, seed: opts.seed ?? 1, rng: (opts.seed ?? 1) >>> 0, t: 0, ap: 2, over: false,
+      version: SCHEMA, scenario: opts.scenario || difficulty, rev: 0, difficulty, mode, seed: opts.seed ?? 1, rng: (opts.seed ?? 1) >>> 0, t: 0, ap: 2, over: false,
       parties: {}, order: [], seq: { bill: 0, deal: 0, offer: 0, person: 0, party: 0 },
       segments: Data.segmentsInit.map(s => ({ ...s, v: [...s.v] })),
       levers: {}, bills: [], billHistory: [], deals: [], offers: [], log: [], events: [], history: [],
@@ -32,18 +33,18 @@
       lowerSystem: { district: "single", ballot: "single", allocation: "dhondt", linkage: "parallel", unifiedList: false, smdSeats: 289, prSeats: 176, magnitude: 1 },
       upperSystem: { districtSeats: 74, prSeats: 50, goku: true, specialFrame: true, system: "standard", allocation: "dhondt", pending: null },
       submitReqScale: 1,
-      courts: { gapLower: 2.06, gapUpper: 3.13, pending: [], correction: null },
+      courts: { gapLower: sc.gaps.lower, gapUpper: sc.gaps.upper, pending: [], correction: null },
       constitution: { amended: [], pending: null, cooldown: {} },
       schedule: {
-        lowerElection: difficulty === "hard" ? tOf(2030, 2) : tOf(2028, 10),
-        lastLowerAt: difficulty === "hard" ? tOf(2026, 2) : tOf(2024, 10), lastLowerSupport: 0,
+        lowerElection: tOf(...sc.lowerTerm),
+        lastLowerAt: tOf(...sc.lastLower), lastLowerSupport: 0,
         wind: 0, windMonths: 0, trialBalloonAt: null, pendingElection: null, campaignFor: null,
       },
       government: null, talks: null, budget: null, electionLog: [], districtState: {}, governors: {},
       review: null, firstSnapshot: null, stats: { passedBills: 0, pmMonths: 0, coalitionMonths: 0, maxLower: 0, flagshipStart: {} },
     };
     for (const [k, d] of Object.entries(Data.levers)) S.levers[k] = { value: d.value, salience: d.salience, lastChanged: null };
-    const init = Data.partyInit[difficulty];
+    const init = sc.parties();
     for (const id of Object.keys(init)) { S.parties[id] = makeParty(id, Data.partyDefs[id], init[id]); S.order.push(id); }
     // 自党
     const name = (opts.name || "").trim() || preset.name, short = (opts.short || "").trim() || preset.short;
@@ -54,7 +55,7 @@
     S.player = {
       leader: (opts.leader || "").trim() || "党首", manifesto: [...axes], style: clamp(opts.style ?? preset.style ?? 50, 0, 100), styleLog: [],
       trust: preset.trust, attention: 20, union: preset.union, youth: preset.youth, elder: preset.elder,
-      members: 2400, funds: mode === "founding" ? (difficulty === "hard" ? 10000 : 20000) : (difficulty === "hard" ? 2000 : 3000),
+      members: 2400, funds: sc.funds[mode],
       loan: 0, branches: 3, acceptCorporate: false, thinkTank: false, surveyUntil: null,
       segBonus: {}, cohesion: 70, legislators: [], officers: {}, candidateList: [], placement: {}, prList: {}, pacts: [],
       ties: {}, transparency: false, transparencyAt: null, actionHistory: {}, mobilizedFor: null, lastTrainingAt: null, lastCelebrityAt: null,
@@ -87,9 +88,8 @@
     Sim.people.initLegislators(S);
     Sim.campaign.initCandidates(S, 10);
     // 政権
-    const ruling = S.order.filter(id => init[id]?.ruling);
-    S.government = Sim.cabinet.newGovernment(S, "ldp", ruling, []);
-    S.schedule.lastLowerSupport = S.parties.ldp.support;
+    S.government = Sim.cabinet.newGovernment(S, sc.pm, sc.coalition.filter(id => S.parties[id]), []);
+    S.schedule.lastLowerSupport = S.parties[sc.pm].support;
     S.fiscal.health = Sim.budget.health(S.fiscal);
     S.firstSnapshot = Sim.review.snapshot(S);
     S.log.unshift({ type: "founded", mode, from: S.foundedFrom || null });
@@ -119,13 +119,20 @@
   const shiftFav = (r, d) => { r.favDelta = clamp((r.favDelta || 0) + d, -35, 35); };
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
-  // 25.7 保存
-  const serialize = S => JSON.stringify({ version: 2, state: S });
+  // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
+  const SCHEMA = 3;
+  const MIGRATIONS = {
+    2: st => { delete st._fcCache; st.rev = 0; st.scenario = st.scenario || st.difficulty; st.version = 3; return st; },
+  };
+  const rules = S => Data.scenarios[S.scenario || S.difficulty].rules;
+  const serialize = S => JSON.stringify({ version: SCHEMA, state: S });
   function migrate(data) {
-    if (!data || data.version !== 2 || !data.state || !data.state.parties) throw new Error("以前の版の保存データは読み込めません");
-    return data;
+    if (!data || !data.state || !data.state.parties || !(data.version >= 2)) throw new Error("以前の版の保存データは読み込めません");
+    let st = data.state, v = data.version;
+    while (v < SCHEMA) { if (!MIGRATIONS[v]) throw new Error("以前の版の保存データは読み込めません"); st = MIGRATIONS[v](st); v++; }
+    return { version: SCHEMA, state: st };
   }
   const deserialize = json => migrate(typeof json === "string" ? JSON.parse(json) : json).state;
 
-  Sim.state = { newGame, customPreset, party, alive, rivals, upper, mpCount, upperQuota, lowerQuota, half, favorability, shiftFav, addTies, serialize, deserialize, migrate };
+  Sim.state = { SCHEMA, MIGRATIONS, rules, newGame, customPreset, party, alive, rivals, upper, mpCount, upperQuota, lowerQuota, half, favorability, shiftFav, addTies, serialize, deserialize, migrate };
 })();

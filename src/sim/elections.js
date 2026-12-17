@@ -391,7 +391,8 @@
   }
 
   // 見込み（12.3）
-  function forecastLower(S) {
+  function forecastLower(S) { return Sim.cache.get(S, "forecastLower", () => forecastLowerRaw(S)); }
+  function forecastLowerRaw(S) {
     const res = computeLower(S, { dry: true });
     const seats = {}; for (const [id, r] of Object.entries(res.parties)) seats[id] = r.smd + r.pr;
     const band = S.player.surveyUntil !== null && S.t <= S.player.surveyUntil ? .08 : .20;
@@ -411,7 +412,7 @@
     const first = Object.entries(seats).sort((a, b) => b[1] - a[1])[0][0];
     return { seats, smd: res.parties.player.smd, pr: res.parties.player.pr, lo: Math.round(mine * (1 - band)), hi: Math.round(mine * (1 + band)), band, majority: maj, ruling, opp, oppFirst, position, firstParty: first, res };
   }
-  function forecastUpper(S) { const res = computeUpper(S, { dry: true }); return { seats: res.parties.player.smd + res.parties.player.pr, res }; }
+  function forecastUpper(S) { return Sim.cache.get(S, "forecastUpper", () => { const res = computeUpper(S, { dry: true }); return { seats: res.parties.player.smd + res.parties.player.pr, res }; }); }
 
   Sim.elections = { buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, byeScore, initDistricts, forecastLower, forecastUpper, allocate, record, fakeName, strength, regional };
 })();

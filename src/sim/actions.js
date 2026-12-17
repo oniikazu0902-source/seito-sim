@@ -18,7 +18,7 @@
       run: S => { P(S).branches++; P(S).members += Math.round(R(S, 200, 500)); } },
     { id: "union", cat: "org", name: "労組回り", desc: "民間労組の現役世代と関係を作る。", cost: () => 100, style: 0,
       run: S => { P(S).union += 7; P(S).members += Math.round(R(S, 60, 180)); } },
-    { id: "candidates", cat: "org", name: "候補者を増やす", desc: "新人か官僚出身の候補者を2人増やす。擁立しているあいだ、1人月30万円かかる。", cost: S => Math.round((600 + (S.difficulty === "hard" ? P(S).candidateList.length * 4 : 0)) * (S.schedule.wind ? .5 : 1)), style: 30,
+    { id: "candidates", cat: "org", name: "候補者を増やす", desc: "新人か官僚出身の候補者を2人増やす。擁立しているあいだ、1人月30万円かかる。", cost: S => Math.round((600 + P(S).candidateList.length * Sim.state.rules(S).candidateCostPer) * (S.schedule.wind ? .5 : 1)), style: 30,
       avail: S => P(S).candidateList.length + 2 > Sim.campaign.cap(S) ? `候補者の上限は支部の数×10（${Sim.campaign.cap(S)}人）` : null,
       run: S => { for (let i = 0; i < 2; i++) Sim.campaign.addCandidate(S, { origin: Sim.rng.chance(S, .6) ? "new" : "bureaucrat" }); } },
     { id: "recruit", cat: "org", name: "候補者をネット公募", desc: "2〜4人の候補者が増える。人気の幅が大きい。", cost: () => 500, style: 80,
@@ -71,7 +71,7 @@
       run: S => { P(S).trust += 4; for (const g of S.segments) g.turnout = clamp(g.turnout + .005, 0, .85); } },
     // 資金・信頼
     { id: "fund", cat: "money", name: "個人寄付を募る", desc: "ネットで小口寄付を集める。支持率と信頼が高いほど集まる。", cost: () => 0, style: 60,
-      run: S => { const n = (P(S).actionHistory.fund || []).filter(t => S.t - t < 3 && t !== S.t).length; const g = Math.round((me(S).support * 780 + P(S).trust * 24) * R(S, .7, 1.3) * Math.pow(.6, n)); Sim.partyFinance.earn(S, g, "fundraise"); S.log.push({ type: "fundraise", amount: g }); } },
+      run: S => { const n = (P(S).actionHistory.fund || []).filter(t => S.t - t < 3 && t !== S.t).length; const g = Math.round((me(S).support * Data.TUNING.FUNDRAISE_SUPPORT + P(S).trust * Data.TUNING.FUNDRAISE_TRUST) * R(S, .7, 1.3) * Math.pow(.6, n)); Sim.partyFinance.earn(S, g, "fundraise"); S.log.push({ type: "fundraise", amount: g }); } },
     { id: "transparency", cat: "money", name: "政治資金を丸見えにする", desc: "寄付と支出を公開する。1回目は信頼+10、以後は12か月に1回+2。", cost: () => 200,
       avail: S => P(S).transparencyAt !== null && S.t - P(S).transparencyAt < 12 ? "12か月に1回まで" : null,
       run: S => { P(S).trust += P(S).transparency ? 2 : 10; P(S).transparency = true; P(S).transparencyAt = S.t; P(S).attention += 5; } },
@@ -137,6 +137,7 @@
   // 実行。18.2 同じ行動を3か月以内にくり返すと効果が下がる。5章 支持率の伸びの逓減
   function execute(S, id, args = {}) {
     const a = byId(id), why = lock(S, a, args); if (why) return { ok: false, reason: why };
+    Sim.cache.touch(S);
     const cost = a.cost(S, args);
     S.ap -= a.ap ?? 1;
     if (cost) Sim.partyFinance.spend(S, cost, "action");

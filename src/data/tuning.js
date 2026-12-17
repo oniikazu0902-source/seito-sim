@@ -10,8 +10,6 @@ Data.TUNING = {
   ATTITUDE: 0.15,             // 9.3 態度の境目
   IDEAL_SPREAD: 2.5,          // 9.2
   PLAYER_SUPPORT_REVERSION: 0.10, // 5章
-  PLAYER_SUPPORT_BASE_EASY: 6,    // 5章
-  PLAYER_SUPPORT_BASE_HARD: 3.5,  // 5章
   SUPPORT_GAIN_SCALE: 0.85,   // 5章
   RIVAL_REVERSION: 0.06,      // 4.7
   STRATEGIC_VOTE: 0.02,       // 4.7
@@ -31,5 +29,20 @@ Data.TUNING = {
   DISSOLVE_WIND: 0.25,        // 13.1
   DISSOLVE_GO: 0.35,          // 13.1
   BYE_LINE: 42,
-  LOCAL_VARIANCE: 0.9,         // 12.4 選挙区ごとの地盤のばらつき（仮）               // 12章（補欠選挙）
+  LOCAL_VARIANCE: 0.9,
+  // 連立（14章）
+  AI_COALITION_ACCEPT: -0.05, // 14.3 他党どうしの連立で、加わる党が受ける U の下限
+  OFFER_MIN_A2: 0.6,          // 14.6 第一党が自党を誘う、路線の近さの下限
+  COUNTER_ACCEPT: 0.30,       // 14.6 自党の条件を相手が受ける V の下限
+  // 政界再編（27章）
+  BLOC_RATE: 0.02,            // 27.3
+  MERGE_RATE: 0.04,           // 27.3
+  SPLIT_RATE: 0.003,          // 27.4
+  NEW_PARTY_RATE: 0.01,       // 27.5
+  DISSOLVE_MONTHS: 12,        // 4.7
+  DISSOLVE_SUPPORT: 1,        // 4.7
+  DISSOLVE_MAX_MPS: 2,        // 4.7
+  // 行動（6章、29.5）
+  FUNDRAISE_SUPPORT: 780,     // 29.2 個人寄付を募る（支持率1%あたり）
+  FUNDRAISE_TRUST: 24,        // 29.2         // 12.4 選挙区ごとの地盤のばらつき（仮）               // 12章（補欠選挙）
 };

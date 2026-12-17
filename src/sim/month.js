@@ -26,11 +26,11 @@
     })) / tot;
   }
   function playerSupport(S) {
-    const T = Data.TUNING, base = S.difficulty === "hard" ? T.PLAYER_SUPPORT_BASE_HARD : T.PLAYER_SUPPORT_BASE_EASY;
+    const T = Data.TUNING, base = Sim.state.rules(S).supportBase;
     const eq = clamp(base + (segmentFit(S) - .45) * 18 + (P(S).trust - 50) * .03 + (P(S).attention - 20) * .02, .5, 18);
     const p = me(S), before = p.support;
     p.support += (eq - p.support) * T.PLAYER_SUPPORT_REVERSION + Sim.rng.range(S, -.04, .04);
-    if (S.difficulty === "hard" && Sim.state.mpCount(p) === 0) p.support -= .02;
+    if (Sim.state.mpCount(p) === 0) p.support -= Sim.state.rules(S).zeroSeatDecay;
     p.support = clamp(p.support, .2, 60);
     const d = p.support - before;
     if (d > 0) { // 他党から、路線の近さで重み付けして引く
@@ -38,69 +38,62 @@
       ids.forEach((id, i) => { S.parties[id].support = Math.max(.1, S.parties[id].support - d * w[i] / tw); });
     }
   }
-  function end(S) {
-    S.log = []; S.events = [];
-    S.t++;
-    const m = ym(S.t).m, y = ym(S.t).y;
-    // 活動の傾向（4.6）
-    if (P(S).styleLog.length) { P(S).style = clamp(.9 * P(S).style + .1 * sum(P(S).styleLog) / P(S).styleLog.length, 0, 100); P(S).styleLog = []; }
-    P(S).attention = clamp(P(S).attention - 3 * (1 - (P(S).style - 50) / 250) * (Sim.people.officer(S, "pr") ? 1 - Sim.people.officer(S, "pr").popularity / 400 : 1), 0, 100);
-    for (const k of Object.keys(P(S).segBonus)) P(S).segBonus[k] *= .9;
-    if (P(S).trustDrag) { P(S).trust -= P(S).trustDrag.amount; if (--P(S).trustDrag.months <= 0) P(S).trustDrag = null; }
-    if (Sim.review.drift(S) > 20) P(S).trust = clamp(P(S).trust - .5, 0, 100); // 10.2
-    // 党員と財政
-    P(S).members += Math.round(me(S).support * Sim.rng.range(S, 20, 70) * (1 + me(S).local.localPower / 200));
-    Sim.partyFinance.monthly(S);
-    playerSupport(S);
-    // 1. 審議中の法案の採決
-    Sim.bills.advance(S);
-    // 2. 予算、財政、指標
-    Sim.indicators.monthly(S);
-    Sim.budget.monthly(S);
-    Sim.indicators.applyMood(S);
-    // 3〜5. 連立、事件、再編
-    Sim.cabinet.monthlyCoalition(S);
-    Sim.events.monthly(S);
-    Sim.realign.monthly(S);
-    // 8. 解散風と不信任案
-    Sim.cabinet.monthlyDissolution(S);
-    // 9. 選挙
-    const kinds = [];
+  // 3章 月末の処理。順番を変えるときや手順を足すときは、この表を直す
+  const STEPS = [
+    { id: "start", spec: "3章", run: S => { S.log = []; S.events = []; S.t++; Sim.cache.touch(S); } },
+    { id: "style", spec: "4.6, 10.2, 10.3", run: S => {
+      if (P(S).styleLog.length) { P(S).style = clamp(.9 * P(S).style + .1 * sum(P(S).styleLog) / P(S).styleLog.length, 0, 100); P(S).styleLog = []; }
+      const pr = Sim.people.officer(S, "pr");
+      P(S).attention = clamp(P(S).attention - 3 * (1 - (P(S).style - 50) / 250) * (pr ? 1 - pr.popularity / 400 : 1), 0, 100);
+      for (const k of Object.keys(P(S).segBonus)) P(S).segBonus[k] *= .9;
+      if (P(S).trustDrag) { P(S).trust -= P(S).trustDrag.amount; if (--P(S).trustDrag.months <= 0) P(S).trustDrag = null; }
+      if (Sim.review.drift(S) > 20) P(S).trust = clamp(P(S).trust - .5, 0, 100);
+    } },
+    { id: "members", spec: "22.3", run: S => { P(S).members += Math.round(me(S).support * Sim.rng.range(S, 20, 70) * (1 + me(S).local.localPower / 200)); } },
+    { id: "partyFinance", spec: "29章", run: S => Sim.partyFinance.monthly(S) },
+    { id: "playerSupport", spec: "5章", run: S => playerSupport(S) },
+    { id: "bills", spec: "7.6, 9章", run: S => Sim.bills.advance(S) },
+    { id: "indicators", spec: "15章", run: S => Sim.indicators.monthly(S) },
+    { id: "budget", spec: "8章", run: S => Sim.budget.monthly(S) },
+    { id: "mood", spec: "15.3", run: S => Sim.indicators.applyMood(S) },
+    { id: "coalition", spec: "14.4, 14.5", run: S => Sim.cabinet.monthlyCoalition(S) },
+    { id: "events", spec: "17章", run: S => Sim.events.monthly(S) },
+    { id: "realign", spec: "4.7, 27章", run: S => Sim.realign.monthly(S) },
+    { id: "dissolution", spec: "13章", run: S => Sim.cabinet.monthlyDissolution(S) },
+    { id: "elections", spec: "12章, 19章, 22.4", run: S => runElections(S) },
+    { id: "local", spec: "22章", run: S => Sim.local.monthly(S) },
+    { id: "courts", spec: "21章", run: S => Sim.constitution.courts(S) },
+    { id: "referendum", spec: "20.2", run: S => Sim.constitution.referendum(S) },
+    { id: "talks", spec: "14.1", run: S => { if (S.lastResults.some(r => r && r.kind === "lower")) { Sim.cabinet.openTalks(S, "election"); S.schedule.snap = false; } } },
+    { id: "rivalBills", spec: "7.6", run: S => Sim.bills.rivalBills(S) },
+    { id: "offers", spec: "11.5, 11.7", run: S => Sim.deals.monthly(S) },
+    { id: "people", spec: "26.3, 26.6", run: S => Sim.people.monthly(S) },
+    { id: "ap", spec: "3章, 28.6", run: S => {
+      const n = ym(S.t + 1);
+      const next = S.schedule.pendingElection ? "lower" : S.t + 1 >= S.schedule.lowerElection ? "lower" : (n.m === 7 && n.y >= 2028 && (n.y - 2028) % 3 === 0) ? "upper" : null;
+      S.schedule.campaignFor = next;
+      S.ap = S.government.pm === "player" || next ? 3 : 2;
+    } },
+    { id: "review", spec: "16章", run: S => { if (ym(S.t).m === 12) Sim.review.yearly(S); } },
+    { id: "history", spec: "23章", run: S => {
+      P(S).history.push(me(S).support); if (P(S).history.length > 240) P(S).history.shift();
+      S.history.push({ t: S.t, support: me(S).support, lower: me(S).lower, upper: me(S).upperA + me(S).upperB, funds: P(S).funds, approval: S.government.approval, ind: { ...S.indicators }, health: S.fiscal.health });
+      if (S.history.length > 240) S.history.shift();
+      Sim.actions.clampPlayer(S);
+      me(S).local.localPower = Sim.local.powerOf(S, me(S));
+    } },
+  ];
+  function runElections(S) {
+    const { m, y } = ym(S.t), kinds = [];
     if (S.schedule.pendingElection) { kinds.push(S.schedule.pendingElection); S.schedule.pendingElection = null; }
     else if (S.t >= S.schedule.lowerElection) kinds.push("lower");
     if (m === 7 && y >= 2028 && (y - 2028) % 3 === 0) kinds.push("upper");
     if (Sim.local.isUnified(S)) kinds.push("local");
     if (S.t === tOf(2027, 3) || ([4, 10].includes(m) && S.t > tOf(2027, 3) && Sim.rng.chance(S, .3))) kinds.push("bye");
-    const results = [];
-    for (const k of kinds) {
-      if (k === "lower") results.push(Sim.elections.lowerElection(S));
-      else if (k === "upper") results.push(Sim.elections.upperElection(S));
-      else if (k === "local") { Sim.local.unifiedElection(S); results.push(S.electionLog[S.electionLog.length - 1]); }
-      else if (k === "bye") results.push(Sim.elections.byeElection(S));
-    }
-    S.lastResults = results;
-    Sim.local.monthly(S);
-    Sim.constitution.courts(S);
-    Sim.constitution.referendum(S);
-    if (kinds.includes("lower")) { Sim.cabinet.openTalks(S, "election"); S.schedule.snap = false; }
-    // 10. 他党の法案と申し入れ
-    Sim.bills.rivalBills(S);
-    Sim.deals.monthly(S);
-    // 11. 人事
-    Sim.people.monthly(S);
-    // 行動枠：首相は3、国政選挙の前の月は3（28.6）
-    const next = S.schedule.pendingElection ? "lower" : S.t + 1 >= S.schedule.lowerElection ? "lower" : (ym(S.t + 1).m === 7 && (ym(S.t + 1).y - 2028) % 3 === 0 && ym(S.t + 1).y >= 2028) ? "upper" : null;
-    S.schedule.campaignFor = next;
-    S.ap = S.government.pm === "player" || next ? 3 : 2;
-    // 12. 年次決算
-    if (m === 12) Sim.review.yearly(S);
-    P(S).history.push(me(S).support); if (P(S).history.length > 240) P(S).history.shift();
-    S.history.push({ t: S.t, support: me(S).support, lower: me(S).lower, upper: me(S).upperA + me(S).upperB, funds: P(S).funds, approval: S.government.approval, ind: { ...S.indicators }, health: S.fiscal.health });
-    if (S.history.length > 240) S.history.shift();
-    Sim.actions.clampPlayer(S);
-    S.parties.player.local.localPower = Sim.local.powerOf(S, S.parties.player);
+    S.lastResults = kinds.map(k => k === "lower" ? Sim.elections.lowerElection(S) : k === "upper" ? Sim.elections.upperElection(S) : k === "bye" ? Sim.elections.byeElection(S) : (Sim.local.unifiedElection(S), S.electionLog[S.electionLog.length - 1]));
   }
+  function end(S) { for (const step of STEPS) step.run(S); }
   // 解散した月も、翌月の選挙の前に選挙戦の行動ができる
   function refreshCampaign(S) { if (S.schedule.pendingElection === "lower" && S.schedule.campaignFor !== "lower") { S.schedule.campaignFor = "lower"; } }
-  Sim.month = { end, blocker, pendingVotes, segmentFit, playerSupport, refreshCampaign };
+  Sim.month = { STEPS, end, blocker, pendingVotes, segmentFit, playerSupport, refreshCampaign };
 })();

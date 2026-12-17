@@ -2,7 +2,7 @@
 // 仕様 11章 交渉、11.5 申し入れ、11.6 約束、11.7 協力関係
 (() => {
   const { clamp } = Sim.util;
-  const dealBias = S => S.difficulty === "hard" ? -.05 : .10;
+  const dealBias = S => Sim.state.rules(S).dealBias;
   const tiesOf = (S, id) => S.player.ties[id] || 0;
   // 26.4 国会対策委員長の補正
   const dacBonus = S => { const m = Sim.people.officer(S, "dac"); return m ? (Sim.people.ability(m, "coord") - 5) * .01 : 0; };
@@ -96,6 +96,7 @@
   }
   function respond(S, id, accept) {
     const o = S.offers.find(x => x.id === id); if (!o) return false;
+    Sim.cache.touch(S);
     S.offers = S.offers.filter(x => x !== o);
     const r = S.parties[o.from];
     if (o.type === "cosponsor") {

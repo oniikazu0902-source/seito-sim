@@ -56,7 +56,7 @@
     const others = ids.filter(x => x !== id);
     const near = others.length ? sum(others.map(x => A2(r.axes, S.parties[x].axes))) / others.length : .5;
     let u = .35 * pol + .25 * (postShare - seatShare) * 4 + .20 * (near - .5) * 2;
-    if (ids.includes("player")) u += .20 * (Sim.state.favorability(S, r) - 50) / 50 + .30 * (r.trustInUs - .7) + .10 * (S.player.ties[id] || 0) / 100;
+    if (ids.includes("player")) u += .20 * (Sim.state.favorability(S, r) - 50) / 50 + .30 * (r.trustInUs - .7) + .10 * (S.player.ties[id] || 0) / 100 + Sim.state.rules(S).coalitionBias;
     if (plan.pm === "player" && seats(S, id) > seats(S, "player")) u -= Math.min(.6, .3 * (seats(S, id) / Math.max(1, seats(S, "player")) - 1));
     if (plan.pm !== id && plan.pm !== "player" && seats(S, id) > seats(S, plan.pm)) u -= .3;
     return u;
@@ -92,7 +92,7 @@
       if (id === "player") { members.push(id); continue; }
       const plan = { pm: start, members: [...members, id], agreements };
       plan.posts = proposePosts(S, plan.members, start);
-      if (utility(S, id, plan) >= -.05) members.push(id);
+      if (utility(S, id, plan) >= Data.TUNING.AI_COALITION_ACCEPT) members.push(id);
     }
     const plan = { pm: start, members, agreements, outside: [] };
     plan.posts = proposePosts(S, members, start);
@@ -114,7 +114,7 @@
       if (coalitionSeats(S, withMe) >= majority(S)) { plan.members = withMe; plan.posts = proposePosts(S, withMe, t.first); }
     }
     if (!plan.members.includes("player")) {
-      if (Sim.util.A2(S.parties[t.first].axes, S.parties.player.axes) < .6 || !S.parties.player.lower) return;
+      if (Sim.util.A2(S.parties[t.first].axes, S.parties.player.axes) < Data.TUNING.OFFER_MIN_A2 || !S.parties.player.lower) return;
       plan.members.push("player"); plan.posts = proposePosts(S, plan.members, t.first);
     }
     if (coalitionSeats(S, plan.members) < majority(S)) return; // 自党を入れても過半数に届かない案は示さない
@@ -132,8 +132,8 @@
     let cost = sum((c.agreements || []).filter(a => a.by === "player").map(a => Math.max(0, -Sim.votes.policyEval(S, pm, agreementBill(S, a))) * .5));
     cost += Math.max(0, (c.posts?.player || 0) - fair) * .08;
     cost += (c.wantPosts || []).filter(k => ["cs", "mof", "mofa"].includes(k)).length * .10;
-    const V = .6 * need + .2 * F + .2 * (S.player.ties[c.pm] || 0) / 100 - cost + (c.threat ? .2 * need : 0);
-    return { accept: V >= .30, V, need };
+    const V = .6 * need + .2 * F + .2 * (S.player.ties[c.pm] || 0) / 100 - cost + (c.threat ? .2 * need : 0) + Sim.state.rules(S).coalitionBias;
+    return { accept: V >= Data.TUNING.COUNTER_ACCEPT, V, need };
   }
   function counter(S, c) {
     const t = S.talks; if (!t || !t.offer || t.left <= 0) return { ok: false };
@@ -314,7 +314,7 @@
     const since = S.t - S.schedule.lastLowerAt; if (since < 12 || S.t < 6) return 0;
     let d = (pm.support - S.schedule.lastLowerSupport) * .05 + (g.approval - 40) * .01 + since / 12 * .08;
     // 13.3 連立相手の反対：議席が減る見込みの党
-    const fc = S._fcCache && S._fcCache.t === S.t ? S._fcCache.v : (S._fcCache = { t: S.t, v: Sim.elections.forecastLower(S) }).v;
+    const fc = Sim.elections.forecastLower(S);
     const ct = coalitionSeats(S, g.coalition) || 1;
     for (const id of g.coalition) if (id !== g.pm && id !== "player" && (fc.seats[id] || 0) < seats(S, id)) d -= .15 * seats(S, id) / ct;
     if (g.coalition.includes("player") && g.playerWind === "no") d -= .15 * seats(S, "player") / ct;

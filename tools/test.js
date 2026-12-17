@@ -84,6 +84,27 @@ ok("再現性と保存（25.5, 25.7）", () => {
   assert.strictEqual(JSON.stringify(c), JSON.stringify(a.S));
   assert.throws(() => a.X.state.deserialize(JSON.stringify({ version: 1, state: {} })), /以前の版/);
 });
+ok("保存の版の移行と、キャッシュを保存しないこと（25.7）", () => {
+  const S = Sim.state.newGame("center", { seed: 4 });
+  Sim.elections.forecastLower(S);
+  const json = Sim.state.serialize(S);
+  assert.ok(!/forecast|_fcCache/.test(Object.keys(JSON.parse(json).state).join(",")), "見込みの結果は状態に入らない");
+  const old = JSON.parse(json); old.version = 2; old.state.version = 2; old.state._fcCache = { t: 0 }; delete old.state.scenario;
+  const st = Sim.state.deserialize(JSON.stringify(old));
+  assert.strictEqual(st.version, Sim.state.SCHEMA); assert.ok(!("_fcCache" in st)); assert.strictEqual(st.scenario, "easy");
+});
+ok("ログの種類にはすべて画面の文がある（25.6）", () => {
+  const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..", "src", "sim");
+  const used = new Set(); for (const f of fs.readdirSync(dir)) for (const m of fs.readFileSync(path.join(dir, f), "utf8").matchAll(/log\.(?:push|unshift)\(\{ type: "(\w+)"/g)) used.add(m[1]);
+  const ui = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "text.js"), "utf8");
+  const missing = [...used].filter(t => !new RegExp(`\\b${t}: \\(`).test(ui));
+  assert.deepStrictEqual(missing, []);
+});
+ok("月末の処理の手順（3章）", () => {
+  const ids = Sim.month.STEPS.map(s => s.id);
+  assert.ok(ids.indexOf("bills") < ids.indexOf("elections") && ids.indexOf("elections") < ids.indexOf("talks") && ids.indexOf("talks") < ids.indexOf("ap"));
+  assert.strictEqual(new Set(ids).size, ids.length);
+});
 const runs = [];
 for (let s = 1; s <= 12; s++) runs.push(run(1000 + s, 120, s % 2 ? "mixed" : "random", s % 3 ? "easy" : "hard"));
 ok("範囲（NaN がない）", () => {

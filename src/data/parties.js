@@ -35,10 +35,10 @@ Data.partyDefs = {
 // 難しい版の支持率と参院の組ごとの内訳は仮。
 Data.partyInit = {
   easy: {
-    ldp:      { support: 26.7, lower: 196, upperA: 61, upperB: 52, smd: 266, ruling: true },
+    ldp:      { support: 26.7, lower: 196, upperA: 61, upperB: 52, smd: 266 },
     cdp:      { support: 21.2, lower: 148, upperA: 18, upperB: 24, smd: 207 },
     dpfp:     { support: 11.3, lower: 28,  upperA: 7,  upperB: 5,  smd: 41 },
-    komeito:  { support: 10.9, lower: 24,  upperA: 13, upperB: 14, smd: 11, ruling: true },
+    komeito:  { support: 10.9, lower: 24,  upperA: 13, upperB: 14, smd: 11 },
     ishin:    { support: 9.4,  lower: 38,  upperA: 12, upperB: 6,  smd: 164 },
     reiwa:    { support: 7.0,  lower: 9,   upperA: 3,  upperB: 2,  smd: 20 },
     jcp:      { support: 6.2,  lower: 8,   upperA: 4,  upperB: 7,  smd: 213 },
@@ -49,10 +49,10 @@ Data.partyInit = {
     ind:      { support: 1.8,  lower: 7,   upperA: 4,  upperB: 6,  smd: 30 },
   },
   hard: {
-    ldp:      { support: 33,   lower: 316, upperA: 61, upperB: 39, smd: 285, ruling: true },
+    ldp:      { support: 33,   lower: 316, upperA: 61, upperB: 39, smd: 285 },
     komeito:  { support: 12,   lower: 27,  upperA: 13, upperB: 8,  smd: 0 },
     cdp:      { support: 9,    lower: 22,  upperA: 17, upperB: 22, smd: 150 },
-    ishin:    { support: 9,    lower: 36,  upperA: 12, upperB: 7,  smd: 22, ruling: true },
+    ishin:    { support: 9,    lower: 36,  upperA: 12, upperB: 7,  smd: 22 },
     dpfp:     { support: 10,   lower: 28,  upperA: 8,  upperB: 17, smd: 100 },
     sanseito: { support: 8,    lower: 15,  upperA: 1,  upperB: 14, smd: 180 },
     mirai:    { support: 7,    lower: 11,  upperA: 1,  upperB: 1,  smd: 10 },

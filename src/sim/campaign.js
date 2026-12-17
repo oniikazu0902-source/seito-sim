@@ -131,7 +131,7 @@
   }
 
   // 28.5 選挙協力
-  function makePact(S, party, n) {
+  function makePact(S, party, n) { Sim.cache.touch(S);
     const fc = Sim.elections.forecastLower(S).res;
     const mine = [], theirs = [];
     for (const d of fc.districts) {
@@ -150,20 +150,20 @@
   function activePacts(S, all = false) { return (P(S).pacts || []).filter(pc => all || (pc.until >= S.t && !pc.done)); }
 
   // 28.3 配置
-  function place(S, personId, districtId) {
+  function place(S, personId, districtId) { Sim.cache.touch(S);
     const c = personById(S, personId); if (!c) return false;
     if (P(S).pacts.some(pc => pc.weDrop.includes(districtId))) return false;
     if (c.house === "upper") return false;
     c.district = districtId; c.upperDistrict = null; c.upperPr = false; c.placedAt = S.t; return true;
   }
-  function placeUpper(S, personId, districtId) { const c = personById(S, personId); if (!c || c.house) return false; c.upperDistrict = districtId || null; c.upperPr = false; c.district = null; for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId); return true; }
-  function setUpperPr(S, personId, on) { const c = personById(S, personId); if (!c || c.house) return false; c.upperPr = on; if (on) { c.upperDistrict = null; c.district = null; } return true; }
-  function setPr(S, block, personId, rank) {
+  function placeUpper(S, personId, districtId) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperDistrict = districtId || null; c.upperPr = false; c.district = null; for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId); return true; }
+  function setUpperPr(S, personId, on) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperPr = on; if (on) { c.upperDistrict = null; c.district = null; } return true; }
+  function setPr(S, block, personId, rank) { Sim.cache.touch(S);
     const l = P(S).prList; for (const k of Object.keys(l)) l[k] = l[k].filter(e => e.id !== personId);
     if (block) (l[block] = l[block] || []).push({ id: personId, rank: rank || 1 });
   }
   // 28.7 選挙対策委員長に任せる
-  function autoPlace(S) {
+  function autoPlace(S) { Sim.cache.touch(S);
     const ec = Sim.people.officer(S, "ec"); if (!ec) return { ok: false, reason: "選挙対策委員長がいない" };
     const skill = Sim.people.ability(ec, "campaign");
     const districts = Sim.elections.buildDistricts(S), taken = new Set();

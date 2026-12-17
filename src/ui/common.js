@@ -24,8 +24,7 @@
     catch (e) { return { legacy: true }; }
   }
   // 12.3 見込みは重いので、月と操作の回数ごとに1回だけ計算する
-  let fcCache = null;
-  function forecast() { const key = `${S.t}:${V.version}`; if (!fcCache || fcCache.key !== key) fcCache = { key, v: Sim.elections.forecastLower(S) }; return fcCache.v; }
+  const forecast = () => Sim.elections.forecastLower(S);
   const H = {};
   function draw() {
     const r = root(); if (!r) return;
@@ -38,7 +37,7 @@
     if (V.screen === "election") UI.election.animate();
     V.enter = false;
   }
-  function bump() { V.version++; }
+  function bump() { V.version++; if (S) Sim.cache.touch(S); }
   UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
   UI.money = money;
 })();
