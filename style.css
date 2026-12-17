@@ -481,3 +481,4 @@ details.dres summary{cursor:pointer}
 .vote-kv{margin:6px 0;display:grid;grid-template-columns:auto 1fr;gap:2px 12px}
 .vote-kv div{display:contents}.vote-kv dt{color:var(--mute);font-size:13px}.vote-kv dd{margin:0}
 .decide b.up{color:var(--up)}
+.ptable.prep td{text-align:left}.ptable.prep td:first-child{width:64px}.ptable.prep td:last-child{text-align:right;white-space:nowrap}
