@@ -156,7 +156,7 @@
          <div class="field"><label>加える政策合意</label>${sel("addLever", [["", "なし"], ...leverOpts()], f.addLever)}</div>
          <div class="field"><label>相手の合意を外す</label>${sel("drop", [["", "外さない"], ...o.agreements.map((a, i) => [i + 1, Data.levers[a.lever].name])], f.drop)}</div>
          <div class="field"><label><input type="checkbox" data-f="outside" ${f.outside ? "checked" : ""}> 閣外協力にする</label></div></div>
-        <div class="go-row"><button class="btn" data-act="talksCounter" ${t.left <= 0 ? "disabled" : ""}>この条件を返す（残り${t.left}回）</button><span>相手が受ける見込み：<b>${ev.accept ? "受けそう" : ev.V > .2 ? "五分" : "断りそう"}</b></span></div></div>`;
+        <div class="go-row"><button class="btn" data-act="talksCounter" ${t.left <= 0 ? "disabled" : ""}>この条件を返す（残り${t.left}回）</button><span>相手が受ける見込み：<b>${ev.accept ? "😊 受けそう" : ev.V > .2 ? "😐 五分" : "😖 断りそう"}</b></span></div></div>`;
     }
     // 自党の提案
     f.members = f.members || ["player"]; f.pm = f.pm || "player"; f.ag = f.ag || s.parties.player.flagship.map(x => x.lever).slice(0, 2);
@@ -164,7 +164,7 @@
     const ev = Sim.cabinet.evaluatePlan(s, plan);
     const cands = Sim.state.alive(s).filter(id => id !== "player" && s.parties[id].lower > 0 && !s.parties[id].independent);
     const own = `<div class="sec"><div class="sec-h"><h3>自党から提案する</h3><span class="meta">合計${ev.seats}／過半数${ev.majority}</span></div>
-      <div class="optlist">${cands.map(id => `<label class="opt"><input type="checkbox" data-f="members" value="${id}" ${plan.members.includes(id) ? "checked" : ""}> ${esc(s.parties[id].name)}（${s.parties[id].lower}） ${plan.members.includes(id) ? `受け入れ ${ev.res[id] >= 0 ? "<b>受けそう</b>" : "断りそう"}（${ev.res[id].toFixed(2)}）` : ""}</label>`).join("")}</div>
+      <div class="optlist">${cands.map(id => `<label class="opt"><input type="checkbox" data-f="members" value="${id}" ${plan.members.includes(id) ? "checked" : ""}> ${esc(s.parties[id].name)}（${s.parties[id].lower}） ${plan.members.includes(id) ? `受け入れ ${ev.res[id] >= 0 ? "<b>😊 受けそう</b>" : "😖 断りそう"}（${ev.res[id].toFixed(2)}）` : ""}</label>`).join("")}</div>
       <div class="fields"><div class="field"><label>首班</label>${sel("pm", plan.members.map(id => [id, UI.text.pn(s, id)]), f.pm)}</div>
        <div class="field"><label>政策合意（自党の看板政策など、3つまで）</label>${sel("ag", leverOpts(), "", "multiple size=4")}<small>${plan.agreements.map(a => `${esc(Data.levers[a.lever].name)}→${leverText(a.lever, a.target)}`).join("、")}</small></div></div>
       <button class="btn" data-act="talksPropose" ${t.left <= 0 ? "disabled" : ""}>提案する（残り${t.left}回）</button></div>`;
@@ -236,7 +236,7 @@
       ${f.kind === "policy" ? `<div class="field"><label>水準と目標</label>${sel("lever", leverOpts(), f.lever)}<input type="number" step="${Data.levers[f.lever].step}" value="${f.target}" data-f="target"></div>` : ""}
       ${f.kind === "budget" ? `<div class="field"><label>分野</label>${sel("cat", Object.entries(Data.budgetCategories).map(([k, x]) => [k, x.name]), f.cat)}</div>` : ""}
       <div class="field"><label><input type="checkbox" data-f="threat" ${f.threat ? "checked" : ""}> 受けなければ連立を離脱すると伝える</label></div></div>
-     <div class="info"><div class="row"><span>自党が抜けると過半数を割るか</span><span>${ev.need >= 1 ? "割る" : "割らない"}</span></div><div class="row"><span>受ける見込み</span><span><b>${ev.accept ? "受けそう" : ev.V > .2 ? "五分" : "断りそう"}</b></span></div></div>`;
+     <div class="info"><div class="row"><span>自党が抜けると過半数を割るか</span><span>${ev.need >= 1 ? "割る" : "割らない"}</span></div><div class="row"><span>受ける見込み</span><span><b>${ev.accept ? "😊 受けそう" : ev.V > .2 ? "😐 五分" : "😖 断りそう"}</b></span></div></div>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("demand"));
     return shell("連立相手に要求する", body, `<button class="btn primary" data-act="demandGo" ${why ? "disabled" : ""}>要求する</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
   }

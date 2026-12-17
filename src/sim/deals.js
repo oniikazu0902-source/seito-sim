@@ -50,7 +50,7 @@
     }
     return { accept: sc >= need, score: sc, need, reasons };
   }
-  const chanceText = (ev) => ev.score >= ev.need + .1 ? "受けそう" : ev.score >= ev.need - .1 ? "五分" : "断りそう";
+  const chanceText = (ev) => ev.score >= ev.need + .1 ? "😊 受けそう" : ev.score >= ev.need - .1 ? "😐 五分" : "😖 断りそう";
 
   function makeDeal(S, withId, weGive, theyGive, dueAt) {
     const d = { id: "d" + (++S.seq.deal), with: withId, weGive, theyGive, madeAt: S.t, dueAt, status: "open" };
