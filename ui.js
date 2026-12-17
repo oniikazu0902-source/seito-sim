@@ -488,9 +488,7 @@ function electionHTML(){
   <div class="later"><div class="ev-stamp ${r.ending==="opposition"?"lose":""}">${tier[0]}</div><p>${esc(r.msg)}</p>
   <div class="end-grid"><div><span>議席の順位</span><b>第${rank}党</b></div><div><span>活動した期間</span><b>${monthsSinceStart()}か月</b></div><div><span>党員</span><b>${fmt(S.members)}人</b></div><div><span>地方議員</span><b>${S.local}人</b></div><div><span>参院</span><b>${S.upper}議席</b></div><div><span>成立した法案</span><b>${V.laws.filter(l=>l.ok).length}本</b></div></div></div>`;
  }
- const foot=r.kind==="lower"
-  ?`<div class="ev-foot later"><button class="btn" data-act="again">別の党でもう一度</button><button class="btn alt" data-act="retry">同じ型でやり直す</button></div>`
-  :`<div class="ev-foot later"><button class="btn" data-act="elecNext" autofocus>つづける</button></div>`;
+ const foot=`<div class="ev-foot later"><button class="btn" data-act="elecNext" autofocus>つづける</button></div>`;
  return `<main class="ev"><div class="ev-in" style="${r.kind==="lower"?"--d1:1.9s;--d2:2.7s":"--d1:.9s;--d2:1.2s"}">${head}${body}${r.kind!=="lower"?`<div class="late" style="margin-top:18px">${chipsHTML(E.delta,{costFunds:true})}</div>`:""}${foot}</div></main>`;
 }
 function animateCounts(){
