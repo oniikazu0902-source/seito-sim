@@ -46,7 +46,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   }
   function html() {
     const k = V.sheet.kind;
-    return ({ billBuilder, systemBill, negotiate, budget, talks, cabinet, personnel, local, demand, review, manifesto, result: () => UI.election.detailSheet() })[k]?.() || "";
+    return ({ billBuilder, systemBill, negotiate, budget, talks, cabinet, personnel, local, demand, review, manifesto, electionPrep, result: () => UI.election.detailSheet() })[k]?.() || "";
   }
 
   // 23.6 法案作成
@@ -263,6 +263,24 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     return shell("連立相手に要求する", body, `<button class="btn primary" data-act="demandGo" ${why ? "disabled" : ""}>要求する</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
   }
   // 23.9 決算
+  // 28.9 選挙前の点検（月を締める前に出す）
+  function electionPrep() {
+    const s = S(), kind = s.schedule.campaignFor, r = Sim.campaign.readiness(s, kind);
+    const name = kind === "lower" ? "衆院選" : "参院選";
+    const mark = { ok: ["up", "済"], warn: ["", "注意"], bad: ["down", "要対応"] };
+    const fixBtn = f => f === "autoPlace" ? `<button class="btn" data-act="prepFix" data-k="autoPlace">選挙対策委員長に任せる</button>`
+      : f === "upAuto" ? `<button class="btn" data-act="prepFix" data-k="upAuto">人気の上位を比例に載せる</button>`
+      : f === "campaign" ? `<button class="btn" data-act="prepGo" data-k="campaign">選挙タブで直す →</button>`
+      : f === "desk" ? `<button class="btn" data-act="prepGo" data-k="desk">行動を選ぶ →</button>` : "";
+    const rows = r.items.map(x => `<tr><td><span class="fx ${mark[x.level][0]}">${mark[x.level][1]}</span></td><td>${esc(x.text)}</td><td>${fixBtn(x.fix)}</td></tr>`).join("");
+    const bad = r.items.filter(x => x.level === "bad").length;
+    const body = `<p>この月を締めると${name}が行われる。投票の前に、候補者の配置と名簿を確かめる。</p>
+      <div class="info"><div class="row"><span>いまの予想議席</span><span><b>${r.seats}</b></span></div></div>
+      <table class="ptable prep"><tbody>${rows}</tbody></table>
+      ${bad ? `<p class="warn">要対応が${bad}件ある。このまま締めると議席を失うか、借入になる。</p>` : ""}`;
+    const foot = `<button class="btn ghost" data-act="sheetClose">戻る</button><button class="btn primary" data-act="prepDone">この設定で月を締める</button>`;
+    return shell(`${name}の前の点検`, body, foot, true);
+  }
   function review() {
     const s = S(), r = s.review; if (!r) return shell("決算", "<p>まだ決算はない。</p>");
     const d = (a, b, digits = 0) => { const x = a - b; return `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(digits)}`; };
@@ -296,6 +314,9 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   const done = (lines, tag = "行動の結果") => { V.sheet = null; if (lines) V.dispatch = { tag, lines }; UI.c.bump(); UI.c.save(); UI.c.draw(); };
   Object.assign(H, {
     sheet(d) { V.sheet = { kind: d.k }; UI.c.draw(); },
+    prepFix(d) { H[d.k](); V.sheet = { kind: "electionPrep" }; UI.c.draw(); },
+    prepGo(d) { V.sheet = null; V.tab = d.k; if (d.k === "desk") V.cat = "campaign"; UI.c.draw(); window.scrollTo({ top: 0 }); },
+    prepDone() { const s = S(); V.prepOk = s.t; V.sheet = null; V.confirmEnd = true; UI.game.closeMonth(); },
     sheetClose() { if (V.sheet && ["talks", "cabinet"].includes(V.sheet.kind)) return; V.sheet = null; UI.c.draw(); },
     loadDraft(d) { const dr = S().player.drafts[+d.k], f = F(); f.c1 = dr.changes[0].lever; f.s1 = dr.changes[0].steps; f.c2 = dr.changes[1]?.lever || ""; f.s2 = dr.changes[1]?.steps || 1; UI.c.draw(); },
     billGo() {
