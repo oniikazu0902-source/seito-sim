@@ -15,6 +15,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   function inline(a) {
     const s = S();
     if (a.needs === "lever") return `<div class="info">${sel("in-lever", leverOpts(), s.parties.player.flagship[0]?.lever)}</div>`;
+    if (a.needs === "leverDir") return `<div class="info">${sel("in-lever", leverOpts(), s.parties.player.flagship[0]?.lever)} ${sel("in-dir", [[1, "上げる向き"], [-1, "下げる向き"]], s.parties.player.flagship[0]?.dir || 1)}</div>`;
     if (a.needs === "adSize") return `<div class="info">${sel("in-size", [[5000, "5,000万円"], [10000, "1億円"], [30000, "3億円"]], 5000)}</div>`;
     if (a.needs === "amendment") return `<div class="info">${sel("in-item", Object.entries(Data.amendments).map(([k, d]) => [k, d.name]), "emergency")}</div>`;
     if (/^district/.test(a.needs || "")) {
@@ -35,6 +36,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     const g = n => document.querySelector(`[data-f="${n}"]`)?.value;
     const a = Sim.actions.byId(id); if (!a) return {};
     if (a.needs === "lever") return { lever: g("in-lever") };
+    if (a.needs === "leverDir") return { lever: g("in-lever"), dir: +g("in-dir") };
     if (a.needs === "adSize") return { size: +g("in-size") };
     if (a.needs === "amendment") return { item: g("in-item") };
     if (/^district/.test(a.needs || "")) return { districts: [g("in-d0"), g("in-d1"), g("in-d2")].filter(Boolean), district: g("in-d0"), units: +(g("in-units") || 1) };

@@ -65,8 +65,21 @@
         const trustLoss = Math.min(8, moved * .4);
         P(S).manifesto = next; P(S).trust = clamp(P(S).trust - trustLoss, 0, 100); P(S).manifestoAt = S.t;
         S.log.push({ type: "manifestoRevised", drift: Sim.review.drift(S), trustLoss }); } },
-    { id: "policy", cat: "voice", name: "看板政策を発表", desc: "看板政策を打ち出す。看板政策の注目度も上がる。", cost: () => 300,
-      run: S => { P(S).youth += 8; me(S).support += R(S, .1, .25); P(S).elder -= 2; for (const f of me(S).flagship) S.levers[f.lever].salience = clamp(S.levers[f.lever].salience + .1, 0, 1); } },
+    { id: "policy", cat: "voice", name: "看板政策を発表", desc: "政策と向きを選んで打ち出す。支持層の反応は、選んだ政策と各年代の位置の距離で決まる。", cost: () => 300, needs: "leverDir",
+      run: (S, a) => { const lever = a.lever || me(S).flagship[0]?.lever; if (!lever || !Data.levers[lever]) return; const dir = a.dir === -1 ? -1 : 1;
+        const bill = { changes: [{ lever, steps: dir * 2 }], salience: .6 };
+        // 支持層：年代の位置ベクトルと政策の距離（policyEval）で動く。若年・高齢も年代の評価から求める
+        let wsum = 0, vsum = 0;
+        for (const seg of S.segments) { const c = Sim.votes.policyEval(S, { axes: seg.v, flagship: [] }, bill);
+          P(S).segBonus[seg.name] = clamp((P(S).segBonus[seg.name] || 0) + 6 * c, -15, 15);
+          if (seg.name.startsWith("18") || seg.name.startsWith("30")) P(S).youth += 4 * c;
+          if (seg.name.startsWith("60") || seg.name.startsWith("75")) P(S).elder += 4 * c;
+          wsum += seg.w * seg.turnout; vsum += seg.w * seg.turnout * c; }
+        me(S).support += Math.max(0, vsum / wsum) * .25;
+        S.levers[lever].salience = clamp(S.levers[lever].salience + .1, 0, 1);
+        const target = Sim.votes.snap(lever, Sim.votes.idealPlain(me(S).axes, lever));
+        me(S).flagship = [{ lever, dir, target }, ...me(S).flagship.filter(f => f.lever !== lever)].slice(0, 2);
+        S.log.push({ type: "flagshipAnnounced", lever, dir }); } },
     { id: "appeal", cat: "voice", name: "政策を訴える", desc: "選んだ政策の水準の注目度を+0.15する。議席がなくても行える。", cost: () => 300, needs: "lever",
       run: (S, a) => { const l = a.lever || me(S).flagship[0]?.lever; if (l) S.levers[l].salience = clamp(S.levers[l].salience + .15, 0, 1); P(S).attention += 4; } },
     { id: "sovereignty", cat: "voice", name: "主権と移民を訴える", desc: "既存政党への怒りを票に変える。支持は伸びるが反発も強い。", cost: () => 300,
@@ -154,7 +167,7 @@
     tour: [["支部", "+1"], ["高齢層", "+4"], ["支持率", "+0.08〜0.20"], ["党員", "+200〜520人"]],
     rally: [["注目", "+15"], ["若年層", "+7"], ["支持率", "+0.10〜0.30"], ["信頼", "−3〜+1"]],
     reviseManifesto: [["公約のぶれ", "−半分"],["信頼", "−（変えた幅による、最大8）"]],
-    policy: [["若年層", "+8"], ["支持率", "+0.10〜0.25"], ["高齢層", "−2"], ["看板政策の注目度", "+0.10"]],
+    policy: [["支持層", "±（選んだ政策との距離による）"], ["支持率", "+0〜0.25"], ["選んだ政策の注目度", "+0.10"]],
     appeal: [["選んだ政策の注目度", "+0.15"], ["注目", "+4"]],
     sovereignty: [["支持率", "+0.12〜0.35"], ["高齢層", "+5"], ["信頼", "−4"], ["若年層", "−2"]],
     ad: [["注目", "+8（5,000万円）〜+20（3億円）"], ["支持率", "+0.15〜0.37"]],
