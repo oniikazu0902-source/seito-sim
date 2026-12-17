@@ -48,6 +48,9 @@ const META={
  policy:{c:"voice",fx:["若年層+","支持+","高齢層−"]},sovereignty:{c:"voice",fx:["支持+","高齢層+","信頼−","若年層−"]},
  fund:{c:"money",fx:["資金+"]},transparency:{c:"money",fx:["信頼+","注目+"]},
  dpp:{c:"ally",fx:["協議+","労組+","信頼±"]},
+ appeal:{c:"voice",fx:["支持+"]},leverBill:{c:"law",s:"appeal",fx:[]},customBill:{c:"law",s:"appeal",fx:[]},negotiate:{c:"ally",fx:[]},
+ referendum:{c:"voice",fx:[]},amendment:{c:"law",s:"appeal",fx:[]},localNominate:{c:"org",fx:[]},mobilize:{c:"org",fx:[]},
+ dissolve:{c:"ally",fx:[]},trialBalloon:{c:"voice",fx:[]},reshuffle:{c:"ally",fx:[]},budget:{c:"money",fx:[]},
  reformPR:{c:"law",s:"form",fx:["信頼+","支持+"]},reformMid:{c:"law",s:"form",fx:["信頼+","支持+"]},reformRenyo:{c:"law",s:"form",fx:["信頼+","支持+"]},
  reformRunoff:{c:"law",s:"form",fx:["信頼+","支持+"]},reformHeiyo:{c:"law",s:"form",fx:["信頼+","支持+"]},reformRevert:{c:"law",s:"form",fx:[]},
  restoreParallel:{c:"law",s:"form",fx:[]},restoreRenyo:{c:"law",s:"form",fx:[]},restoreHeiyo:{c:"law",s:"form",fx:[]},abolishSMD:{c:"law",s:"form",fx:[]},abolishPR:{c:"law",s:"form",fx:[]},
@@ -299,7 +302,7 @@ function deskHTML(){
  const memo=memoItems();
  const cat=CATS.find(c=>c.id===V.cat);
  return `<section class="dispatch ${V.enter?"enter":""}" id="dispatch"><div class="dispatch-h"><span class="tag me">${esc(d.tag)}</span><span>${S.year}年${S.month}月</span></div>
-  <p class="dispatch-b">${esc(d.text)}</p>${d.events?.length?`<ul>${d.events.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:""}${d.chips||""}
+  <p class="dispatch-b">${esc(d.text)}</p>${S.review&&S.month===12?`<p>${S.review.final?"総決算":"年次決算"}：${S.review.score}点。その後も続けられます。</p>`:""}${d.events?.length?`<ul>${d.events.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:""}${d.chips||""}
   <div class="memo"><h3>幹事長メモ</h3>${memo.map(m=>`<p><span>${m.t}</span>${m.go?`<button class="go" data-act="goto" data-id="${m.go}">${esc(actionById(m.go).name)} →</button>`:""}</p>`).join("")}</div></section>
  <div class="sec"><div class="sec-h"><h2>行動を選ぶ</h2><span class="meta">${S.ap>0?`あと${S.ap}回`:"今月は終わり"}</span></div>
  <div class="board"><div class="cats" role="tablist">${CATS.map((c,i)=>`<button class="cat" role="tab" data-act="cat" data-k="${c.id}" aria-selected="${V.cat===c.id}"><span class="k">${i+1}</span>${c.name}<small>${c.sub}</small></button>`).join("")}</div>
@@ -536,7 +539,7 @@ function flipMonth(){
 }
 function startGame(){
  const f=V.form;
- newGame(f.type,{name:f.name,short:f.short,leader:f.leader,axes:f.axes,mode:f.mode,difficulty:f.difficulty});
+ newGame(f.type,{name:f.name,short:f.short,leader:f.leader,axes:f.axes,mode:f.mode,difficulty:f.difficulty,seed:Math.floor(Math.random()*1e9)});
  V.screen="game";V.tab="desk";V.cat="org";V.sel=null;V.laws=[];V.results={};V.elec=null;V.confirmReset=false;V.confirmEnd=false;V.fresh=-1;V.flash={};
  V.dispatch={tag:"結党",text:S.log,events:[],chips:""};
  save();draw();window.scrollTo(0,0);
