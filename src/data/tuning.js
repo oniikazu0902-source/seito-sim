@@ -38,6 +38,8 @@ Data.TUNING = {
   DEPOSIT_SMD: 300,           // 29.4
   DEPOSIT_PR: 600,            // 29.4
   KOUNIN: 500,                // 29.4 公認料
+  CAMPAIGN_POINTS: 3,         // 28.9 選挙ターンの1局面で使える選挙戦の点
+  CAMPAIGN_DRIFT: 1.5,        // 28.9 局面の終わりに動く情勢（選挙区の得票の%）
   DISSOLVE_WIND: 0.25,        // 13.1
   DISSOLVE_GO: 0.35,          // 13.1
   BYE_LINE: 42,

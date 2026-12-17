@@ -55,7 +55,7 @@
       Object.assign(V, { screen: "game", tab: "desk", cat: "org", sel: null, sheet: null, dispatch: { tag: "結党", lines: UI.text.lines(UI.c.S, UI.c.S.log) }, confirmEnd: false, confirmReset: false });
       UI.c.bump(); UI.c.save(); UI.c.draw(); window.scrollTo(0, 0);
     },
-    resume() { const d = UI.c.loadSave(); if (!d || d.legacy) return; UI.c.S = d.S; Object.assign(V, { screen: "game", tab: "desk", sheet: null, dispatch: { tag: "再開", lines: ["前回の続きから再開した。"] } }); UI.c.bump(); UI.c.draw(); window.scrollTo(0, 0); },
+    resume() { const d = UI.c.loadSave(); if (!d || d.legacy) return; UI.c.S = d.S; Object.assign(V, { screen: UI.c.S.electionTurn ? "turn" : "game", tab: "desk", sheet: null, turnBefore: null, turnMsg: null, turnNews: [], dispatch: { tag: "再開", lines: ["前回の続きから再開した。"] } }); UI.c.bump(); UI.c.draw(); window.scrollTo(0, 0); },
   });
   function onInput(t) {
     const k = t.dataset.in, f = V.form;
