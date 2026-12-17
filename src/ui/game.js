@@ -71,10 +71,11 @@
   function vitals() {
     const s = S(), P = s.player, me = s.parties.player;
     const row = (l, v, show, max, cls = "") => `<div class="vit"><span>${l}</span><div class="meter ${cls}"><i style="width:${pct(v, max)}%"></i></div><b>${show}</b></div>`;
-    const cost = Sim.utilSum ? 0 : Object.values(Sim.partyFinance.monthlyCost(s)).reduce((a, b) => a + b, 0);
+    const cost = Object.values(Sim.partyFinance.monthlyCost(s)).reduce((a, b) => a + b, 0);
     return `<section class="card"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:2px"><h3>党の数字</h3><span class="meta">毎月の支出 ${money(cost)}円</span></div>
      <div class="vitals">${row("信頼", P.trust, Math.round(P.trust), 100, "me")}${row("注目", P.attention, Math.round(P.attention), 100)}${row("結束", P.cohesion, Math.round(P.cohesion), 100)}
      ${row("党員", P.members, fmt(P.members) + "人", Math.max(10000, P.members * 1.2))}${row("支部", P.branches, P.branches + "/47", 47)}${row("候補者", P.candidateList.length, P.candidateList.length + "人", Sim.campaign.cap(s))}
+     ${row("労組", P.union, Math.round(P.union), 100)}${row("若年層", P.youth, Math.round(P.youth), 100)}${row("高齢層", P.elder, Math.round(P.elder), 100)}
      ${row("地方組織", me.local.localPower, Math.round(me.local.localPower), 100)}${P.loan ? row("借入", P.loan, money(P.loan) + "円", Sim.partyFinance.limit(s)) : ""}</div></section>`;
   }
 
@@ -110,7 +111,22 @@
     const man = Sim.votes.policyEval(s, { axes: s.player.manifesto, flagship: [] }, b);
     const warn = man < -.3 ? "賛成すると公約違反になる" : man > .5 ? "反対すると公約に背く" : "";
     return `<div class="decide"><b>採決（${house === "upper" ? "参院" : "衆院"}・${Sim.util.dateText(b.voteAt)}）</b><p>「${esc(b.name)}」（${esc(UI.text.ps(s, b.sponsor))}提出）。賛成なら${ty.passed ? "可決" : "否決"}、反対なら${tn.passed ? "可決" : "否決"}の見込み。${warn ? `<b class="warn">${warn}。</b>` : ""}</p>
+     ${b.firstTally ? "" : ["yes", "no"].map(v => `<div class="vfx"><b>${v === "yes" ? "賛成" : "反対"}すると</b>${voteEffects(b, v)}</div>`).join("")}
      <div class="go-row">${["yes", "no", "abstain"].map(v => `<button class="btn ${v === "yes" ? "primary" : ""}" data-act="vote" data-id="${b.id}" data-k="${v}">${{ yes: "賛成", no: "反対", abstain: "棄権" }[v]}</button>`).join("")}</div></div>`;
+  }
+  // 10章 賛否で動く数値（状態を写してから計算し、元の状態は変えない）
+  function voteEffects(b, vote) {
+    const s = S(), c = structuredClone(s), bill = c.bills.find(x => x.id === b.id); if (!bill) return "";
+    bill.playerVote = vote; bill.effectsDone = false;
+    Sim.stance.applyVote(c, bill);
+    const out = [], P0 = s.player, P1 = c.player;
+    const d = (x, l, dg = 1) => { if (Math.abs(x) >= Math.pow(10, -dg) / 2) out.push(`<span class="chip ${x > 0 ? "up" : "down"}">${l} ${Math.abs(x).toFixed(dg)}</span>`); };
+    d(P1.trust - P0.trust, "信頼");
+    d(Sim.review.drift(s) - Sim.review.drift(c), "公約との近さ");
+    for (const g of s.segments) d((P1.segBonus[g.name] || 0) - (P0.segBonus[g.name] || 0), g.name + "の評価");
+    const favs = Sim.state.rivals(s).map(id => ({ id, d: Sim.state.favorability(c, c.parties[id]) - Sim.state.favorability(s, s.parties[id]) })).filter(x => Math.abs(x.d) >= 1).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 3);
+    for (const f of favs) d(f.d, `${sn(s, f.id)}の好感度`, 0);
+    return out.join("") || `<span class="mut">ほとんど動かない</span>`;
   }
   function memo() {
     const s = S(), P = s.player, out = [], me = s.parties.player;
@@ -148,15 +164,32 @@
     return list.map(a => {
       const why = Sim.actions.lock(s, a), open = V.sel === a.id, cost = a.cost(s, {});
       const monthsOf = cost ? cost / Math.max(1, Object.values(Sim.partyFinance.monthlyCost(s)).reduce((x, y) => x + y, 0)) : 0;
-      return `<div class="act ${why ? "locked" : ""} ${open ? "open" : ""}" data-id="${a.id}"><button class="act-row" data-act="sel" data-id="${a.id}" aria-expanded="${open}"><span class="act-n">${esc(a.name)}</span><span class="act-c">${cost ? `${money(cost)}<small>円</small>` : "無料"}</span><span class="act-fx">${(a.ap ?? 1) === 0 ? `<span class="fx now">枠を使わない</span>` : ""}${a.screen ? `<span class="fx law">画面で選ぶ</span>` : ""}${cost && monthsOf >= .5 ? `<span class="fx">支出${monthsOf.toFixed(1)}か月分</span>` : ""}</span></button>
-       ${open ? `<div class="act-d"><p>${esc(a.desc)}</p>${UI.sheets.inline(a)}<div class="go-row"><button class="stampbtn" data-act="exec" data-id="${a.id}" ${why ? "disabled" : ""}>${a.screen ? "画面を開く" : "実行する"}<small>${cost ? money(cost) + "円" : "無料"}</small></button>${why ? `<span class="why">${esc(why)}</span>` : ""}</div></div>` : ""}</div>`;
+      const rf = Sim.actions.repeatFactor(s, a.id);
+      return `<div class="act ${why ? "locked" : ""} ${open ? "open" : ""}" data-id="${a.id}"><button class="act-row" data-act="sel" data-id="${a.id}" aria-expanded="${open}"><span class="act-n">${esc(a.name)}</span><span class="act-c">${cost ? `${money(cost)}<small>円</small>` : "無料"}</span><span class="act-fx">${fxTags(a.id)}${(a.ap ?? 1) === 0 ? `<span class="fx now">枠を使わない</span>` : ""}${a.screen ? `<span class="fx law">画面で選ぶ</span>` : ""}${rf < 1 ? `<span class="fx down">くり返し×${rf}</span>` : ""}</span></button>
+       ${open ? `<div class="act-d"><p>${esc(a.desc)}</p>${fxTable(a, rf, cost, monthsOf)}${UI.sheets.inline(a)}<div class="go-row"><button class="stampbtn" data-act="exec" data-id="${a.id}" ${why ? "disabled" : ""}>${a.screen ? "画面を開く" : "実行する"}<small>${cost ? money(cost) + "円" : "無料"}</small></button>${why ? `<span class="why">${esc(why)}</span>` : ""}</div></div>` : ""}</div>`;
     }).join("");
+  }
+  // 行動の効果のタグ（前の版と同じ見た目：「注目+」「信頼−」）
+  function fxTags(id) {
+    return (Sim.actions.FX[id] || []).slice(0, 4).map(([l, v]) => { const c = v[0] === "+" ? "up" : v[0] === "−" ? "down" : ""; const sign = c === "up" ? "+" : c === "down" ? "−" : v[0] === "±" ? "±" : ""; return `<span class="fx ${c}">${esc(l.length > 8 ? l.slice(0, 8) : l)}${sign}</span>`; }).join("");
+  }
+  // 開いた行動の、数値がどれだけ動くかの表
+  function fxTable(a, rf, cost, monthsOf) {
+    const s = S(), P = s.player, me = s.parties.player, rows = (Sim.actions.FX[a.id] || []).map(([l, v]) => [l, v]);
+    const now = { 支部: `${P.branches}/47`, 候補者: `${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）`, 注目: Math.round(P.attention), 信頼: Math.round(P.trust), 支持率: me.support.toFixed(2) + "%", 党員: fmt(P.members) + "人", 労組: Math.round(P.union), 若年層: Math.round(P.youth), 高齢層: Math.round(P.elder), 県議: fmt(me.local.prefAssembly) + "人", 借入: money(P.loan) + "円", 資金: money(P.funds) + "円", 結束: Math.round(P.cohesion) };
+    if (a.id === "fund") { const n = (P.actionHistory.fund || []).filter(t => s.t - t < 3).length; const m = (me.support * Data.TUNING.FUNDRAISE_SUPPORT + P.trust * Data.TUNING.FUNDRAISE_TRUST) * Math.pow(.6, n); rows[0] = ["資金", `+${money(m * .7)}〜${money(m * 1.3)}円`]; }
+    const body = rows.map(([l, v]) => `<div class="row"><span>${esc(l)}${now[l] !== undefined ? `<small class="mut">（いま ${now[l]}）</small>` : ""}</span><span class="${v[0] === "+" ? "up" : v[0] === "−" ? "down" : ""}">${esc(v)}</span></div>`).join("");
+    const notes = [];
+    if (rf < 1) notes.push(`3か月以内に同じ行動をしたため、効果は×${rf}になる（18.2）。`);
+    if (/支持率/.test(rows.map(r => r[0]).join())) notes.push(`支持率の伸びは、いまの支持率が高いほど小さくなる（×${(.85 * Math.max(.15, 1 - me.support / 25)).toFixed(2)}）。`);
+    if (cost && monthsOf >= .1) notes.push(`費用は毎月の支出の${monthsOf.toFixed(1)}か月分。`);
+    return `<div class="info"><b class="k">動く数値</b>${body}${notes.map(t => `<div class="mut" style="font-size:12px;margin-top:3px">${esc(t)}</div>`).join("")}</div>`;
   }
   // 行動を実行する
   function exec(id, args = {}) {
     const s = S(), a = Sim.actions.byId(id);
     if (a.screen && !args._fromSheet) { V.sheet = { kind: a.screen, action: id }; UI.c.draw(); return; }
-    const before = { support: s.parties.player.support, trust: s.player.trust, attention: s.player.attention, funds: s.player.funds, members: s.player.members, branches: s.player.branches };
+    const before = snap(s);
     const logLen = s.log.length;
     const r = Sim.actions.execute(s, id, args);
     const lines = UI.text.lines(s, s.log.slice(logLen).filter(x => x.type !== "action"));
@@ -165,8 +198,10 @@
     document.getElementById("dispatch")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     return r;
   }
+  function snap(s) { const P = s.player, me = s.parties.player; return { support: me.support, trust: P.trust, attention: P.attention, union: P.union, youth: P.youth, elder: P.elder, funds: P.funds, members: P.members, branches: P.branches, cands: P.candidateList.length, cohesion: P.cohesion, lower: me.lower, upper: me.upperA + me.upperB }; }
   function chips(b, s) {
-    const rows = [["support", "支持率", s.parties.player.support - b.support, 2, "pt"], ["trust", "信頼", s.player.trust - b.trust, 1, ""], ["attention", "注目", s.player.attention - b.attention, 0, ""], ["members", "党員", s.player.members - b.members, 0, "人"], ["funds", "資金", s.player.funds - b.funds, 0, "万円"], ["branches", "支部", s.player.branches - b.branches, 0, ""]];
+    const P = s.player, me = s.parties.player;
+    const rows = [["support", "支持率", me.support - b.support, 2, "pt"], ["trust", "信頼", P.trust - b.trust, 1, ""], ["attention", "注目", P.attention - b.attention, 0, ""], ["union", "労組", P.union - b.union, 0, ""], ["youth", "若年層", P.youth - b.youth, 0, ""], ["elder", "高齢層", P.elder - b.elder, 0, ""], ["members", "党員", P.members - b.members, 0, "人"], ["funds", "資金", P.funds - b.funds, 0, "万円"], ["branches", "支部", P.branches - b.branches, 0, ""], ["cands", "候補者", P.candidateList.length - b.cands, 0, "人"], ["cohesion", "結束", P.cohesion - b.cohesion, 0, ""], ["lower", "衆院", me.lower - b.lower, 0, "議席"], ["upper", "参院", me.upperA + me.upperB - b.upper, 0, "議席"]];
     const out = rows.filter(r => Math.abs(r[2]) >= Math.pow(10, -r[3]) / 2).map(([, l, v, d, u]) => `<span class="chip ${v > 0 ? "up" : "down"}">${l} ${Math.abs(v).toLocaleString("ja-JP", { minimumFractionDigits: d, maximumFractionDigits: d })}${u}</span>`).join("");
     return out ? `<div class="chips">${out}</div>` : "";
   }
@@ -174,7 +209,7 @@
     const s = S(), bl = Sim.month.blocker(s);
     if (bl) { V.tab = "desk"; UI.c.draw(); return; }
     if (s.ap > 0 && !V.confirmEnd) { V.confirmEnd = true; UI.c.draw(); clearTimeout(closeMonth.t); closeMonth.t = setTimeout(() => { V.confirmEnd = false; if (V.screen === "game") UI.c.draw(); }, 3500); return; }
-    const before = { support: s.parties.player.support, trust: s.player.trust, attention: s.player.attention, funds: s.player.funds, members: s.player.members, branches: s.player.branches };
+    const before = snap(s);
     Sim.month.end(s);
     const lines = UI.text.lines(s, s.log);
     V.dispatch = { tag: "月末の報告", lines: lines.length ? lines : [`${Sim.util.dateText(s.t)}になった。`], chips: chips(before, s) };

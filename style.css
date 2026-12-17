@@ -475,3 +475,6 @@ details.dres summary{cursor:pointer}
 .tabs .tab small{display:inline-block;margin-left:4px;background:var(--me);color:#fff;border-radius:9px;padding:0 6px;font-size:11px}
 @media (max-width:700px){.sheet2-b{padding:12px}.sheet2 .field{min-width:100%}.overlay{padding:0}.sheet2{min-height:100%}}
 .tl-gov{position:absolute;bottom:2px;width:6px;height:6px;border-radius:50%;background:var(--ink-2);transform:translateX(-50%)}
+.info .row span.up{color:var(--up)}.info .row span.down{color:var(--down)}
+.vfx{display:flex;flex-wrap:wrap;gap:4px 6px;margin:4px 0;font-size:12.5px}
+.vfx b{margin-right:4px}
