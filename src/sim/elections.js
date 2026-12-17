@@ -311,7 +311,8 @@
   }
 
   // 19.2 参院選
-  function upperCohort(S) { const y = ym(S.t).y; return ((y - 2028) / 3) % 2 === 0 ? "A" : "B"; }
+  // 次の参院選（今月が投票月ならその選挙）で改選される組。選挙の前から配置・予想・費用で使うため、年ではなく次の選挙で決める
+  function upperCohort(S) { const { y, m } = ym(S.t); let ey = m > 7 ? y + 1 : y; while (ey < 2028 || (ey - 2028) % 3 !== 0) ey++; return ((ey - 2028) / 3) % 2 === 0 ? "A" : "B"; }
   function upperDistricts(S) {
     const U = S.upperSystem;
     let list;

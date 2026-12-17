@@ -70,6 +70,19 @@ ok("参院の改選（19.1）", () => {
   while (S.t < Sim.util.tOf(2028, 7)) { auto(S, S.t); Sim.month.end(S); }
   assert.strictEqual(sumB(), b0, "2031年改選の組の合計は変わらない（再編で党の間を移ることはある）");
 });
+ok("参院選の配置（28.8）：改選の組は次の選挙で決まり、自動配置は自党のいる区を避ける", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  assert.strictEqual(Sim.elections.upperCohort(S), "A", "2026年12月は2028年改選の組");
+  assert.strictEqual(Sim.elections.upperCohort({ ...S, t: Sim.util.tOf(2028, 8) }), "B", "2028年8月は2031年改選の組");
+  const pl0 = Sim.campaign.upperPlacement(S);
+  assert.ok(Object.values(pl0).flat().every(m => m.upperCohort === "A"), "配置には2028年改選の現職だけが入る");
+  const districts = Sim.elections.upperDistricts(S);
+  const strongest = districts.map(d => ({ d, s: Sim.elections.strength(S, S.parties.player, d) })).sort((a, b) => b.s - a.s)[0].d;
+  S.player.candidateList[0].upperDistrict = strongest.id;
+  Sim.campaign.autoPlaceUpper(S);
+  const pl = Sim.campaign.upperPlacement(S);
+  assert.ok(Object.values(pl).every(v => v.length === 1), "自動配置で同じ選挙区に2人目を立てない");
+});
 // 長い自動プレイ
 function run(seed, months = 120, strategy = "mixed", difficulty = "easy") {
   const { Sim: X } = load(); const S = X.state.newGame("center", { seed, difficulty }); const auto = makeAuto(X, strategy);

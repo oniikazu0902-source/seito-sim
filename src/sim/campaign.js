@@ -230,7 +230,8 @@
     const skill = Sim.people.ability(ec, "campaign");
     const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr).sort((a,b)=>b.popularity-a.popularity);
     const districts = Sim.elections.upperDistricts(S), me = S.parties.player;
-    const ranked = districts.map(d => ({ d, s: Sim.elections.strength(S, me, d) })).sort((a,b)=>b.s-a.s);
+    const taken = new Set(Object.keys(upperPlacement(S)));
+    const ranked = districts.filter(d => !taken.has(d.id)).map(d => ({ d, s: Sim.elections.strength(S, me, d) })).sort((a,b)=>b.s-a.s);
     const prN = Math.max(3, (Sim.elections.forecastUpper(S).res.blocks[0]?.parties.player?.seats || 0) + 2);
     let placed = 0, pr = 0;
     for (const c of free) {
