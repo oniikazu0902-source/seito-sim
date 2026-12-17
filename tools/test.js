@@ -179,3 +179,24 @@ ok("供託金の数え漏れがない", () => {
   assert.strictEqual(S3.parties.player.support, sup, "候補者なしでは支持率が動かない");
   assert.strictEqual(S3.player.funds, funds, "候補者なしでは費用がかからない");
 });
+ok("選挙ターン（28.9）：投票の手前で止まり、公示・3つの局面・投票を経て再開する", () => {
+  const S = Sim.state.newGame("center", { seed: 3 });
+  let seen = 0;
+  for (let i = 0; i < 24 && !seen; i++) {
+    for (const b of S.bills) if (b.playerVote == null) b.playerVote = "yes";
+    S.talks = null; S.cabinetDraft = null;
+    if (Sim.month.end(S, { interactive: true })) continue;
+    seen++;
+    const et = S.electionTurn, t = S.t, f0 = S.player.funds;
+    assert.ok(et.kinds.length && et.phase === 0);
+    Sim.electionTurn.kokuji(S);
+    assert.ok(S.player.funds < f0 && et.phase === 1 && et.cp >= 3, "公示で選挙費用を払い、序盤に入る");
+    for (let r = 0; r < 3; r++) Sim.electionTurn.endRound(S);
+    assert.strictEqual(et.phase, 4);
+    assert.ok(Sim.electionTurn.finish(S));
+    assert.strictEqual(S.t, t, "選挙ターンで時間は進まない");
+    assert.ok(S.lastResults.some(r => r && (r.kind === "lower" || r.kind === "upper")));
+    assert.strictEqual(S.electionTurn, null);
+  }
+  assert.ok(seen, "24か月のうちに国政選挙がある");
+});

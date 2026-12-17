@@ -31,8 +31,9 @@
     let html;
     if (V.screen === "setup") html = UI.setup.html();
     else if (V.screen === "election") html = UI.election.html();
+    else if (V.screen === "turn") html = UI.turn.html();
     else html = UI.game.html();
-    r.innerHTML = html + (V.sheet && V.screen === "game" ? UI.sheets.html() : "");
+    r.innerHTML = html + (V.sheet && (V.screen === "game" || V.screen === "turn") ? UI.sheets.html() : "");
     document.title = S && V.screen !== "setup" ? `${S.parties.player.short} ${Sim.util.dateText(S.t)} | 政党シミュレーション` : "政党シミュレーション";
     if (V.screen === "election") UI.election.animate();
     V.enter = false;

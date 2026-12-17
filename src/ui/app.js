@@ -22,7 +22,7 @@
     if (V.screen !== "game" || V.sheet || e.metaKey || e.ctrlKey || e.altKey) { if (e.key === "Escape" && V.sheet) H.sheetClose(); return; }
     const tag = (e.target.tagName || "").toLowerCase(); if (["input", "select", "textarea"].includes(tag)) return;
     const s = UI.c.S;
-    const cats = UI.game.CATS.filter(c => c.id !== "gov" || s.government.coalition.includes("player")).filter(c => c.id !== "campaign" || s.schedule.campaignFor);
+    const cats = UI.game.CATS.filter(c => c.id !== "gov" || s.government.coalition.includes("player")).filter(c => c.id !== "campaign");
     if (V.tab === "desk" && /^[1-6]$/.test(e.key) && cats[+e.key - 1]) { V.cat = cats[+e.key - 1].id; V.sel = null; UI.c.draw(); return; }
     if (V.tab === "desk" && (e.key === "ArrowDown" || e.key === "ArrowUp")) { const ids = UI.game.visible().map(a => a.id); if (!ids.length) return; e.preventDefault(); let i = ids.indexOf(V.sel); i = e.key === "ArrowDown" ? (i + 1) % ids.length : (i <= 0 ? ids.length - 1 : i - 1); V.sel = ids[i]; UI.c.draw(); document.querySelector(`.act[data-id="${V.sel}"]`)?.scrollIntoView({ block: "nearest" }); return; }
     if (V.tab === "desk" && e.key === "Enter" && V.sel && tag !== "button") { H.exec({ id: V.sel }); return; }
