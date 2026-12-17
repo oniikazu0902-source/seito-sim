@@ -227,7 +227,7 @@
 
   // 衆院選を行う（12章）。結果を状態に反映する
   function lowerElection(S) {
-    Sim.campaign.payDeposits(S, "lower");
+    if (!S.electionTurn?.paid?.lower) Sim.campaign.payDeposits(S, "lower");
     const before = {}; for (const id of Sim.state.alive(S)) before[id] = S.parties[id].lower;
     const res = computeLower(S);
     const totalPr = sum(Object.values(res.parties).map(x => x.votesPr)) || 1;
@@ -341,7 +341,7 @@
   }
   const avgFav = S => { const r = Sim.state.rivals(S); return r.length ? sum(r.map(id => Sim.state.favorability(S, S.parties[id]))) / r.length : 50; };
   function upperElection(S) {
-    Sim.campaign.payDeposits(S, "upper");
+    if (!S.electionTurn?.paid?.upper) Sim.campaign.payDeposits(S, "upper");
     const cohort = upperCohort(S), key = cohort === "A" ? "upperA" : "upperB";
     const before = {}; for (const id of Sim.state.alive(S)) before[id] = S.parties[id][key];
     const res = computeUpper(S);

@@ -482,3 +482,25 @@ details.dres summary{cursor:pointer}
 .vote-kv div{display:contents}.vote-kv dt{color:var(--mute);font-size:13px}.vote-kv dd{margin:0}
 .decide b.up{color:var(--up)}
 .ptable.prep td{text-align:left}.ptable.prep td:first-child{width:64px}.ptable.prep td:last-child{text-align:right;white-space:nowrap}
+/* 28.9 選挙ターン */
+.turn{max-width:1180px;margin:0 auto;padding:22px 24px 60px}
+.turn-h{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;border-bottom:3px solid var(--ink);padding-bottom:12px;margin-bottom:18px}
+.turn-h h1{margin:0;font-size:30px;font-weight:900;letter-spacing:.04em}
+.steps{display:flex;gap:0;margin:0;padding:0;list-style:none;counter-reset:st}
+.steps li{position:relative;padding:6px 16px 6px 26px;font-size:13px;font-weight:700;color:#8d8577;border:1.5px solid #c9c1b0;margin-left:-1.5px;background:var(--paper)}
+.steps li::before{counter-increment:st;content:counter(st);position:absolute;left:9px;font-size:11px}
+.steps li.done{color:var(--ink);background:#e7e0cf}
+.steps li.now{color:var(--paper);background:var(--ink);border-color:var(--ink)}
+.turn-lead{font-size:15px;line-height:1.8;margin:0 0 14px}
+.turn-news summary{cursor:pointer;font-weight:700;padding:6px 0}
+.turn-news ul{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.8}
+.turn-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);padding:12px 0;margin:18px 0;font-size:13px}
+.turn-grid{align-items:start}
+.tact{border:1.5px solid var(--ink);padding:10px 12px;margin-bottom:10px;background:var(--paper)}
+.tact.off{opacity:.55;border-style:dashed}
+.tact-h{display:flex;justify-content:space-between;font-size:14px}
+.tact p{margin:4px 0 6px;font-size:12.5px;line-height:1.6}
+.tact .info{margin:6px 0}
+.tact select{max-width:100%;margin:2px 4px 2px 0}
+@media (max-width:760px){.turn-grid{grid-template-columns:1fr}.turn-h h1{font-size:24px}.steps li{padding:5px 8px 5px 20px;font-size:12px}}
+.turn-grid .sec{margin-top:0}

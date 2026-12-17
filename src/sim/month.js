@@ -73,7 +73,7 @@
       const n = ym(S.t + 1);
       const next = S.schedule.pendingElection ? "lower" : S.t + 1 >= S.schedule.lowerElection ? "lower" : (n.m === 7 && n.y >= 2028 && (n.y - 2028) % 3 === 0) ? "upper" : null;
       S.schedule.campaignFor = next;
-      S.ap = S.government.pm === "player" || next ? 3 : 2;
+      S.ap = S.government.pm === "player" ? 3 : 2;
     } },
     { id: "review", spec: "16章", run: S => { if (ym(S.t).m === 12) Sim.review.yearly(S); } },
     { id: "history", spec: "23章", run: S => {
@@ -96,8 +96,24 @@
     if (S.t === tOf(2027, 10) || ([4, 10].includes(m) && S.t > tOf(2027, 10) && Sim.rng.chance(S, .3))) kinds.push("bye");
     S.lastResults = kinds.map(k => k === "lower" ? Sim.elections.lowerElection(S) : k === "upper" ? Sim.elections.upperElection(S) : k === "bye" ? Sim.elections.byeElection(S) : (Sim.local.unifiedElection(S), S.electionLog[S.electionLog.length - 1]));
   }
-  function end(S) { for (const step of STEPS) step.run(S); }
+  // interactive のとき、国政選挙の投票の手前で止めて選挙ターン（28.9）を開く。止めたら false を返す。
+  // interactive でない（自動で進める道具）ときは止めずに最後まで進める
+  function end(S, opts = {}) { return run(S, 0, opts); }
+  function run(S, from, opts) {
+    for (let i = from; i < STEPS.length; i++) {
+      const step = STEPS[i];
+      if (opts.interactive && step.id === "elections" && !S.electionTurn) {
+        const kinds = Sim.electionTurn.due(S);
+        if (kinds.length) { Sim.electionTurn.open(S, i, kinds); return false; }
+      }
+      step.run(S);
+    }
+    S.electionTurn = null;
+    return true;
+  }
+  // 選挙ターンを終えたあと、止めたところから月末の処理を続ける
+  function resume(S) { const et = S.electionTurn; if (!et || !et.done) return false; return run(S, et.stepIdx, {}); }
   // 解散した月も、翌月の選挙の前に選挙戦の行動ができる
   function refreshCampaign(S) { if (S.schedule.pendingElection === "lower" && S.schedule.campaignFor !== "lower") { S.schedule.campaignFor = "lower"; } }
-  Sim.month = { STEPS, end, blocker, pendingVotes, segmentFit, playerSupport, refreshCampaign };
+  Sim.month = { STEPS, end, resume, blocker, pendingVotes, segmentFit, playerSupport, refreshCampaign };
 })();
