@@ -478,3 +478,6 @@ details.dres summary{cursor:pointer}
 .info .row span.up{color:var(--up)}.info .row span.down{color:var(--down)}
 .vfx{display:flex;flex-wrap:wrap;gap:4px 6px;margin:4px 0;font-size:12.5px}
 .vfx b{margin-right:4px}
+.vote-kv{margin:6px 0;display:grid;grid-template-columns:auto 1fr;gap:2px 12px}
+.vote-kv div{display:contents}.vote-kv dt{color:var(--mute);font-size:13px}.vote-kv dd{margin:0}
+.decide b.up{color:var(--up)}
