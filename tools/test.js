@@ -57,4 +57,17 @@ api.formGovernment(); assert.ok(api.S.government.coalition.length >= 1);
 assert.ok(api.proposeAmendment("upperSystem").includes("発議") || api.proposeAmendment("upperSystem").includes("要る"));
 assert.ok(api.runLocalElection().includes("統一地方選"));
 api.makeBudget({social:99}); assert.strictEqual(api.S.fiscal.draftBudget.social, 5);
+// 残りの相違：他党法案・連名・自党投票・参院採決・憲法・格差・地方初期値・保存
+api.newGame("center",{seed:11});
+assert.strictEqual(api.S.rivals[0].local.prefAssembly,1267); // 22.2 総務省2025-12-31
+const sysBill=api.startBill("pr"); assert.ok(sysBill&&sysBill.kind==="system"); // 7.3 判定値で採決
+assert.ok(Number.isFinite(api.billScore(api.S.rivals[0],sysBill)));
+api.setPlayerVote(sysBill.id,"no"); assert.strictEqual(sysBill.playerVote,"no"); // 9.5
+for(let i=0;i<4;i++)api.nextMonth();
+assert.ok(api.S.billHistory.some(b=>b.id===sysBill.id)); // 衆院→参院を経て決着
+api.newGame("center",{seed:12});
+for(let i=0;i<24;i++)api.nextMonth();
+assert.ok(api.S.bills.length+api.S.billHistory.length>0); // 7.6 他党・閣法
+assert.ok(api.courtVerdict("lower",1.5)==="合憲");
+assert.throws(()=>api.deserialize(JSON.stringify({version:1,state:{}})),/以前の版/); // 25.7
 console.log("all tests passed");

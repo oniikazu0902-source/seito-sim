@@ -89,7 +89,7 @@ function lockReason(a){
 }
 
 /* ---------- 状態 ---------- */
-const SAVE_KEY="seito-sim-save-v1";
+const SAVE_KEY="seito-sim-save-v2"; // 仕様 25.7
 const V={screen:"setup",tab:"desk",cat:"org",sub:"form",sel:null,form:null,dispatch:null,fresh:-1,confirmEnd:false,confirmReset:false,
  elec:null,laws:[],results:{},compass:{x:0,y:1},flash:{}};
 
@@ -99,10 +99,11 @@ function initForm(type="minsha"){
   axes:V.form?.axes||[50,50,50,50,50],touchedName:V.form?.touchedName,touchedShort:V.form?.touchedShort,mode:V.form?.mode||"founding",difficulty:V.form?.difficulty||"easy"};
 }
 function save(){
- try{if(S&&!S.over)localStorage.setItem(SAVE_KEY,JSON.stringify({S,segments,laws:V.laws,results:V.results}));else localStorage.removeItem(SAVE_KEY);}catch(e){}
+ try{if(S&&!S.over)localStorage.setItem(SAVE_KEY,serialize());else localStorage.removeItem(SAVE_KEY);}catch(e){}
 }
 function loadSave(){
- try{const d=JSON.parse(localStorage.getItem(SAVE_KEY)||"null");return d&&d.S?d:null;}catch(e){return null;}
+ try{const raw=localStorage.getItem(SAVE_KEY);if(!raw){if(localStorage.getItem("seito-sim-save-v1"))return {legacy:true};return null;}
+  const d=migrate(JSON.parse(raw));return {S:d.state,segments:d.segments};}catch(e){return {legacy:true};}
 }
 function snap(){return {support:S.support,attention:S.attention,trust:S.trust,members:S.members,funds:S.funds,union:S.union,youth:S.youth,elder:S.elder,branches:S.branches,candidates:S.candidates,local:S.local,upper:S.upper,lower:S.lower};}
 const MET=[["support","支持率",2,"pt"],["attention","注目",0,""],["trust","信頼",1,""],["members","党員",0,"人"],["funds","資金",0,"万円"],["union","労組",0,""],["youth","若年層",0,""],["elder","高齢層",0,""],["branches","支部",0,""],["candidates","候補者",0,"人"],["local","地方議員",0,"人"],["upper","参院",0,"議席"],["lower","衆院",0,"議席"]];
@@ -147,7 +148,7 @@ function setupHTML(){
  return `<main class="setup">
  <header class="setup-head"><div class="vert" aria-hidden="true">結党</div>
   <div><h1>党を立ち上げる</h1><p>2026年12月。既存の政党から離れた議員と新党を結成するか、議席0から始めるかを選べる。</p></div></header>
- ${sv?`<div class="resume"><div><small class="mut">前回の続き</small><br><b>${esc(sv.S.party)}</b>　${sv.S.year}年${sv.S.month}月　支持率${sv.S.support.toFixed(1)}%</div><button class="btn" data-act="resume">続きから遊ぶ</button></div>`:""}
+ ${sv?.legacy?`<div class="resume"><div>以前の版の保存データは読み込めません。新しく始めてください。</div></div>`:sv?`<div class="resume"><div><small class="mut">前回の続き</small><br><b>${esc(sv.S.party)}</b>　${sv.S.year}年${sv.S.month}月　支持率${sv.S.support.toFixed(1)}%</div><button class="btn" data-act="resume">続きから遊ぶ</button></div>`:""}
  <div class="rules">
   <div><b>2<small>回</small></b><span>月に動ける回数。使い切ったら月を締める</span></div>
   <div><b>毎年</b><span>12月に年次決算。2037年12月に総決算し、その後も続けられる</span></div>
@@ -208,7 +209,7 @@ function timelineHTML(){
 }
 function tabsHTML(){
  const T=[["desk","本部"],["party","党勢"],["diet","国会・他党"],["system","選挙制度"]];
- return `<nav class="tabs" role="tablist">${T.map(([k,n])=>`<button class="tab" role="tab" data-act="tab" data-k="${k}" aria-selected="${V.tab===k}">${n}${k==="system"&&S.bill?"<small>審議中</small>":""}</button>`).join("")}<span class="sp"></span>
+ return `<nav class="tabs" role="tablist">${T.map(([k,n])=>`<button class="tab" role="tab" data-act="tab" data-k="${k}" aria-selected="${V.tab===k}">${n}${k==="system"&&S.bills?.length?"<small>審議中</small>":""}</button>`).join("")}<span class="sp"></span>
  <button class="tab reset" data-act="reset">${V.confirmReset?"本当に最初から？もう一度押すと消えます":"最初から"}</button></nav>`;
 }
 function gameHTML(){
@@ -255,12 +256,14 @@ function paceVerdict(kind){
 }
 function upcomingElectionOf(kind){const e=electionSchedule.find(x=>x.kind===kind);if(!e)return null;const m=(e.year-S.year)*12+(e.month-S.month);return m>=1?m:null;}
 function billCardHTML(){
- if(!S.bill)return "";
- const b=S.bill,v=paceVerdict(b.kind);
- return `<section class="card billbox"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:6px"><h3>審議中の法案</h3><span class="meta">毎月進む</span></div>
- <h3>${esc(b.name)}</h3><div class="meter me" style="margin-top:8px"><i style="width:${clamp(b.progress,0,100)}%"></i></div>
- <p>進み具合 ${Math.round(b.progress)}%。成立は100%、0%以下で廃案。反対は約${b.opposition}議席分。</p><p><b>${v.t}</b></p></section>`;
-}
+ const bills=S.bills||[],offers=S.offers||[];
+ if(!bills.length&&!offers.length)return "";
+ const name=b=>esc(b.name||b.changes?.map(c=>LEVER_DEFS[c.lever].name).join("・")||"法案");
+ return `<section class="card billbox"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:6px"><h3>審議中の法案・申し入れ</h3></div>
+ ${offers.map(o=>`<p>${esc(o.from)}から${o.type==="cosponsor"?"連名の誘い":"申し入れ"}${o.needPlayer?"（連名がなければ出せない）":""} <button class="btn" data-act="offer" data-id="${o.id}" data-k="1">受ける</button> <button class="btn" data-act="offer" data-id="${o.id}" data-k="0">断る</button></p>`).join("")}
+ ${bills.map(b=>`<h3>${name(b)}</h3><p>${esc(b.sponsor==="player"?S.party:b.sponsor)}提出${b.cosponsors?.length?"・連名 "+esc(b.cosponsors.join("・")):""}／${b.stage==="upper"?"参院審議":b.stage==="override"?"再可決":"委員会・衆院審議"}（採決まであと${Math.max(0,b.voteAt-S.t)}か月）</p>
+ <p>自党の投票：${["yes","no","abstain"].map(v=>`<button class="btn" data-act="vote" data-id="${b.id}" data-k="${v}" aria-pressed="${b.playerVote===v}">${{yes:"賛成",no:"反対",abstain:"棄権"}[v]}</button>`).join(" ")}${b.playerVote==null?" <b>未定（決めるまで月を締められない）</b>":""}</p>`).join("")}
+ </section>`;}
 function vitalsHTML(){
  const ranked=[{n:"me",s:S.support},...S.rivals.map(r=>({n:r.name,s:r.support}))].sort((a,b)=>b.s-a.s);
  const rank=ranked.findIndex(x=>x.n==="me")+1;
@@ -408,10 +411,13 @@ function hemicycle(parties,{w=640,h=330,anim=false}={}){
   return `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${dot.toFixed(1)}" fill="${p.color}"${anim?` class="dot-in" style="animation-delay:${(i/pts.length*1.6).toFixed(2)}s"`:""}><title>${esc(p.name)}</title></circle>`;}).join("");
  return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="議席の配置">${circles}</svg>`;
 }
-function dietParties(){
- const list=[{name:S.short,seats:S.lower,color:ME,me:true,x:S.axes[0]},...S.rivals.map(r=>({name:r.name,seats:r.seats,color:pcol(r.name),x:r.axes[0]}))].filter(p=>p.seats>0);
+function dietParties(house="lower"){
+ const upper=house==="upper";
+ const list=[{name:S.short,seats:upper?(S.upperA+S.upperB):S.lower,color:ME,me:true,x:S.axes[0]},
+  ...S.rivals.map(r=>({name:r.name,seats:upper?(r.upperSeats??((r.upperA||0)+(r.upperB||0))):r.seats,color:pcol(r.name),x:r.axes[0]}))].filter(p=>p.seats>0);
  return list.sort((a,b)=>a.x-b.x);
 }
+function upperParties(){return dietParties("upper");}
 function legendHTML(list,dark){
  return `<div class="legend">${[...list].sort((a,b)=>b.seats-a.seats).map(p=>`<span class="${p.me?"me":""}"><i style="background:${p.color}"></i>${esc(p.me?p.name:sn(p.name))} ${p.seats}</span>`).join("")}</div>`;
 }
@@ -437,17 +443,20 @@ function compassSVG(){
  ${dots}${me}</svg>`;
 }
 function dietHTML(){
- const list=dietParties();const total=list.reduce((a,p)=>a+p.seats,0);
+ const list=dietParties("lower");const total=list.reduce((a,p)=>a+p.seats,0);
+ const ulist=upperParties();const utotal=ulist.reduce((a,p)=>a+p.seats,0);
  const partner=bestPartner();
  const rows=S.rivals.map(r=>({r,d:partyDistance(r),fav:favorability(r),aff:affinityBonus(r)})).sort((a,b)=>a.d-b.d);
  const opt=sel=>AXES.map((a,i)=>`<option value="${i}" ${i===sel?"selected":""}>${a.name}</option>`).join("");
- return `<div class="sec"><div class="sec-h"><h2>国会の勢力図</h2><span class="meta">現在 ${total}議席${S.lower===0?"（自党は議席なし）":""}</span></div>
+ return `<div class="sec"><div class="sec-h"><h2>衆院の勢力図</h2><span class="meta">現在 ${total}議席${S.lower===0?"（自党は議席なし）":""}</span></div>
  ${hemicycle(list)}${legendHTML(list)}${seatbarHTML(list,total)}</div>
+ <div class="sec"><div class="sec-h"><h2>参院の勢力図</h2><span class="meta">現在 ${utotal}議席（自党 ${S.upperA+S.upperB}議席）</span></div>
+ ${hemicycle(ulist)}${legendHTML(ulist)}${seatbarHTML(ulist,utotal)}</div>
  <div class="sec"><div class="sec-h"><h2>政党の位置</h2><span class="meta">円の大きさ = 支持率</span></div>
  <div class="compass-ctl"><label>横軸<select data-in="cx">${opt(V.compass.x)}</select></label><label>縦軸<select data-in="cy">${opt(V.compass.y)}</select></label></div>
  <div class="grid2" style="align-items:start"><div>${compassSVG()}<p class="note">点線は、他党協議で話し合う相手（${esc(sn(partner.name))}）への距離。</p></div>
- <div><table class="ptable"><thead><tr><th>政党</th><th>議席</th><th>支持</th><th>距離</th><th>好感度</th></tr></thead><tbody>
- ${rows.map(({r,d,fav,aff})=>`<tr><td><span class="dot" style="background:${pcol(r.name)}"></span>${esc(sn(r.name))}${r===partner?'<span class="rel next">協議の相手</span>':aff>=8?'<span class="rel near">近い</span>':aff<=-8?'<span class="rel far">反発</span>':""}</td><td>${r.seats}</td><td>${r.support.toFixed(1)}%</td><td>${d}</td><td>${fav}</td></tr>`).join("")}</tbody></table>
+ <div><table class="ptable"><thead><tr><th>政党</th><th>衆院</th><th>参院</th><th>支持</th><th>距離</th><th>好感度</th></tr></thead><tbody>
+ ${rows.map(({r,d,fav,aff})=>`<tr><td><span class="dot" style="background:${pcol(r.name)}"></span>${esc(sn(r.name))}${r===partner?'<span class="rel next">協議の相手</span>':aff>=8?'<span class="rel near">近い</span>':aff<=-8?'<span class="rel far">反発</span>':""}</td><td>${r.seats}</td><td>${r.upperSeats??((r.upperA||0)+(r.upperB||0))}</td><td>${r.support.toFixed(1)}%</td><td>${d}</td><td>${fav}</td></tr>`).join("")}</tbody></table>
  <p class="note" style="margin-top:8px">距離が近いほど、票を取り合いやすく、協力もしやすい。好感度は、その党の支持層が自党をどう見るか。</p></div></div></div>`;
 }
 
@@ -515,6 +524,7 @@ function exec(id){
  document.getElementById("dispatch")?.scrollIntoView({block:"nearest",behavior:"smooth"});
 }
 function closeMonth(){
+ if(pendingVotes().length){V.dispatch={tag:"採決",text:"未定の採決がある。自党の投票（賛成・反対・棄権）を決めてから月を締めてください。",events:[],chips:""};V.tab="desk";draw();return;}
  if(S.ap>0&&!V.confirmEnd){V.confirmEnd=true;draw();clearTimeout(closeMonth.t);closeMonth.t=setTimeout(()=>{V.confirmEnd=false;if(V.screen==="game")draw();},3500);return;}
  clearTimeout(closeMonth.t);
  const before=snap(),fromY=S.year,fromM=S.month;
@@ -555,7 +565,7 @@ const H={
  pickMode(d){V.form.mode=d.k;draw();},
  pickDiff(d){V.form.difficulty=d.k;draw();},
  start:startGame,
- resume(){const d=loadSave();if(!d)return;S=d.S;segments=d.segments;V.laws=d.laws||[];V.results=d.results||{};V.screen="game";V.tab="desk";V.dispatch={tag:"再開",text:S.log,events:[],chips:""};draw();window.scrollTo(0,0);},
+ resume(){const d=loadSave();if(!d||d.legacy)return;deserialize(localStorage.getItem(SAVE_KEY));V.laws=[];V.results={};V.screen="game";V.tab="desk";V.dispatch={tag:"再開",text:S.log,events:[],chips:""};draw();window.scrollTo(0,0);},
  tab(d){V.tab=d.k;V.confirmEnd=false;draw();},
  cat(d){V.cat=d.k;V.sel=null;draw();},
  sub(d){V.sub=d.k;V.sel=null;draw();},
@@ -564,6 +574,8 @@ const H={
  exec(d){exec(d.id);},
  close:closeMonth,
  reset(){if(!V.confirmReset){V.confirmReset=true;draw();setTimeout(()=>{V.confirmReset=false;if(V.screen==="game")draw();},4000);return;}toSetup();},
+ vote(d){setPlayerVote(d.id,d.k);save();draw();},
+ offer(d){respondOffer(d.id,d.k==="1");save();draw();},
  elecNext(){
   const r=V.elec.res;
   V.dispatch={tag:{bye:"補欠選挙",local:"統一地方選",upper:"参院選"}[r.kind],text:r.msg,events:[],chips:chipsHTML(V.elec.delta,{costFunds:true})};
