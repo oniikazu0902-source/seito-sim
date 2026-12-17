@@ -162,3 +162,20 @@ ok("補欠選挙は選挙区モデルに接続する", () => {
   assert.strictEqual(Sim.state.alive(S).reduce((a,id)=>a+S.parties[id].lower,0), totalBefore);
   if (rec.won) assert.ok(S.player.legislators.some(m=>m.district===rec.district));
 });
+ok("供託金の数え漏れがない", () => {
+  const S = Sim.state.newGame("minsha", { seed: 7 });
+  const cohort = Sim.elections.upperCohort(S);
+  const before = Sim.campaign.electionCost(S, "upper").pr;
+  S.player.legislators.push({ id: "test-upper-pr", name: "試験", house: "upper", upperCohort: cohort, upperDistrict: null, popularity: 50 });
+  assert.strictEqual(Sim.campaign.electionCost(S, "upper").pr, before + 1, "参院比例の現職も数える");
+  const S2 = Sim.state.newGame("minsha", { seed: 8 });
+  S2.player.prList = {}; S2.player.candidateList.forEach(c => { c.district = null; });
+  S2.player.legislators = S2.player.legislators.filter(m => m.house !== "lower");
+  const districts = Sim.elections.buildDistricts(S2);
+  assert.strictEqual(Sim.campaign.prWinners(S2, districts[0].block, [], 3).length, 0, "名簿にない候補者は自動で当選しない");
+  const S3 = Sim.state.newGame("minsha", { seed: 9 });
+  S3.player.candidateList = []; const sup = S3.parties.player.support, funds = S3.player.funds;
+  Sim.elections.byeElection(S3);
+  assert.strictEqual(S3.parties.player.support, sup, "候補者なしでは支持率が動かない");
+  assert.strictEqual(S3.player.funds, funds, "候補者なしでは費用がかからない");
+});

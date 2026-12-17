@@ -388,7 +388,9 @@
     const cands = Sim.state.rivals(S).filter(id => S.parties[id].lower > 0).map(id => ({ party: id, name: fakeName(`${d.id}:${id}:bye:${S.t}`), quality: 1 }));
     if (candidate) cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d), bonus: Sim.campaign.bonus(S, d.id) });
     delete S.districtState[d.id]; // 空席のため現職ボーナスなし
+    if (candidate) Sim.partyFinance.spend(S, Data.TUNING.DEPOSIT_SMD + Data.TUNING.KOUNIN, "election");
     const r = runDistrict(S, d, cands, { noise: true });
+    if (candidate) { const me = r.candidates.find(c => c.party === "player"); if (me && me.votes >= r.valid / 10) Sim.partyFinance.earn(S, Data.TUNING.DEPOSIT_SMD, "refund"); }
     const winner = r.candidates[0], won = winner.party === "player";
     S.parties[incumbent].lower--; S.parties[incumbent].lowerSmd = Math.max(0, S.parties[incumbent].lowerSmd - 1);
     S.parties[winner.party].lower++; S.parties[winner.party].lowerSmd++;
@@ -398,7 +400,7 @@
       S.player.candidateList = S.player.candidateList.filter(c => c.id !== candidate.id);
       S.player.legislators.push(candidate); S.player.byeCandidateId = null;
       S.parties.player.support += 1.1; S.player.members += 3300;
-    } else S.parties.player.support += .35;
+    }
     Sim.people.syncCount(S);
     const rec = { kind: "bye", t: S.t, district: d.id, pref: d.pref, incumbent, winner: winner.party, won, candidate: candidate?.name || null, districts: [r], parties: {} };
     S.electionLog.push(rec);

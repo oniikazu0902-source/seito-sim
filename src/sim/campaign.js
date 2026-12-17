@@ -60,12 +60,7 @@
     for (const id of Object.keys(where)) if (!list.some(e => e.id === id) && !ex.includes(id)) { const p = personById(S, id); if (p) list.push({ id, rank: 1, p, auto: true }); }
     // 比例単独の現職も名簿に入る
     for (const m of P(S).legislators) if (m.house === "lower" && m.seatType === "pr" && m.prBlock === block && !m.district && !list.some(e => e.id === m.id) && !ex.includes(m.id)) list.push({ id: m.id, rank: 1, p: m, auto: true });
-    // 足りなければ、どこにも配置していない候補者を比例単独で載せる（名簿が空で議席を失わないように）
-    if (opts.fillTo && list.length < opts.fillTo) for (const c of P(S).candidateList) {
-      if (list.length >= opts.fillTo) break;
-      if (c.district || c.upperDistrict || c.upperPr || opts.used.has(c.id) || list.some(e => e.id === c.id) || ex.includes(c.id) || Object.values(P(S).prList).some(l => l.some(e => e.id === c.id))) continue;
-      list.push({ id: c.id, rank: 99, p: c, fill: true }); opts.used.add(c.id);
-    }
+    // 名簿に載せていない候補者は自動で載せない（供託金を払っていない候補者が当選しないように）
     const out = list.map(e => { const w = where[e.id]; return { id: e.id, name: e.p.name, rank: e.rank, kind: e.fill ? "fill" : w ? "dual" : e.p.house === "lower" ? "incumbent" : "single", district: w?.district || null, ratio: w ? (w.won ? null : w.ratio) : null, wonDistrict: !!(w && w.won), auto: !!e.auto }; });
     // 同じ順位の重複立候補者は、惜敗率の高い順
     out.sort((a, b) => a.rank - b.rank || (b.ratio ?? (b.kind === "dual" ? 0 : 101)) - (a.ratio ?? (a.kind === "dual" ? 0 : 101)));
@@ -105,7 +100,7 @@
       dual = lists.filter(e => personById(S, e.id)?.district).length;
     } else {
       smd = sum(Object.values(upperPlacement(S)).map(x => x.length));
-      pr = P(S).candidateList.filter(c => c.upperPr).length;
+      pr = P(S).candidateList.filter(c => c.upperPr).length + P(S).legislators.filter(m => m.house === "upper" && m.upperCohort === Sim.elections.upperCohort(S) && !m.upperDistrict).length;
     }
     return { cost: smd * (T.DEPOSIT_SMD + T.KOUNIN) + pr * T.DEPOSIT_PR + dual * (T.DEPOSIT_PR / 2) + Math.round(S.parties.player.support * T.CAMPAIGN_PER_SUPPORT), smd, pr };
   }
