@@ -414,7 +414,7 @@ function formGovernment(){ // 14.1-14.3 第一党起点、受け入れ判定で�
  const cands=parties.slice(1).sort((a,b)=>vecDist(first.axes,a.axes)-vecDist(first.axes,b.axes));
  for(const r of cands){if(seats>=S.quota/2)break;
   const posts={};[...coalition,r.name].forEach(n=>{const st=n===S.short?S.lower:(S.rivals.find(x=>x.name===n)?.seats||0);posts[n]=Math.round(19*st/Math.max(1,seats+r.seats));});
-  const accept=r.me?true:coalitionUtility(r,[...coalition,r.name],first.name,posts)>-0.25;
+  const accept=r.me?(vecDist(first.axes,S.axes)<70&&S.trust>=35):coalitionUtility(r,[...coalition,r.name],first.name,posts)>0;
   if(accept){coalition.push(r.name);seats+=r.seats;}}
  const posts={};coalition.forEach(n=>{const st=n===S.short?S.lower:(S.rivals.find(x=>x.name===n)?.seats||0);posts[n]=Math.round(19*st/Math.max(1,seats));});
  S.government={pm:first.name,coalition,satisfaction:Object.fromEntries(coalition.map(n=>[n,60])),posts};
