@@ -202,6 +202,8 @@
   function closeMonth() {
     const s = S(), bl = Sim.month.blocker(s);
     if (bl) { V.tab = "desk"; UI.c.draw(); return; }
+    // 28.9 選挙の月は、締める前に点検の画面を出す
+    if (s.schedule.campaignFor && V.prepOk !== s.t) { V.sheet = { kind: "electionPrep" }; UI.c.draw(); return; }
     if (s.ap > 0 && !V.confirmEnd) { V.confirmEnd = true; UI.c.draw(); clearTimeout(closeMonth.t); closeMonth.t = setTimeout(() => { V.confirmEnd = false; if (V.screen === "game") UI.c.draw(); }, 3500); return; }
     const before = snap(s);
     Sim.month.end(s);

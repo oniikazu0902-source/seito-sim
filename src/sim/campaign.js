@@ -93,7 +93,7 @@
   }
 
   // 29.4 供託金と公認料
-  function payDeposits(S, kind) {
+  function electionCost(S, kind) {
     const T = Data.TUNING;
     let smd = 0, pr = 0;
     if (kind === "lower") {
@@ -103,7 +103,10 @@
       smd = sum(Object.values(upperPlacement(S)).map(x => x.length));
       pr = P(S).candidateList.filter(c => c.upperPr).length;
     }
-    const cost = smd * (T.DEPOSIT_SMD + T.KOUNIN) + pr * T.DEPOSIT_PR + Math.round(S.parties.player.support * T.CAMPAIGN_PER_SUPPORT);
+    return { cost: smd * (T.DEPOSIT_SMD + T.KOUNIN) + pr * T.DEPOSIT_PR + Math.round(S.parties.player.support * T.CAMPAIGN_PER_SUPPORT), smd, pr };
+  }
+  function payDeposits(S, kind) {
+    const { cost, smd, pr } = electionCost(S, kind);
     Sim.partyFinance.spend(S, cost, "election");
     S.log.push({ type: "electionCost", amount: cost, smd, pr });
   }
@@ -215,11 +218,49 @@
     }
     return { ok: true, placed };
   }
+  // 28.9 選挙前の点検。月を締める前に画面で見せる。状態は変えない
+  // 返り値：{ kind, seats, cost, items: [{ level: "ok"|"warn"|"bad", text, fix }] }
+  function readiness(S, kind) {
+    const items = [], add = (level, text, fix = null) => items.push({ level, text, fix });
+    const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr);
+    let seats = 0;
+    if (kind === "lower") {
+      const fc = Sim.elections.forecastLower(S), res = fc.res;
+      seats = res.parties.player.smd + res.parties.player.pr;
+      const placed = Object.keys(lowerPlacement(S, res.districts)).length;
+      const inList = new Set(Object.values(P(S).prList).flat().map(e => e.id));
+      const idle = free.filter(c => !inList.has(c.id));
+      add(placed ? "ok" : "bad", placed ? `選挙区に${placed}人を立てている（予想 選挙区${res.parties.player.smd}議席）` : "選挙区に1人も立てていない", placed ? null : "autoPlace");
+      if (idle.length) add("warn", `選挙区にも比例名簿にも載せていない候補者が${idle.length}人いる`, "autoPlace");
+      let spare = idle.length;
+      for (const b of res.blocks) {
+        const n = b.parties.player?.seats || 0; if (!n) continue;
+        const have = prListView(S, b.id, res.districts).filter(e => !e.wonDistrict).length;
+        if (have >= n) continue;
+        const lack = n - have, take = Math.min(lack, spare); spare -= take;
+        if (take === lack) add("warn", `比例${b.name}：予想${n}議席に名簿が${have}人。足りない${lack}人は、配置していない候補者が自動で載る`, "campaign");
+        else add("bad", `比例${b.name}：予想${n}議席に名簿が${have}人。候補者が足りず、${lack - take}議席を失う見込み`, "campaign");
+      }
+    } else {
+      const fc = Sim.elections.forecastUpper(S), prSeats = fc.res.blocks[0]?.parties.player?.seats || 0;
+      seats = fc.seats;
+      const ds = Object.keys(upperPlacement(S)).length;
+      const prN = upperPrWinners(S, 99).length;
+      add(ds ? "ok" : "warn", ds ? `選挙区に${ds}か所で候補を立てている` : "参院の選挙区に1人も立てていない", ds ? null : "campaign");
+      if (prN >= prSeats) add("ok", `比例名簿は${prN}人（予想${prSeats}議席）`);
+      else add("bad", `比例名簿が${prN}人で、予想${prSeats}議席に足りない。足りない${prSeats - prN}議席を失う見込み`, "upAuto");
+    }
+    const { cost } = electionCost(S, kind), funds = P(S).funds;
+    const yen = n => { n = Math.round(n); return n >= 10000 ? `${Math.floor(n / 10000)}億${n % 10000 ? (n % 10000).toLocaleString("ja-JP") + "万" : ""}円` : `${n.toLocaleString("ja-JP")}万円`; };
+    add(funds >= cost ? "ok" : "bad", funds >= cost ? `選挙費用の見込みは${yen(cost)}。資金${yen(funds)}で足りる` : `選挙費用の見込みは${yen(cost)}。資金${yen(Math.max(0, funds))}では足りず、足りない分は借入になる`);
+    if (S.ap > 0) add("warn", `行動枠が${S.ap}つ残っている。選挙戦の行動（党首の全国遊説など）に使える`, "desk");
+    return { kind, seats, cost, items };
+  }
   // 28.6 選挙戦の行動の効果
   function boost(S, ids, pct, capPct = 99) {
     const b = P(S).campaignBoost = P(S).campaignBoost || {};
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
     for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
   }
-  Sim.campaign = { prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, boost, personById, cap };
+  Sim.campaign = { readiness, electionCost, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, boost, personById, cap };
 })();

@@ -85,7 +85,10 @@
   ];
   function runElections(S) {
     const { m, y } = ym(S.t), kinds = [];
-    if (S.schedule.pendingElection) { kinds.push(S.schedule.pendingElection); S.schedule.pendingElection = null; }
+    // 13.2 解散した翌月の月末に投票する。月末の処理の中で解散したとき（他党の首相）は、まだ投票しない
+    const dissolvedNow = S.schedule.pendingElection && S.schedule.dissolvedAt >= S.t;
+    if (S.schedule.pendingElection && !dissolvedNow) { kinds.push(S.schedule.pendingElection); S.schedule.pendingElection = null; }
+    else if (dissolvedNow) { /* 来月の月末に投票する */ }
     else if (S.t >= S.schedule.lowerElection) kinds.push("lower");
     if (m === 7 && y >= 2028 && (y - 2028) % 3 === 0) kinds.push("upper");
     if (Sim.local.isUnified(S)) kinds.push("local");
