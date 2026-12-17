@@ -1,6 +1,44 @@
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const rnd=(a,b)=>a+Math.random()*(b-a);
+// 仕様 25.5 mulberry32。状態は S.rng に持つ。
+function rngNext(){if(!S)return Math.random();S.rng=(S.rng+0x6D2B79F5)>>>0;let t=S.rng;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;}
+const rnd=(a,b)=>a+rngNext()*(b-a);
+const TUNING={VOTE_POLICY_WEIGHT:0.60,VOTE_SYSTEM_WEIGHT:0.25,VOTE_FAV_WEIGHT:0.15,SUPPORT_REVERSION:0.10,SUPPORT_GAIN_SCALE:0.85,RIVAL_REVERSION:0.04}; // 仕様 9.3, 18.3, 25.8
+// 仕様 7.2 政策の水準。v/w は [経済,社会,外交,組織,戦略]。
+const LEVER_DEFS={
+ minWage:{name:"最低賃金",value:1121,min:900,max:2000,step:50,v:[20,45,50,50,50],w:[1,.1,0,0,0],budget:0,salience:.6},
+ vatStd:{name:"消費税率（標準）",value:10,min:0,max:20,step:1,v:[65,55,50,50,50],w:[.9,.1,0,0,0],budget:2.5,salience:.7},
+ vatFood:{name:"消費税率（食料品）",value:8,min:0,max:10,step:2,v:[65,55,50,50,50],w:[.9,.1,0,0,0],budget:1.2,salience:.6},
+ taxWall:{name:"年収の壁",value:160,min:103,max:250,step:10,v:[60,50,50,50,50],w:[.9,.1,0,0,0],budget:-.7,salience:.6}, // 仮
+ gasTax:{name:"ガソリン税の上乗せ",value:0,min:0,max:25.1,step:25.1,v:[55,55,50,50,50],w:[.7,.1,0,0,0],budget:1,salience:.5}, // 仮
+ socialIns:{name:"社会保険料率",value:30,min:20,max:35,step:1,v:[30,55,50,50,50],w:[.9,.1,0,0,0],budget:2,salience:.5}, // 仮
+ childBen:{name:"子育て給付",value:3,min:0,max:10,step:.5,v:[30,55,50,50,50],w:[.8,.3,0,0,0],budget:-.5,salience:.6},
+ eduFree:{name:"教育無償化の範囲",value:1,min:0,max:3,step:1,v:[35,40,50,50,50],w:[.8,.3,0,0,0],budget:-1.5,salience:.5},
+ defense:{name:"防衛費（GDP比）",value:2,min:1,max:3.5,step:.1,v:[60,60,70,50,50],w:[.3,.2,.9,0,0],budget:-.6,salience:.5}, // 仮
+ immigrant:{name:"外国人労働者の受け入れ枠",value:100,min:50,max:200,step:10,v:[70,30,40,50,50],w:[.8,.6,.3,0,0],budget:0,salience:.6},
+ nuclear:{name:"原発の稼働基数",value:14,min:0,max:33,step:2,v:[65,60,50,50,50],w:[.8,.3,0,0,0],budget:0,salience:.5}, // 仮
+ donation:{name:"企業・団体献金の規制",value:0,min:0,max:2,step:1,v:[45,45,50,90,50],w:[.2,.1,0,.9,0],budget:0,salience:.5},
+ surname:{name:"選択的夫婦別姓",value:0,min:0,max:1,step:1,v:[50,15,50,50,50],w:[0,1,0,0,0],budget:0,salience:.4},
+ samesex:{name:"同性婚",value:0,min:0,max:1,step:1,v:[50,10,50,50,50],w:[0,1,0,0,0],budget:0,salience:.4},
+ spyLaw:{name:"防諜法制",value:0,min:0,max:1,step:1,v:[50,80,85,50,50],w:[0,.6,.9,0,0],budget:0,salience:.4},
+ digital:{name:"行政のデジタル化",value:1,min:0,max:3,step:1,v:[60,35,50,85,85],w:[.3,.3,0,.6,.6],budget:-.2,salience:.4}
+};
+// 仕様 4.3 制度観 base / 7.3 制度効果 e
+const PARTY_BASE={"自由民主党":.85,"日本維新の会":.75,"立憲民主党":.55,"国民民主党":.35,"公明党":.15,"れいわ新選組":.15,"日本共産党":.05,"参政党":.2,"日本保守党":.2,"チームみらい":.25,"無所属・その他":.7,"無所属":.7,"減税日本・ゆうこく連合":.45,"社会民主党":.05};
+const SYSTEM_E={pr:-.8,mid:-.5,renyo:-.6,runoff:.3,heiyo:-.5,sainte:-.6,unified:-.4,nationwide:-.5,parallel:.6,quotaUp:-.3,quotaDown:.3,quotaPop:0,quotaDownSMD:-.4,quotaDownPR:.7,quotaDown10:.5,abolishSMD:-1,abolishPR:1,restoreParallel:.3,restoreRenyo:-.3,restoreHeiyo:-.3,prRatioUp:-.5,prRatioDown:.5,submitRelax:-.6,submitStrict:.6};
+function weightedDistance(p,v,w){let num=0,den=0;for(let i=0;i<5;i++){if(!w[i])continue;num+=w[i]*(p[i]-v[i])**2;den+=w[i];}return den?Math.sqrt(num/den):0;}
+function agreement(p,v,w){return 1-weightedDistance(p,v,w)/100;} // 仕様 9.1
+function allocate(votes,seats,method){ // 仕様 12.2 ドント式/修正サンラグ式
+ const out=votes.map(()=>0);const div=n=>method==="sainte"?(n===0?1.4:2*n+1):n+1;
+ for(let s=0;s<seats;s++){let best=0,bv=-1;votes.forEach((v,i)=>{const q=v/div(out[i]);if(q>bv){bv=q;best=i;}});out[best]++;}
+ return out;}
+function fiscalHealth(f){ // 仕様 8.4
+ const spend=Object.values(f.spend).reduce((a,v)=>a+v,0),rev=f.revenue.income+f.revenue.corp+f.revenue.vat+f.revenue.otherTax;
+ const pb=(rev+f.revenue.nonTax-(spend-f.spend.debtService))/f.gdp*100,debtRatio=f.debt/f.gdp*100,serviceRatio=f.spend.debtService/rev*100;
+ return clamp(60+8*pb-.15*(debtRatio-180)-.8*Math.max(0,serviceRatio-30),0,100);}
+function defaultFiscal(){return {spend:{social:38.3,child:5.6,defense:8.7,public:6.1,industry:3,localTax:19,other:6.6,debtService:28.2},revenue:{income:22.7,corp:19.2,vat:24.9,otherTax:11.6,nonTax:8.7,bonds:28.6},gdp:620,debt:1130,avgRate:.8,confidence:55,health:55,draftBudget:null};} // 仕様 8.1 仮
+function defaultIndicators(){return {tfr:1.15,growth:.8,realWage:-.5,inflation:2.5,unemployment:2.5,longRate:1.5,turnout:55};} // 仕様 15.1 仮
+
 let S=null;
 const presets={
  minsha:{axes:[40,45,40,25,45],name:"民主社会党",short:"民社党",desc:"民主社会主義。左右の全体主義を排し、現場で働く人から豊かになる。",support:0.8,trust:55,union:35,youth:30,elder:25},
@@ -20,14 +58,59 @@ function newGame(key,opts={}){
  const party=(opts.name||"").trim()||p.name;
  const short=(opts.short||"").trim()||p.short;
  const leader=(opts.leader||"").trim()||"党首";
- S={key,party,short,leader,axes:p.axes||[50,50,50,50,50],year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:3000,branches:3,attention:20,
- lower:0,lowerSMD:0,lowerPR:0,upper:0,local:0,candidates:10,female:32,avgAge:48,incumbent:12,election:{district:"single",ballot:"single",allocation:"dhondt",linkage:"parallel",unifiedList:false,districtCount:289,magnitude:1,prRatio:176/465},quota:465,upperElections:0,bill:null,systemStance:"multi",history:[p.support],rivals:baseRivals(),union:p.union,youth:p.youth,elder:p.elder,policy:0,transparency:false,dpp:0,flags:{},log:"結党宣言を行った。政権を目指して、組織と支持を広げていく。",over:false};
+ const difficulty=opts.difficulty||"easy",mode=opts.mode||"founding";
+ const rivals=baseRivals(difficulty);
+ const axes=p.axes||[50,50,50,50,50];
+ let lower=0,upperA=0,upperB=0;
+ if(mode==="founding"){ // 仕様 2.1 離党元は路線に最も近い党
+  const from=[...rivals].sort((a,b)=>vecDist(axes,a.axes)-vecDist(axes,b.axes))[0];
+  lower=6;upperA=2;upperB=1;from.seats-=6;from.upperA-=2;from.upperB-=1;from.upperSeats-=3;}
+ S={version:2,key,party,short,leader,axes:[...axes],manifesto:[...axes],difficulty,mode,seed:opts.seed??1,rng:(opts.seed??1)>>>0,t:0,year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:difficulty==="hard"?2000:3000,branches:3,attention:20,
+ lower,lowerSMD:lower,lowerPR:0,upper:upperA+upperB,upperA,upperB,local:0,governors:0,mayors:0,localPower:10,candidates:10,female:32,avgAge:48,incumbent:12,
+ election:{district:"single",ballot:"single",allocation:"dhondt",linkage:"parallel",unifiedList:false,districtCount:289,magnitude:1,prRatio:176/465},quota:465,
+ upperElection:{districtSeats:74,prSeats:50,goku:true,specialFrame:true,system:"standard",allocation:"dhondt"},
+ upperElections:0,bill:null,bills:[],billHistory:[],dealsList:[],offers:[],systemStance:"multi",history:[p.support],rivals,union:p.union,youth:p.youth,elder:p.elder,policy:0,transparency:false,transparencyAt:-99,dpp:0,deals:0,flags:{},
+ levers:Object.fromEntries(Object.entries(LEVER_DEFS).map(([k,d])=>[k,{value:d.value,salience:d.salience,lastChanged:null,pendingFx:[]}])),
+ fiscal:defaultFiscal(),indicators:defaultIndicators(),government:{pm:difficulty==="hard"?"日本維新の会":"公明党",coalition:difficulty==="hard"?["自由民主党","日本維新の会"]:["自由民主党","公明党"],satisfaction:{},posts:{}},
+ courts:{gapLower:2.06,gapUpper:3.13,pending:[],correction:null},constitution:{amended:[],pending:null,cooldown:{}},
+ segBonus:{},actionHistory:{},cabinet:null,review:null,prefAssembly:0,muniAssembly:0,dissolutionMood:0,dissolutionWind:0,trialBalloonAt:-99,pmMonths:0,coalitionMonths:0,budget:null,supplementary:null,pendingElection:null,mobilizedFor:null,customDraft:null,dealSeq:0,billSeq:0,offerSeq:0,lastDealWith:{},indicatorFx:[],log:"結党宣言を行った。政権を目指して、組織と支持を広げていく。",over:false};
+ S.fiscal.health=fiscalHealth(S.fiscal);
+ S.flagship=Object.entries(LEVER_DEFS).map(([k,d])=>({lever:k,dir:agreement(axes,d.v,d.w)>=.5?1:-1,score:Math.abs(agreement(axes,d.v,d.w)-.5)})).sort((a,b)=>b.score-a.score).slice(0,2).map(({lever,dir})=>({lever,dir}));
 }
-function baseRivals(){return [
- {name:"自由民主党",stance:"two",axes:[65, 70, 35, 45, 40],support:28.5,seats:196},{name:"立憲民主党",stance:"two",axes:[35, 30, 45, 40, 35],support:11.5,seats:148},{name:"日本維新の会",stance:"two",axes:[75, 55, 45, 65, 60],support:8.5,seats:38},
- {name:"国民民主党",stance:"multi",axes:[50, 45, 40, 35, 55],support:7.5,seats:28},{name:"公明党",stance:"multi",axes:[45, 55, 40, 20, 30],support:4.5,seats:24},{name:"れいわ新選組",stance:"multi",axes:[15, 20, 55, 70, 75],support:3.5,seats:9},
- {name:"日本共産党",stance:"multi",axes:[10, 15, 60, 30, 35],support:3.0,seats:8},{name:"参政党",stance:"multi",axes:[45, 85, 80, 70, 80],support:3.2,seats:3},{name:"日本保守党",stance:"multi",axes:[60, 90, 85, 75, 70],support:1.8,seats:3},{name:"チームみらい",stance:"multi",axes:[60, 35, 45, 90, 85],support:1.2,seats:1},{name:"無所属・その他",stance:"multi",axes:[50, 50, 50, 50, 50],support:1.5,seats:7}
-];}
+function enrichRival(r){
+ r.base=PARTY_BASE[r.name]??0.3;r.smdShare=r.seats?clamp(r.base,0,1):0;r.upperSmdShare=.6;
+ r.stance=clamp(.7*r.base+.3*r.smdShare,r.base-.15,r.base+.15);
+ r.upperA=r.upperA||0;r.upperB=r.upperB||0;r.upperSeats=r.upperA+r.upperB;
+ r.favDelta=0;r.trustInUs=.7;r.flagship=r.flagship||[];r.coalitionSat=60;
+ r.local=r.local||{prefAssembly:Math.round(r.seats*2),muniAssembly:Math.round(r.seats*25),governors:0,mayors:Math.round(r.seats),localPower:clamp(r.seats/4,0,80)}; // 仮
+ return r;}
+function baseRivals(difficulty="easy"){
+ const easy=[
+ {name:"自由民主党",axes:[65,70,35,45,40],support:28.5,seats:196,upperA:56,upperB:57,ruling:true},
+ {name:"立憲民主党",axes:[35,30,45,40,35],support:11.5,seats:148,upperA:21,upperB:21},
+ {name:"日本維新の会",axes:[75,55,45,65,60],support:8.5,seats:38,upperA:10,upperB:10},
+ {name:"国民民主党",axes:[50,45,40,35,55],support:7.5,seats:28,upperA:6,upperB:6},
+ {name:"公明党",axes:[45,55,40,20,30],support:4.5,seats:24,upperA:13,upperB:14,ruling:true},
+ {name:"れいわ新選組",axes:[15,20,55,70,75],support:3.5,seats:9,upperA:3,upperB:3},
+ {name:"日本共産党",axes:[10,15,60,30,35],support:3,seats:8,upperA:5,upperB:6},
+ {name:"参政党",axes:[45,85,80,70,80],support:3.2,seats:3,upperA:1,upperB:2},
+ {name:"日本保守党",axes:[60,90,85,75,70],support:1.8,seats:3,upperA:0,upperB:1},
+ {name:"チームみらい",axes:[60,35,45,90,85],support:1.2,seats:1,upperA:0,upperB:1},
+ {name:"無所属・その他",axes:[50,50,50,50,50],support:1.5,seats:7,upperA:4,upperB:4}];
+ const hard=[
+ {name:"自由民主党",axes:[65,70,35,45,40],support:34,seats:316,upperA:50,upperB:50,ruling:true},
+ {name:"公明党",axes:[45,55,40,20,30],support:6,seats:27,upperA:10,upperB:11},
+ {name:"立憲民主党",axes:[35,30,45,40,35],support:8,seats:22,upperA:19,upperB:20},
+ {name:"日本維新の会",axes:[75,55,45,65,60],support:8,seats:36,upperA:9,upperB:10,ruling:true},
+ {name:"国民民主党",axes:[50,45,40,35,55],support:7,seats:28,upperA:12,upperB:13},
+ {name:"参政党",axes:[45,85,80,70,80],support:5,seats:15,upperA:7,upperB:8},
+ {name:"チームみらい",axes:[60,35,45,90,85],support:3,seats:11,upperA:1,upperB:1},
+ {name:"日本共産党",axes:[10,15,60,30,35],support:2,seats:4,upperA:3,upperB:4},
+ {name:"れいわ新選組",axes:[15,20,55,70,75],support:1.5,seats:1,upperA:2,upperB:3},
+ {name:"減税日本・ゆうこく連合",axes:[60,55,55,55,50],support:1,seats:1,upperA:0,upperB:0},
+ {name:"無所属",axes:[50,50,50,50,50],support:1.5,seats:4,upperA:3,upperB:4}];
+ return (difficulty==="hard"?hard:easy).map(enrichRival);
+}
 // axes=[経済,社会,外交,組織,戦略]。0〜100。
 function customPreset(axes=[50,50,50,50,50]){
  const [econ,soc,dip,org,media]=axes;
@@ -72,9 +155,9 @@ const actions=[
  {id:"union",name:"労組回り",desc:"民間労組の現役世代と関係を作る。",cost:50,run(){S.union+=7;S.members+=Math.round(rnd(60,180));return "民間労組を回った。働く人の声を聞く姿勢が評価された。"}},
  {id:"policy",name:"看板政策を発表",desc:"自分の看板政策を打ち出す。",cost:120,run(){S.policy++;S.youth+=8;S.support+=rnd(.1,.25);S.elder-=2;return "看板政策を発表した。関心が高まったが、財源や実現可能性への疑問も出た。"}},
  {id:"fund",name:"個人寄付を募る",desc:"ネットで小口寄付を集める。",cost:0,run(){const g=Math.round((S.support*260+S.trust*8)*rnd(.7,1.3));S.funds+=g;return `個人寄付サイトで${g.toLocaleString()}万円が集まった。`}},
- {id:"branch",name:"地域支部を作る",desc:"労組現役世代を中心に組織を広げる。",cost:300,run(){S.branches=clamp(S.branches+Math.round(rnd(1,3)),0,47);S.members+=Math.round(rnd(200,500));return "地域支部を増やした。地方選と国政選の足場が広がった。"}},
- {id:"transparency",name:"政治資金を丸見えにする",desc:"寄付と支出を公開し、不信感を排除する。",cost:150,run(){S.transparency=true;S.trust+=10;S.attention+=5;return "政治資金の公開を進めた。透明性が信頼につながった。"}},
- {id:"candidates",name:"候補者を増やす",desc:"小選挙区に立てる候補者を増やす。擁立が少ないと議席は伸びない。",cost:400,run(){const n=Math.round(rnd(8,20));S.candidates=clamp(S.candidates+n,0,289);return `候補者を${n}人増やし、合計${S.candidates}人になった。`}},
+ {id:"branch",name:"地域支部を作る",desc:"労組現役世代を中心に組織を広げる。",cost:300,run(){S.branches=clamp(S.branches+1,0,47);S.members+=Math.round(rnd(200,500));return "地域支部を増やした。地方選と国政選の足場が広がった。"}},
+ {id:"transparency",name:"政治資金を丸見えにする",desc:"寄付と支出を公開し、不信感を排除する。",cost:150,run(){const first=!S.transparency;S.transparency=true;S.trust+=first?10:2;S.attention+=5;return "政治資金の公開を進めた。透明性が信頼につながった。"}},
+ {id:"candidates",name:"候補者を増やす",desc:"小選挙区に立てる候補者を増やす。擁立が少ないと議席は伸びない。",cost:400,run(){const n=Math.round(rnd(4,10));S.candidates=clamp(S.candidates+n,0,Math.min(289,S.branches*10));return `候補者を${n}人増やし、合計${S.candidates}人になった。`}},
  {id:"recruit",name:"候補者をネット公募",desc:"国政候補を募集し、落ちた人にもフォローを入れる。",cost:200,run(){S.attention+=6;S.members+=Math.round(rnd(150,420));S.trust+=3;return "候補者公募を行った。応募者への連絡と地域活動への案内も行った。"}},
  {id:"sns",name:"SNSで直接訴える",desc:"既存メディアを通さず、動画とライブ配信で支持を広げる。",cost:60,run(){S.attention+=12;S.youth+=5;S.support+=rnd(.08,.28);S.trust+=rnd(-2,2);return "SNSで直接訴えた。既存政党に飽きた無党派層に届いた。"}},
  {id:"tour",name:"全国行脚",desc:"地方を回り、集会と対話で地域の信頼を作る。ティサ型の戦い方。",cost:250,run(){S.branches=clamp(S.branches+1,0,47);S.elder+=4;S.support+=rnd(.08,.2);S.members+=Math.round(rnd(200,520));return "全国行脚を行った。地方の集会で、直接話を聞く姿勢が評価された。"}},
@@ -109,10 +192,22 @@ const actions=[
  {id:"prRatioUp",name:"比例の割合を増やす法案を出す",desc:"比例代表の枠を増やす。審議で割合が調整される。",cost:150,run(){startBill("prRatioUp");return "比例の割合を増やす法案を出した。";}},
  {id:"prRatioDown",name:"比例の割合を減らす法案を出す",desc:"比例代表の枠を減らす。審議で割合が調整される。",cost:150,run(){startBill("prRatioDown");return "比例の割合を減らす法案を出した。";}},
  {id:"quotaDown10",name:"議員定数を1割減らす法案を出す",desc:"身を切る改革として訴える。他党の反発は強い。",cost:200,run(){startBill("quotaDown10");return "議員定数を1割減らす法案を出した。";}},
- {id:"dpp",name:"他党と協議",desc:"支持層の好感度が高い政党と、選挙協力や票割りを話し合う。",cost:40,run(){const r=bestPartner();const fav=favorability(r);S.dpp++;S.union+=3;shiftFavorability(r,6);for(const o of S.rivals)if(o!==r&&partyDistance(o)>55)shiftFavorability(o,-1);
+ {id:"dpp",name:"他党と協議",desc:"支持層の好感度が高い政党と、選挙協力や票割りを話し合う。",cost:40,run(){const r=bestPartner();const fav=favorability(r);S.dpp++;S.deals=S.dpp;S.union+=3;shiftFavorability(r,6);for(const o of S.rivals)if(o!==r&&partyDistance(o)>55)shiftFavorability(o,-1);
   if(fav>=60){S.trust+=2;S.support+=rnd(.03,.1);return `${r.name}と協議した。支持層の好感度${fav}で、党幹部も協力に前向きだった。票割りの話が進んだ。`;}
   if(fav>=45)return `${r.name}と協議した。支持層の好感度${fav}で、政策ごとの協力なら可能という感触だった。`;
-  S.trust-=1;return `${r.name}と協議したが、支持層の好感度${fav}と低く、協力は難しかった。まず信頼と支持層への訴えが必要だ。`;}}
+  S.trust-=1;return `${r.name}と協議したが、支持層の好感度${fav}と低く、協力は難しかった。まず信頼と支持層への訴えが必要だ。`;}},
+ {id:"appeal",name:"政策を訴える",desc:"看板政策の注目度を上げる。議席がなくても行える。",cost:100,run(){const f=S.flagship[0];if(f)S.levers[f.lever].salience=clamp(S.levers[f.lever].salience+.15,0,1);S.attention+=4;return "看板政策を訴えた。争点としての注目度が上がった。";}}, // 仕様 6.1
+ {id:"leverBill",name:"政策法案を出す",desc:"看板政策の水準を1段階動かす法案を出す。提出要件が要る。",cost:150,run(){const f=S.flagship[0];return submitLeverBill(f.lever,f.dir,1);}}, // 仕様 7.4
+ {id:"customBill",name:"自由な法案を作って出す",desc:"水準を組み合わせ、財源を付けて出す。",cost:200,run(){const f=S.flagship;return submitCustomBill(f.map(x=>({lever:x.lever,steps:x.dir})),"bonds");}},
+ {id:"negotiate",name:"他党と交渉する",desc:"条件付き賛成や連名を交渉する。",cost:40,run(){return negotiate();}},
+ {id:"referendum",name:"国民投票運動",desc:"憲法改正の国民投票で賛成を訴える。",cost:300,run(){if(!S.constitution.pending)return "国民投票の予定はない。";S.constitution.pending.campaign=clamp((S.constitution.pending.campaign||0)+1,-5,5);return "国民投票運動を行った。";}},
+ {id:"amendment",name:"憲法改正を発議する",desc:"参院の構成について発議する。",cost:200,run(){return proposeAmendment("upperSystem");}},
+ {id:"localNominate",name:"地方選挙に擁立する",desc:"統一地方選へ向けて擁立を進める。",cost:200,run(){S.branches=clamp(S.branches+1,0,47);return runLocalElection();}},
+ {id:"mobilize",name:"後援会の動員",desc:"次の国政選挙へ向けて動員する。",cost:100,run(){S.mobilizedFor="next";S.attention+=5;return "後援会の動員を行った。";}},
+ {id:"dissolve",name:"解散する",desc:"与党の主軸のときだけ。翌月に衆院選。",cost:0,run(){if(S.government.pm!==S.short)return "解散できるのは与党の主軸だけ。";S.pendingElection="lower";return "衆院を解散した。";}},
+ {id:"trialBalloon",name:"観測気球を上げる",desc:"解散の意向を報道に流す。",cost:0,run(){S.trialBalloonAt=S.t;S.dissolutionWind=1;return "解散の意向が報じられた。野党が準備を始めた。";}},
+ {id:"reshuffle",name:"内閣改造",desc:"閣僚ポストを配り直す。",cost:0,run(){for(const n of S.government.coalition)S.government.satisfaction[n]=clamp((S.government.satisfaction[n]||60)+3,0,100);return "内閣改造を行った。";}},
+ {id:"budget",name:"予算を組む",desc:"来年度予算案を作る。",cost:0,run(){makeBudget({social:1,child:2,public:0,industry:1});return "予算案を組んだ。審議は2か月かかる。";}}
 ];
 const billVectors={pr:[35,40,50,70,60],mid:[45,50,50,45,40],renyo:[40,45,50,60,55],runoff:[55,55,50,45,45],heiyo:[40,45,50,65,60],sainte:[35,40,50,70,60],unified:[40,45,50,65,60],goku:[45,60,55,35,30],nationwide:[45,40,45,80,80],parallel:[55,55,45,40,40],quotaUp:[40,45,50,55,50],quotaDown:[65,55,50,60,60],quotaPop:[55,50,50,55,55],quotaDownSMD:[40,45,50,65,60],quotaDownPR:[65,60,50,40,40],quotaDown10:[75,55,55,70,70],abolishSMD:[35,40,50,75,65],abolishPR:[65,65,50,35,35],restoreParallel:[55,55,45,40,40],restoreRenyo:[40,45,50,60,55],restoreHeiyo:[40,45,50,65,60],prRatioUp:[35,40,50,70,60],prRatioDown:[65,60,50,40,40]};
 function billAlignment(r,kind){const v=billVectors[kind]||[50,50,50,50,50];return clamp(1-vecDist(r.axes,v)/130,0,1);}
@@ -163,17 +258,263 @@ function advanceBill(){
  if(b.progress<=0){const ruling=[...S.rivals].sort((a,b)=>b.seats-a.seats)[0];for(const r of S.rivals)shiftFavorability(r,r===ruling?-4:favorability(r)>=55?3:-1);S.lastBill={name:b.name,result:"failed"};S.bill=null;S.trust-=4;return `法案「${b.name}」は廃案になった。反発が強く、押し切れなかった。`;}
  return `法案「${b.name}」は審議中。進み具合${Math.round(b.progress)}%。反発する勢力は約${b.opposition}議席分。`;
 }
-function doAction(i){const a=actions[i];if(S.ap<=0||S.funds<a.cost)return;S.ap--;S.funds-=a.cost;S.log=a.run();}
+function submissionRequirement(budget){return {lower:budget?50:20,upper:budget?20:10};} // 仕様 7.6
+function canSubmit(budget,cosponsors=[]){const req=submissionRequirement(budget);
+ const lower=S.lower+cosponsors.reduce((a,r)=>a+r.seats,0),upper=S.upper+cosponsors.reduce((a,r)=>a+(r.upperSeats||0),0);
+ return {ok:lower>=req.lower||upper>=req.upper,lower,upper,req};}
+function billScore(r,bill){ // 仕様 9.3
+ const A=agreement(r.axes,bill.vector,bill.weights);
+ let score=TUNING.VOTE_POLICY_WEIGHT*(A-.5)*2;
+ if(bill.systemKey)score+=TUNING.VOTE_SYSTEM_WEIGHT*(SYSTEM_E[bill.systemKey]||0)*(2*(r.stance??.5)-1);
+ if(bill.sponsor==="player")score+=TUNING.VOTE_FAV_WEIGHT*(favorability(r)-50)/50;
+ if(r.ruling&&(bill.kind==="cabinet"||bill.kind==="budget"))score+=.30;
+ for(const f of (r.flagship||[]))if(bill.changes?.some(c=>c.lever===f.lever))score+=Math.sign(bill.changes.find(c=>c.lever===f.lever).steps)===f.dir?1:-1;
+ return score;}
+function submitLeverBill(lever,dir,steps=1){ // 仕様 7.4,7.6,9.3
+ const d=LEVER_DEFS[lever],budget=d.budget!==0;
+ const cos=[...S.rivals].sort((a,b)=>favorability(b)-favorability(a)).slice(0,3);
+ const chk=canSubmit(budget,cos);
+ if(!chk.ok)return `法案を出せなかった。提出要件（衆院${chk.req.lower}人・参院${chk.req.upper}人）に届かない。`;
+ const v=dir>0?d.v:d.v.map(x=>100-x);
+ const bill={id:"b"+(S.bills.length+S.billHistory.length+1),kind:"lever",sponsor:"player",cosponsors:cos.map(r=>r.name),changes:[{lever,steps:dir*steps}],vector:v,weights:d.w,stage:"committee",voteAt:S.t+2,salience:S.levers[lever].salience,locked:{},playerVote:"yes"};
+ S.bills.push(bill);
+ const yes=S.lower+cos.reduce((a,r)=>a+(billScore(r,bill)>=.15?r.seats:0),0);
+ return `「${d.name}」の法案を出した。票読みでは賛成約${yes}議席。審議は2か月かかる。`;}
+function advanceLeverBills(){const logs=[];
+ for(const b of [...S.bills]){if(S.t<b.voteAt)continue;
+  let yes=S.lower,no=0;for(const r of S.rivals){const sc=billScore(r,b);if(sc>=.15)yes+=r.seats;else if(sc<=-.15)no+=r.seats;}
+  const passed=yes>no;S.bills=S.bills.filter(x=>x!==b);S.billHistory.push({...b,passed});
+  if(passed)for(const c of b.changes){const d=LEVER_DEFS[c.lever],l=S.levers[c.lever];l.value=clamp(l.value+c.steps*d.step,d.min,d.max);l.lastChanged=S.t;
+   // 仕様 10.1 路線が動く / 10.3 年代評価
+   for(let i=0;i<5;i++)S.axes[i]=clamp(S.axes[i]+.10*b.weights[i]*(b.vector[i]-S.axes[i]),0,100);}
+  logs.push(`法案は${passed?"成立":"否決"}した（賛成${yes}・反対${no}）。`);}
+ return logs;}
+function clampState(){ // 仕様 5章 範囲
+ S.support=clamp(S.support,.2,60);S.trust=clamp(S.trust,0,100);S.attention=clamp(S.attention,0,100);
+ S.union=clamp(S.union,0,100);S.youth=clamp(S.youth,0,100);S.elder=clamp(S.elder,0,100);
+ S.branches=clamp(Math.round(S.branches),0,47);S.candidates=clamp(Math.round(S.candidates),0,Math.min(289,Math.max(10,S.branches*10)));
+ S.funds=Math.max(0,Math.round(S.funds));S.members=Math.max(0,Math.round(S.members));}
+function serialize(){return JSON.stringify({version:2,state:S});} // 仕様 25.7
+function deserialize(json){const d=JSON.parse(json);if(d.version!==2)throw new Error("以前の版の保存データは読み込めません");S=d.state;return S;}
+function reviewScore(){ // 仕様 16.2 開始時点からの変化で数える
+ if(!S.initialReview)S.initialReview={lower:S.lower,growth:S.indicators.growth,health:S.fiscal.health};
+ const gov=S.government.coalition.includes(S.short)?20:0;
+ const party=clamp((S.lower-S.initialReview.lower)/6,0,20);
+ const country=clamp((S.indicators.growth-S.initialReview.growth)*5+(S.fiscal.health-S.initialReview.health)*.3,0,30);
+ const manifesto=clamp((S.passedBills||0)*3,0,20);
+ return Math.round(clamp(gov+party+country+manifesto,0,100));}
+// 仕様 7.5 自由な法案。選べるのは水準・方向・段階だけ。ベクトル/予算は表から決まる。
+function createCustomBill(changes,funding="bonds"){
+ if(!changes||changes.length<1||changes.length>2)return {ok:false,reason:"水準は1つか2つ"};
+ if(S.bills.filter(b=>b.sponsor==="player").length>=2)return {ok:false,reason:"審議中の自党法案は2本まで"};
+ let cost=0;const norm=[];
+ for(const c of changes){const d=LEVER_DEFS[c.lever];if(!d)return {ok:false,reason:"不明な水準"};
+  const steps=clamp(Math.round(c.steps),-3,3);if(!steps)return {ok:false,reason:"段階は1〜3"};
+  const l=S.levers[c.lever];if(l.lastChanged!==null&&S.t-l.lastChanged<12)return {ok:false,reason:"同じ水準は12か月動かせない"};
+  const nv=clamp(l.value+steps*d.step,d.min,d.max);if(nv===l.value)return {ok:false,reason:"範囲の上限・下限"};
+  cost+=d.budget*steps;norm.push({lever:c.lever,steps});}
+ // budget>0 は歳入増/歳出減として定義済み。cost<0 が財源不足。
+ if(cost<0&&!funding)return {ok:false,reason:"財源が必要"};
+ const vec=[0,0,0,0,0],w=[0,0,0,0,0];
+ for(const c of norm){const d=LEVER_DEFS[c.lever];const v=c.steps>0?d.v:d.v.map(x=>100-x);
+  for(let i=0;i<5;i++){vec[i]+=v[i]*Math.abs(c.steps);w[i]=Math.max(w[i],d.w[i]);}}
+ const tot=norm.reduce((a,c)=>a+Math.abs(c.steps),0);for(let i=0;i<5;i++)vec[i]/=tot;
+ const bill={id:"b"+(++S.billSeq),kind:"custom",sponsor:"player",cosponsors:[],changes:norm,funding:cost<0?funding:null,
+  vector:vec,weights:w,stage:"committee",voteAt:S.t+2,salience:Math.max(...norm.map(c=>S.levers[c.lever].salience)),locked:{},playerVote:"yes",budgetCost:cost};
+ return {ok:true,bill};}
+function submitCustomBill(changes,funding="bonds"){
+ const made=createCustomBill(changes,funding);if(!made.ok)return `自由な法案を作れなかった。${made.reason}。`;
+ const cos=[...S.rivals].sort((a,b)=>favorability(b)-favorability(a)).slice(0,3);
+ const chk=canSubmit(made.bill.budgetCost!==0,cos);
+ if(!chk.ok)return "自由な法案を出せなかった。提出要件に届かない。";
+ made.bill.cosponsors=cos.map(r=>r.name);S.bills.push(made.bill);
+ return "自由な法案を出した。審議は2か月かかる。";}
+function withdrawBill(id){const b=S.bills.find(x=>x.id===id);if(!b)return false;
+ S.bills=S.bills.filter(x=>x!==b);S.trust=clamp(S.trust-2,0,100);
+ for(const name of b.cosponsors||[]){const r=S.rivals.find(x=>x.name===name);if(r)shiftFavorability(r,-5);}return true;} // 7.5
+// 仕様 11章 交渉・取引
+function pivot(bill){if(!bill||S.lower===0)return .2;let yes=0,no=0;
+ for(const r of S.rivals){const sc=billScore(r,bill);if(sc>=.15)yes+=r.seats;else if(sc<=-.15)no+=r.seats;}
+ return (yes<=no&&yes+S.lower>no)||(yes>no&&yes-S.lower<=no)?1:.3;}
+function evaluateDeal(r,ourBill,theirBill){ // 11.4 状態を変えない
+ const imp=theirBill&&r.flagship?.some(f=>theirBill.changes?.some(c=>c.lever===f.lever))?1:.3+.5*(theirBill?.salience||.4);
+ const gain=imp*pivot(theirBill);
+ const cost=ourBill?Math.max(0,-billScore(r,ourBill))*(1+(ourBill.salience||.4)):0;
+ const bias=S.difficulty==="hard"?-.05:.10;
+ const score=gain-cost+.20*(favorability(r)-50)/50+.30*((r.trustInUs??.7)-.7)+bias;
+ return {accept:score>=.10,score,gain,cost};}
+function negotiate(rName){const r=S.rivals.find(x=>x.name===rName)||bestPartner();
+ const ourBill=S.bills.find(b=>b.sponsor==="player")||null;
+ const theirBill=S.bills.find(b=>b.sponsor===r.name)||null;
+ const ev=evaluateDeal(r,ourBill,theirBill);
+ if(!ev.accept){shiftFavorability(r,-1);return `${r.name}との交渉はまとまらなかった。`;}
+ const deal={id:"d"+(++S.dealSeq),with:r.name,weGive:{type:"voteYes",billId:theirBill?.id||null},
+  theyGive:{type:"voteYes",billId:ourBill?.id||null},dueAt:S.t+3,madeAt:S.t,status:"open"};
+ S.dealsList.push(deal);shiftFavorability(r,4);
+ if(ourBill)ourBill.locked[r.name]="yes";
+ return `${r.name}と条件付き賛成で合意した。期限は3か月後。`;}
+function respondOffer(id,accept){const o=S.offers.find(x=>x.id===id);if(!o)return false;
+ S.offers=S.offers.filter(x=>x!==o);const r=S.rivals.find(x=>x.name===o.from);
+ if(accept){S.dealsList.push({id:"d"+(++S.dealSeq),with:o.from,weGive:o.weGive,theyGive:o.theyGive,dueAt:S.t+3,madeAt:S.t,status:"open"});
+  if(r)shiftFavorability(r,3);}else if(r)shiftFavorability(r,-2);
+ return true;}
+function advanceDeals(){const logs=[]; // 11.5,11.6
+ for(const o of [...S.offers])if(S.t>o.dueAt){respondOffer(o.id,false);logs.push(`${o.from}からの申し入れに答えず、断った扱いになった。`);}
+ for(const d of S.dealsList.filter(x=>x.status==="open"&&S.t>=x.dueAt)){
+  const r=S.rivals.find(x=>x.name===d.with);const ourBill=S.bills.find(b=>b.id===d.theyGive?.billId);
+  const breakP=S.difficulty==="hard"?.2:.1;
+  if(r&&ourBill&&billScore(r,ourBill)<-.5&&rngNext()<breakP){d.status="brokenByThem";S.trust=clamp(S.trust+2,0,100);
+   logs.push(`${d.with}が約束を破った。自党の信頼が上がった。`);}
+  else{d.status="kept";if(!S.lastDealWith[d.with]||S.t-S.lastDealWith[d.with]>=12){S.deals++;S.dpp=S.deals;S.lastDealWith[d.with]=S.t;}}}
+ // 他党からの申し入れ（簡易）
+ if(S.bills.some(b=>b.sponsor==="player")&&rngNext()<.25){const r=bestPartner();
+  S.offers.push({id:"o"+(++S.offerSeq),from:r.name,weGive:{type:"voteYes"},theyGive:{type:"voteYes"},dueAt:S.t+2});}
+ return logs;}
+// 仕様 13章 解散・不信任
+function dissolutionDesire(){const pm=S.rivals.find(r=>r.name===S.government.pm);
+ if(!pm)return 0;const elapsed=((S.year-2026)*12+S.month-12)/12;
+ return (pm.support-20)*.05+(((S.cabinet??40)-40)*.01)+elapsed*.08;}
+function advanceDissolution(){const logs=[];
+ if(S.government.pm===S.short)return logs;
+ const desire=dissolutionDesire();S.dissolutionMood=desire;
+ if(desire>.25){S.dissolutionWind=(S.dissolutionWind||0)+1;logs.push("解散風が報じられている。");
+  if(desire>.35&&rngNext()<.5){S.pendingElection="lower";logs.push("衆院が解散した。翌月に衆院選が行われる。");S.dissolutionWind=0;}
+  else if(S.dissolutionWind>=2)S.dissolutionWind=0;}
+ else S.dissolutionWind=0;
+ if((S.cabinet??40)<30&&[1,2,3,4,5,6,10,11,12].includes(S.month)&&rngNext()<.2)
+  logs.push(holdNoConfidence());
+ return logs.filter(Boolean);}
+function holdNoConfidence(){let yes=0,no=0;
+ for(const r of S.rivals){if(S.government.coalition.includes(r.name)&&(r.coalitionSat??60)>=30)no+=r.seats;else yes+=r.seats;}
+ if(S.government.coalition.includes(S.short))no+=S.lower;else yes+=S.lower;
+ if(yes>no){if(dissolutionDesire()>=.3){S.pendingElection="lower";return "内閣不信任案が可決し、衆院が解散した。";}
+  formGovernment();return "内閣不信任案が可決し、内閣が総辞職した。首班指名をやり直した。";}
+ return "内閣不信任案は否決された。";}
+// 仕様 14章 連立
+function coalitionUtility(r,coalition,pm,posts){const others=coalition.filter(n=>n!==r.name);
+ const agree=others.length?others.reduce((a,n)=>{const o=S.rivals.find(x=>x.name===n);return a+(o?agreement(r.axes,o.axes,[1,1,1,1,1]):.5);},0)/others.length:.5;
+ const seatShare=r.seats/Math.max(1,coalition.reduce((a,n)=>a+(n===S.short?S.lower:(S.rivals.find(x=>x.name===n)?.seats||0)),0));
+ const postShare=(posts?.[r.name]||0)/19;
+ let u=.25*(postShare-seatShare)*4+.20*(favorability(r)-50)/50+.20*(agree-.5)*2+.30*((r.trustInUs??.7)-.7);
+ if(pm===S.short&&r.seats>S.lower)u-=Math.min(.6,.3*(r.seats/Math.max(1,S.lower)-1));
+ return u;}
+function formGovernment(){ // 14.3 第一党起点、路線の近い順
+ const sorted=[...S.rivals].sort((a,b)=>b.seats-a.seats);const first=sorted[0];
+ let coalition=[first.name],seats=first.seats;
+ const cands=sorted.slice(1).sort((a,b)=>vecDist(first.axes,a.axes)-vecDist(first.axes,b.axes));
+ // 自党も候補に入れる
+ if(S.lower>0&&seats<S.quota/2){coalition.push(S.short);seats+=S.lower;}
+ for(const r of cands){if(seats>=S.quota/2)break;coalition.push(r.name);seats+=r.seats;}
+ const posts={};coalition.forEach(n=>{const st=n===S.short?S.lower:(S.rivals.find(x=>x.name===n)?.seats||0);
+  posts[n]=Math.round(19*st/Math.max(1,seats));});
+ S.government={pm:first.name,coalition,satisfaction:Object.fromEntries(coalition.map(n=>[n,60])),posts};
+ for(const r of S.rivals)r.ruling=coalition.includes(r.name);
+ S.cabinet=S.government.pm===S.short?35+S.support*.5+S.trust*.2:null;
+ return S.government;}
+function advanceCoalition(){const logs=[]; // 14.4,14.5
+ if(S.government.pm===S.short){S.pmMonths++;S.cabinet=clamp((S.cabinet??40)+rnd(-1,1),0,100);}
+ if(S.government.coalition.includes(S.short))S.coalitionMonths++;
+ for(const name of [...S.government.coalition]){if(name===S.government.pm)continue;
+  let sat=S.government.satisfaction[name]??60;
+  if((S.cabinet??40)<30)sat-=2;
+  S.government.satisfaction[name]=clamp(sat,0,100);
+  if(sat<20&&name!==S.short){S.government.coalition=S.government.coalition.filter(n=>n!==name);
+   const r=S.rivals.find(x=>x.name===name);if(r)r.ruling=false;logs.push(`${name}が連立を離脱した。`);}}
+ return logs;}
+// 仕様 17章 事件と争点
+function advanceEvents(){const logs=[];const ind=S.indicators;
+ if(ind.inflation>3){S.levers.vatStd.salience=clamp(S.levers.vatStd.salience+.2,0,1);logs.push("物価高が争点になった。消費税への注目が高まった。");}
+ if(S.fiscal.health<30){S.levers.vatStd.salience=clamp(S.levers.vatStd.salience+.2,0,1);logs.push("財政の健全度が下がり、財政再建が争点になった。");}
+ const roll=rngNext();
+ if(roll<.01){logs.push("大規模災害が起きた。補正予算が求められている。");S.supplementary={amount:5};}
+ else if(roll<.03){const r=S.rivals[Math.floor(rngNext()*S.rivals.length)];r.support=clamp(r.support-1.5,.5,60);
+  S.levers.donation.salience=clamp(S.levers.donation.salience+.3,0,1);logs.push(`${r.name}で政治とカネの不祥事が報じられた。`);}
+ else if(roll<.035){S.support=clamp(S.support-1,.2,60);S.trust=clamp(S.trust-8,0,100);logs.push("自党で政治とカネの不祥事が報じられた。");}
+ else if(roll<.045){S.levers.defense.salience=clamp(S.levers.defense.salience+.3,0,1);logs.push("外交・安全保障の危機が報じられた。");}
+ else if(roll<.05){ind.growth=clamp(ind.growth-1.5,-3,4);logs.push("世界的な景気後退が始まった。");}
+ return logs;}
+// 仕様 20章 憲法改正 / 21章 格差
+function proposeAmendment(item){if(S.constitution.amended.includes(item))return "すでに改正済み。";
+ if((S.constitution.cooldown[item]||0)>S.t)return "同じ項目は3年間発議できない。";
+ if(S.lower<100&&S.upper<50)return "発議には衆院100人または参院50人の賛成が要る。";
+ S.constitution.pending={item,voteAt:S.t+4,campaign:0};return "憲法改正が発議された。4か月後に国民投票が行われる。";}
+function advanceConstitution(){const p=S.constitution.pending;if(!p||S.t<p.voteAt)return null;
+ const yesRate=clamp(.45+(p.campaign||0)/100+rnd(-.05,.05),0,1);S.constitution.pending=null;
+ if(yesRate>.5){S.constitution.amended.push(p.item);return `国民投票で憲法改正が成立した（賛成${Math.round(yesRate*100)}%）。`;}
+ S.constitution.cooldown[p.item]=S.t+36;S.trust=clamp(S.trust-5,0,100);
+ return `国民投票で憲法改正は否決された（賛成${Math.round(yesRate*100)}%）。`;}
+function advanceCourts(){const logs=[]; // 21.2,21.3
+ for(const c of [...S.courts.pending]){if(S.t<c.at)continue;S.courts.pending=S.courts.pending.filter(x=>x!==c);
+  if(c.house==="upper"&&S.constitution.amended.includes("upperRegion")){logs.push("参院の格差訴訟は合憲とされた。");continue;}
+  const gap=c.house==="lower"?S.courts.gapLower:S.courts.gapUpper;
+  const bad=c.house==="lower"?gap>=2.3:gap>=3.5;
+  if(bad&&rngNext()<.7){logs.push(`${c.house==="lower"?"衆院":"参院"}の選挙は違憲状態とされた。是正が求められている。`);
+   S.courts.correction={house:c.house,by:S.t+12};for(const r of S.rivals)if(r.ruling)r.support=clamp(r.support-.5,.5,60);}}
+ S.courts.gapLower+=.03/12;S.courts.gapUpper+=.05/12;
+ return logs;}
+// 仕様 22章 地方選挙
+function localPowerOf(pref,muni,gov,mayors,branches){return clamp(pref/2600*200+muni/29000*150+gov*.8+mayors*.01+branches/47*20,0,100);}
+function runLocalElection(){ // 22.4
+ const prefCap=S.branches*8,muniCap=S.branches*30+S.members/300;
+ const prefRate=clamp(.15+S.support*.04+S.localPower/250,0.05,.85);
+ const muniRate=clamp(.30+S.support*.03+S.localPower/300,.10,.90);
+ const pref=Math.round(prefCap*prefRate*rnd(.8,1.1)),muni=Math.round(muniCap*muniRate*rnd(.8,1.1));
+ S.prefAssembly=pref;S.muniAssembly=muni;S.local=pref+muni;
+ S.localPower=localPowerOf(pref,muni,S.governors,S.mayors,S.branches);
+ return `統一地方選で県議${pref}人、市町村議${muni}人が当選した。`;}
+function advanceLocal(){ // 22.5 市長選の月次改選（簡易）
+ if(rngNext()<.3)S.mayors=clamp(S.mayors+Math.round(rnd(-1,2)),0,1741);
+ S.localPower=localPowerOf(S.prefAssembly||0,S.muniAssembly||0,S.governors,S.mayors,S.branches);
+ return null;}
+// 仕様 8.2,8.6 予算
+function makeBudget(changes={}){const draft={};
+ for(const k of ["social","child","public","industry"])draft[k]=clamp(changes[k]||0,-5,5);
+ S.fiscal.draftBudget=draft;S.budget={draft,voteAt:S.t+2};return draft;}
+function advanceBudget(){if(!S.budget||S.t<S.budget.voteAt)return null;
+ for(const [k,pct] of Object.entries(S.budget.draft))S.fiscal.spend[k]*=1+pct/100;
+ S.fiscal.spend.social+=.5; // 高齢化の自然増
+ S.fiscal.health=fiscalHealth(S.fiscal);S.budget=null;
+ return "予算が成立した。";}
+
+function doAction(i){const a=actions[i];if(S.ap<=0||S.funds<a.cost)return;S.ap--;S.funds-=a.cost;
+ const hist=S.actionHistory[a.id]||[];const recent=hist.filter(t=>S.t-t<3).length;S.actionHistory[a.id]=[...hist,S.t];
+ const before={support:S.support,trust:S.trust,attention:S.attention,members:S.members};
+ S.log=a.run();
+ if(recent>=1){const k=recent===1?.6:.36;for(const key of Object.keys(before))S[key]=before[key]+(S[key]-before[key])*k;} // 仕様 18.2
+ if(S.support>before.support)S.support=before.support+(S.support-before.support)*TUNING.SUPPORT_GAIN_SCALE*clamp(1-before.support/25,.15,1); // 18.3 逓減
+ clampState();}
 // 衆院選の議席を計算する。f は小選挙区の運のぶれ（選挙では rnd(.85,1.1)、予測では平均の.975）。
+function makeDistricts(n){
+ const regions=[{name:"都市部",v:[45,35,45,75,80]},{name:"郊外",v:[50,45,45,60,65]},{name:"地方都市",v:[45,55,50,40,40]},{name:"農村部",v:[40,65,55,25,25]},{name:"工業地帯",v:[35,50,45,35,45]}];
+ const out=[];let seed=12345;const rand=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+ for(let i=0;i<n;i++){const reg=regions[i%regions.length];
+  out.push({region:reg.name,median:reg.v.map(v=>clamp(v+(rand()-.5)*24,0,100)),turnout:.45+rand()*.3,incumbent:rand()<.55?Math.floor(rand()*3):-1,quality:.85+rand()*.3});}
+ return out;
+}
 function calcLower(f){
  const total=S.support+S.rivals.reduce((a,r)=>a+r.support,0);
  const prTier=Math.round(S.quota*S.election.prRatio);
  const smdTier=S.quota-prTier;
  const prFactor=(S.election.linkage==="renyo"?1.25:S.election.unifiedList?1.18:1)*(S.election.allocation==="sainte"?1.12:1)*(S.election.district==="nationwide"?1.08:1);
  const prSeats=Math.min(prTier,Math.round(prTier*(S.support/total)*prFactor));
- const smdRate=clamp((S.support/total)*1.7+(S.branches/47)*.12+(S.candidates/289)*.18+(S.dpp>=2?.04:0),0,.85);
- const smdSeats=Math.min(S.candidates,smdTier,Math.round(smdTier*(S.election.district==="multi"?clamp(smdRate*1.25,0,.9):S.election.ballot==="runoff"?clamp(smdRate+(S.dpp>=2?.12:-.05),0,.9):smdRate)*f));
- return {smd:smdSeats,pr:prSeats,seats:smdSeats+prSeats,prTier,smdTier};
+ // 選挙区ごとに、各党の得票を見積もって当選者を決め、その総数を取る
+ const parties=[{name:S.short,support:S.support,axes:S.axes,me:true},...S.rivals];
+ const districts=makeDistricts(smdTier);
+ let smdSeats=0;const rivalSMD={};
+ districts.forEach((d,di)=>{
+  let best=null,bestVotes=-1;
+  parties.forEach((party,pi)=>{
+   if(party.me&&di>=S.candidates)return; // 候補者を立てていない選挙区では勝てない
+   const fit=Math.max(.15,1-vecDist(party.axes,d.median)/130);
+   let votes=party.support*fit*d.turnout;
+   if(d.incumbent===pi)votes*=1.18; // 現職の強み
+   if(party.me)votes*=d.quality*(0.9+(S.branches/47)*.25+((S.localPower||0)/100)*.15);
+   votes*=f*(0.75+((di*37+pi*17)%40)/80);
+   if(votes>bestVotes){bestVotes=votes;best=party;}
+  });
+  if(best&&best.me)smdSeats++;else if(best)rivalSMD[best.name]=(rivalSMD[best.name]||0)+1;
+ });
+ return {smd:smdSeats,pr:prSeats,seats:smdSeats+prSeats,prTier,smdTier,rivalSMD};
 }
 // 補欠選挙の得点（42を超えると当選）。ぶれは rnd(-8,10)。
 function byeBase(){return S.support*6+S.union*.25+S.youth*.2+S.attention*.15;}
@@ -192,9 +533,14 @@ function election(kind){
   if(score>42){S.lower+=1;S.lowerSMD+=1;S.support+=1.1;S.members+=3300;res.won=true;msg="補欠選挙で勝利した。初めて国会に議席を得た。";}
   else{S.support+=.35;res.won=false;msg="補欠選挙は敗れたが、善戦が全国に報じられた。";}
  }else if(kind==="local"){
-  const won=clamp(Math.round(S.branches*1.1+S.support*2+rnd(-4,6)),0,80);S.local+=won;S.support+=.5;res.won=won;msg=`統一地方選で${won}人が当選した。国政選挙の票読みが見えてきた。`;
- }else if(kind==="upper"){
-  const seats=clamp(Math.round(S.support/2.4+rnd(-.4,.8)),0,12);S.upper+=seats;S.upperElections++;S.support+=.6;res.won=seats;msg=`参院選で比例${seats}議席を得た。`;
+  msg=runLocalElection();S.support+=.3;res.won=S.local;
+ }else if(kind==="upper"){ // 仕様 19.1,19.2 改選の組だけ入れ替わる
+  const total=S.support+S.rivals.reduce((a,r)=>a+r.support,0);
+  const pr=Math.round(S.upperElection.prSeats*(S.support/total));
+  const dist=Math.round(S.upperElection.districtSeats*clamp((S.support/total)*1.4+(S.branches/47)*.08+(S.localPower||0)/1000,0,.8)*rnd(.85,1.1));
+  const seats=pr+dist;
+  if(S.upperElections%2===0)S.upperA=seats;else S.upperB=seats;
+  S.upper=S.upperA+S.upperB;S.upperElections++;S.support+=.6;res.won=seats;msg=`参院選で選挙区${dist}議席、比例${pr}議席を得た。参院は合計${S.upper}議席になった。`;
  }else if(kind==="lower"){
   const c=calcLower(rnd(.85,1.1));const smdSeats=c.smd,prSeats=c.pr,seats=c.seats;
   S.lower=seats;S.lowerSMD=smdSeats;S.lowerPR=prSeats;
@@ -204,24 +550,27 @@ function election(kind){
   const bySize=[...S.rivals].sort((a,b)=>b.seats-a.seats);
   for(let i=0;diff!==0&&bySize.length;i=(i+1)%bySize.length){const r=bySize[i];if(diff>0){r.seats++;diff--;}else if(r.seats>0){r.seats--;diff++;}}}
   res.seats=seats;res.smd=smdSeats;res.pr=prSeats;
-  if(seats>=120){S.over=true;res.ending="gov";msg=`衆院選で${seats}議席を得た。連立交渉の中心となり、政権樹立へ進んだ。${S.short}政権の誕生である。`;}
-  else if(seats>=45){S.over=true;res.ending="coalition";msg=`衆院選で${seats}議席を得た。連立の要として政権入りし、政策を実現する立場になった。`;}
-  else{S.over=true;res.ending="opposition";msg=`衆院選は${seats}議席にとどまった。政権には届かなかったが、党は国会に残った。`;}
+  // 仕様 1章,14章 連立で終わらない
+  if(seats>=120){res.ending="gov";S.government={pm:S.short,coalition:[S.short],satisfaction:{},posts:{}};msg=`衆院選で${seats}議席を得た。連立交渉の中心となり、政権樹立へ進んだ。`;}
+  else if(seats>=45){res.ending="coalition";msg=`衆院選で${seats}議席を得た。連立の要として政権入りし、政策を実現する立場になった。`;}
+  else{res.ending="opposition";msg=`衆院選は${seats}議席にとどまった。政権には届かなかったが、党は国会に残った。`;}
+  if(seats<120)formGovernment();
+  for(const r of S.rivals){r.smdShare=r.seats?clamp(r.base,0,1):0;r.stance=clamp(.7*r.base+.3*r.smdShare,r.base-.15,r.base+.15);} // 4.3
  }
  res.msg=msg;S.lastElection=res;
  S.log=msg;S.funds=Math.max(0,S.funds-900);
 }
 function realignment(){
- if(Math.random()>.035)return null;
+ if(rngNext()>.035)return null;
  const small=S.rivals.filter(r=>r.seats<40&&r.name!=="無所属・その他");
- if(small.length>=2&&Math.random()<.5){
-  const a=small[Math.floor(Math.random()*small.length)];let b=small[Math.floor(Math.random()*small.length)];
+ if(small.length>=2&&rngNext()<.5){
+  const a=small[Math.floor(rngNext()*small.length)];let b=small[Math.floor(rngNext()*small.length)];
   if(a!==b){a.support+=b.support*.7;a.seats+=b.seats;S.rivals=S.rivals.filter(r=>r!==b);return `${a.name}と${b.name}が合併した。政界再編が進んでいる。`;}
  }
  const names=["新風の会","地域政党連合","生活防衛党","未来選択党","国民会議"];
- const name=names[Math.floor(Math.random()*names.length)];
+ const name=names[Math.floor(rngNext()*names.length)];
  if(!S.rivals.some(r=>r.name===name)&&S.rivals.length<14){
-  const pool=S.rivals.filter(r=>r.name!=="自由民主党");const from=S.upperElections>=3?S.rivals[Math.floor(Math.random()*S.rivals.length)]:pool[Math.floor(Math.random()*Math.min(9,pool.length))];
+  const pool=S.rivals.filter(r=>r.name!=="自由民主党");const from=S.upperElections>=3?S.rivals[Math.floor(rngNext()*S.rivals.length)]:pool[Math.floor(rngNext()*Math.min(9,pool.length))];
   const take=Math.min(from.support*.25,rnd(.4,1.4));from.support-=take;
   S.rivals.push({name,stance:"multi",axes:[rnd(20,80),rnd(20,80),rnd(20,80),rnd(40,90),rnd(40,90)],support:take,seats:0});
   return `新党「${name}」が結成された。${from.name}から支持が移っている。`;
@@ -229,26 +578,48 @@ function realignment(){
  return null;
 }
 function nextMonth(){
- S.month++;if(S.month>12){S.month=1;S.year++;}
+ S.t=(S.t||0)+1;S.month++;if(S.month>12){S.month=1;S.year++;}
  S.lastElection=null;S.lastBill=null;
- S.ap=2;S.attention=clamp(S.attention-3,0,100);
- S.support=clamp(S.support+(segmentFit()-.55)*.25+(S.trust-50)*.002+(S.attention-25)*.002+rnd(-.05,.08),.2,35);
+ S.ap=S.government?.pm===S.short?3:2;S.attention=clamp(S.attention-3,0,100);
+ // 仕様 15章 指標 / 8.4 財政 / 5章 政党交付金
+ const ind=S.indicators;ind.tfr=clamp(ind.tfr-.01/12,.5,2.5);ind.inflation+=(2-ind.inflation)/60;
+ ind.growth=clamp(ind.growth+rnd(-.05,.05),-3,4);ind.realWage=clamp(ind.realWage+rnd(-.05,.05),-3,3);
+ S.fiscal.health=fiscalHealth(S.fiscal);S.fiscal.confidence+=(S.fiscal.health-S.fiscal.confidence)/12;
+ ind.longRate=.5+ind.inflation*.4+Math.max(0,S.fiscal.debt/S.fiscal.gdp*100-180)*.005+(50-S.fiscal.confidence)*.02;
+ const mood=.04*(ind.growth-1)+.06*ind.realWage-.05*Math.max(0,ind.inflation-2)-.03*(ind.unemployment-2.5)-.03*Math.max(0,ind.longRate-2.5); // 15.3
+ if(S.government.coalition.includes(S.short))S.support+=mood;
+ if(S.month===1&&(S.lower+S.upper)>=5)S.funds+=(S.lower+S.upper)*4000;
+ for(const l of Object.values(S.levers))l.salience=clamp(l.salience-.02,0,1); // 9.2
+ if(S.difficulty==="hard"&&S.lower+S.upper===0)S.support-=.02; // 2.2
+ const equilibrium=clamp((S.difficulty==='hard'?3.5:6)+(segmentFit()-.45)*18+(S.trust-50)*.03+(S.attention-20)*.02,.5,18); // 18.3 支持率は均衡へ回帰する
+ const supportDelta=(equilibrium-S.support)*TUNING.SUPPORT_REVERSION+rnd(-.04,.04);
+ S.support=clamp(S.support+supportDelta,.2,35);
+ if(supportDelta>0){const weights=S.rivals.map(r=>Math.max(.25,1-partyDistance(r)/120));const wsum=weights.reduce((a,v)=>a+v,0)||1;
+  S.rivals.forEach((r,i)=>{r.support=clamp(r.support-supportDelta*weights[i]/wsum,.5,40);});}
  S.female=clamp(S.female+rnd(-.4,.7),5,60);S.avgAge=clamp(S.avgAge+rnd(-.15,.2),32,68);S.incumbent=clamp(S.incumbent+(S.lower>0?.5:-.2),0,90);
  S.members+=Math.round(S.support*rnd(20,70));S.funds+=Math.round(S.members*.012);
- for(const r of S.rivals){r.support=clamp(r.support+rnd(-.25,.25)-(S.support>5?.03:0),.5,40);}
+ for(const r of S.rivals){const eq=clamp(2+r.seats*.09,.5,35);r.support=clamp(r.support+(eq-r.support)*TUNING.RIVAL_REVERSION+rnd(-.15,.15),.5,40);}
  if(S.month===1){for(const seg of segments){seg.v[3]=clamp(seg.v[3]+1.2,0,100);seg.v[4]=clamp(seg.v[4]+1.5,0,100);seg.turnout=clamp(seg.turnout+.008,0,.85);} }
  for(const r of S.rivals){r.favDelta=(r.favDelta||0)*.92; if(S.lower>100&&r.seats>100)shiftFavorability(r,-.6);}
+ const mechLogs=[...advanceDeals(),...advanceCoalition(),...advanceEvents(),...advanceCourts(),advanceConstitution(),advanceBudget(),...advanceDissolution()].filter(Boolean);
+ advanceLocal();
  const re=realignment();
  S.history.push(S.support); if(S.history.length>40)S.history.shift();
- const billLog=advanceBill();
+ const leverLogs=advanceLeverBills();
+ const billLog=[...leverLogs,advanceBill()].filter(Boolean).join(" ")||null;
  S.events=[];
  if(re)S.events.push({type:"realign",text:re});
  if(billLog)S.events.push({type:"bill",text:billLog});
+ for(const t of mechLogs)S.events.push({type:"mech",text:t});
  const key=S.year+"-"+S.month;
- if(key==="2027-3")election("bye");
- else if(key==="2027-4")election("local");
- else if(key==="2028-7")election("upper");
- else if(key==="2029-10")election("lower");
- else if(S.year>=2028&&Math.random()<.035)election("lower");
- else S.log=billLog||re||`${dateStr()}になった。${S.short}は支持率${S.support.toFixed(1)}%で、次の選挙へ向けて組織を固めている。`;
+ const lowerTerm=S.difficulty==="hard"?"2030-2":"2028-10"; // 仕様 2.2
+ if(S.pendingElection){const k=S.pendingElection;S.pendingElection=null;election(k);}
+ else if(key==="2027-3")election("bye");
+ else if(S.month===4&&(S.year-2027)%4===0)election("local");
+ else if(S.month===7&&S.year>=2028&&(S.year-2028)%3===0)election("upper");
+ else if(key===lowerTerm)election("lower");
+ else if(S.year>=2028&&rngNext()<.02)election("lower"); // 解散 13章 簡易
+ else S.log=[billLog,re,...mechLogs].filter(Boolean).join(" ")||`${dateStr()}になった。${S.short}は支持率${S.support.toFixed(1)}%で、次の選挙へ向けて組織を固めている。`;
+ if(S.month===12)S.review={year:S.year,score:reviewScore()}; // 16章
+ clampState();
 }
