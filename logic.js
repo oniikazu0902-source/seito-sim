@@ -4,7 +4,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function rngNext(){if(!S)return Math.random();S.rng=(S.rng+0x6D2B79F5)>>>0;let t=S.rng;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;}
 const rnd=(a,b)=>a+rngNext()*(b-a);
 const TUNING={VOTE_POLICY_WEIGHT:0.60,VOTE_SYSTEM_WEIGHT:0.25,VOTE_FAV_WEIGHT:0.15,SUPPORT_REVERSION:0.10,SUPPORT_GAIN_SCALE:0.85,RIVAL_REVERSION:0.04}; // 仕様 9.3, 18.3, 25.8
-// 仕様 7.2 政策の水準。v/w は [経済,社会,外交,組織,戦略]。
+// 仕様 7.2 政策の水準。v/w は [経済,社会,安全保障,対外姿勢,組織]。
 const LEVER_DEFS={
  minWage:{name:"最低賃金",value:1121,min:900,max:2000,step:50,v:[20,45,50,50,50],w:[1,.1,0,0,0],budget:0,salience:.6},
  vatStd:{name:"消費税率（標準）",value:10,min:0,max:20,step:1,v:[65,55,50,50,50],w:[.9,.1,0,0,0],budget:2.5,salience:.7},
@@ -65,7 +65,7 @@ function newGame(key,opts={}){
  if(mode==="founding"){ // 仕様 2.1 離党元は路線に最も近い党
   const from=[...rivals].sort((a,b)=>vecDist(axes,a.axes)-vecDist(axes,b.axes))[0];
   lower=6;upperA=2;upperB=1;from.seats-=6;from.upperA-=2;from.upperB-=1;from.upperSeats-=3;}
- S={version:2,key,party,short,leader,axes:[...axes],manifesto:[...axes],difficulty,mode,seed:opts.seed??1,rng:(opts.seed??1)>>>0,t:0,year:2026,month:12,ap:2,support:p.support,trust:p.trust,members:2400,funds:difficulty==="hard"?2000:3000,branches:3,attention:20,
+ S={version:2,key,party,short,leader,axes:[...axes],manifesto:[...axes],difficulty,mode,seed:opts.seed??1,rng:(opts.seed??1)>>>0,t:0,year:2026,month:12,ap:2,style:50,support:p.support,trust:p.trust,members:2400,funds:difficulty==="hard"?2000:3000,branches:3,attention:20,
  lower,lowerSMD:lower,lowerPR:0,upper:upperA+upperB,upperA,upperB,local:0,governors:0,mayors:0,localPower:10,candidates:10,female:32,avgAge:48,incumbent:12,
  election:{district:"single",ballot:"single",allocation:"dhondt",linkage:"parallel",unifiedList:false,districtCount:289,magnitude:1,prRatio:176/465},quota:465,
  upperElection:{districtSeats:74,prSeats:50,goku:true,specialFrame:true,system:"standard",allocation:"dhondt"},
@@ -111,7 +111,7 @@ function baseRivals(difficulty="easy"){
  {name:"無所属",axes:[50,50,50,50,50],support:1.5,seats:4,upperA:3,upperB:4}];
  return (difficulty==="hard"?hard:easy).map(enrichRival);
 }
-// axes=[経済,社会,外交,組織,戦略]。0〜100。
+// axes=[経済,社会,安全保障,対外姿勢,組織]。0〜100。
 function customPreset(axes=[50,50,50,50,50]){
  const [econ,soc,dip,org,media]=axes;
  return {name:"新党",short:"新党",axes:[econ,soc,dip,org,media],support:0.7+media/90,trust:42+Math.abs(50-econ)/4,union:clamp(80-org,0,80),youth:clamp(20+media*.45+(100-soc)*.15,0,90),elder:clamp(15+soc*.4,0,85)};

@@ -14,9 +14,9 @@ const monthsSinceStart=()=>(S.year-2026)*12+(S.month-12);
 const AXES=[
  {name:"経済",lo:"暮らしを守る再分配",hi:"成長と市場"},
  {name:"社会",lo:"多様性と変化",hi:"伝統と秩序"},
- {name:"外交・安保",lo:"同盟と国際協調",hi:"主権と自主防衛"},
+ {name:"安全保障",lo:"抑制",hi:"強化"},{name:"対外姿勢",lo:"国際協調",hi:"自国優先"},
  {name:"組織",lo:"労組・団体",hi:"個人・ネット"},
- {name:"戦略",lo:"地域を回る",hi:"SNSと集会"}];
+];
 const TYPE_GROUPS=[
  {title:"既成政党の流れ",keys:["minsha","center","conservative","progressive"]},
  {title:"新興政党の型",keys:["tisza","reform","afd","africa","independent"]}];
@@ -148,7 +148,7 @@ function setupHTML(){
  <div class="rules">
   <div><b>2<small>回</small></b><span>月に動ける回数。使い切ったら月を締める</span></div>
   <div><b>毎年</b><span>12月に年次決算。2037年12月に総決算し、その後も続けられる</span></div>
-  <div><b>45<small>と</small>120</b><span>衆院選の議席。45で連立入り、120で政権の中心</span></div>
+  <div><b>45<small>と</small>120</b><span>衆院選の議席。連立交渉で政権入りが決まる</span></div>
  </div>
  <div class="setup-body">
   <section class="types" aria-label="党の型">
