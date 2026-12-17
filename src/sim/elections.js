@@ -38,13 +38,16 @@
         groups.splice(groups.indexOf(b), 1);
       }
     }
-    // 選挙区が足りなければ、1区あたりの有権者が最も多い区を2つに分ける（2つ目は「〜の2」）
+    // 選挙区が足りなければ、1区あたりの有権者が最も多い区を2つに分ける（「神奈川4a」「神奈川4b」と呼ぶ）
     if (L.district !== "multi") {
+      // 分けた区は「神奈川4a」「神奈川4b」…と呼ぶ
+      const letter = n => String.fromCharCode(97 + n);
       while (groups.length < L.smdSeats) {
         const g = groups.reduce((m, x) => x.voters > m.voters ? x : m, groups[0]);
-        const base = g.id.split("の")[0], n = groups.filter(x => x.id === base || x.id.startsWith(base + "の")).length + 1;
+        const base = g.base || g.id, sibs = groups.filter(x => (x.base || x.id) === base);
+        if (!g.base) { g.base = base; g.id = base + letter(0); }
         g.voters /= 2; g.weight /= 2;
-        groups.splice(groups.indexOf(g) + 1, 0, { ...g, id: `${base}の${n}`, members: [...g.members], split: true });
+        groups.splice(groups.indexOf(g) + 1, 0, { ...g, id: base + letter(sibs.length), members: [...g.members], split: true });
       }
     }
     // 小選挙区は1区1人。統合した区も1人（選挙区の数がちょうど定数になる）
@@ -149,15 +152,43 @@
   }
 
   // 比例の配分
+  // 12.2 比例の配分。start は連用制で、選挙区で取った議席（そこから数え始める）
   function allocate(votes, seats, method, start = null) {
+    const M = Data.allocMethods[method] || Data.allocMethods.dhondt;
+    if (M.kind === "lr") return largestRemainder(votes, seats, M, start);
     const out = votes.map(() => 0);
-    const div = (n, i) => { const k = n + (start ? start[i] : 0); return method === "sainte" ? (k === 0 ? 1.4 : 2 * k + 1) : k + 1; };
+    // 除数が0のとき（アダムズ式の1議席目）は、得票のある党を得票の順に先に選ぶ
+    const quot = (v, i) => { const d = M.d(out[i] + (start ? start[i] : 0)); return v <= 0 ? -1 : d <= 0 ? 1e15 + v : v / d; };
     for (let s = 0; s < seats; s++) {
       let best = -1, bv = -1;
-      votes.forEach((v, i) => { const q = v / div(out[i], i); if (q > bv) { bv = q; best = i; } });
+      votes.forEach((v, i) => { const q = quot(v, i); if (q > bv) { bv = q; best = i; } });
       if (best < 0) break; out[best]++;
     }
     return out;
+  }
+  // 最大剰余法。連用制では、選挙区の議席を含めた全体を配り、選挙区の議席を引く（超過は0にして、残りを剰余の順に配り直す）
+  function largestRemainder(votes, seats, M, start) {
+    const extra = start ? sum(start) : 0, total = seats + extra, tv = sum(votes);
+    if (tv <= 0 || seats <= 0) return votes.map(() => 0);
+    const q = M.quota(tv, total), raw = votes.map(v => v / q);
+    let want = raw.map(Math.floor);
+    let rest = total - sum(want);
+    const order = raw.map((r, i) => [r - Math.floor(r), i]).sort((a, b) => b[0] - a[0] || votes[b[1]] - votes[a[1]]);
+    for (let k = 0; rest > 0 && order.length; k = (k + 1) % order.length) { if (votes[order[k][1]] > 0) { want[order[k][1]]++; } rest--; }
+    for (let k = order.length - 1; rest < 0; k = (k - 1 + order.length) % order.length) { if (want[order[k][1]] > 0) { want[order[k][1]]--; rest++; } }
+    let out = want.map((w, i) => Math.max(0, w - (start ? start[i] : 0)));
+    // 合計を比例の定数に合わせる
+    let diff = seats - sum(out);
+    const byRem = order.map(x => x[1]);
+    for (let k = 0; diff > 0; k = (k + 1) % byRem.length) { if (votes[byRem[k]] > 0) { out[byRem[k]]++; } diff--; }
+    for (let k = byRem.length - 1; diff < 0; k = (k - 1 + byRem.length) % byRem.length) { if (out[byRem[k]] > 0) { out[byRem[k]]--; diff++; } }
+    return out;
+  }
+  // 12.2 阻止条項：全国の比例の得票が threshold% に届かない党の票を0にする
+  function applyThreshold(S, ids, votesOf) {
+    const th = S.lowerSystem.threshold || 0; if (!th) return () => true;
+    const tot = sum(ids.map(votesOf)) || 1, ok = new Set(ids.filter(id => votesOf(id) / tot * 100 >= th));
+    return id => ok.has(id);
   }
   function blockSeats(S) {
     const L = S.lowerSystem;
@@ -203,6 +234,9 @@
     // 比例
     const blocks = blockSeats(S), turnout = Sim.indicators.turnoutRate(S), fillUsed = new Set();
     const ids = Sim.state.alive(S).filter(id => !S.parties[id].independent);
+    // 阻止条項は全国の得票で判定する（乱数を除いた見込みの得票）
+    const natVotes = id => { const p = S.parties[id]; return sum(Data.districts.map(d => d.voters * Math.max(.01, p.support) * Math.sqrt(regional(id, d)))) * (id === "player" ? 1 + Sim.campaign.prBonus(S) : 1); };
+    const passes = applyThreshold(S, ids, natVotes);
     for (const [bk, [bname, seats]] of Object.entries(blocks)) {
       const ds = bk === "nation" ? Data.districts : Data.districts.filter(d => d.block === bk);
       const votes = ids.map(id => {
@@ -215,7 +249,7 @@
       // 連用制：選挙区の当選数から割り始める
       let start = null;
       if (S.lowerSystem.linkage === "renyo") start = ids.map(id => res.districts.filter(d => (bk === "nation" || d.block === bk)).reduce((a, d) => a + d.candidates.filter(c => c.won && c.party === id).length, 0));
-      let alloc = allocate(v2, seats, S.lowerSystem.allocation, start);
+      let alloc = allocate(v2.map((v, i) => passes(ids[i]) ? v : 0), seats, S.lowerSystem.allocation, start);
       // 自党の名簿の人数が足りなければ、他党に回す
       const pi = ids.indexOf("player");
       const elected = { player: [] };
@@ -224,13 +258,13 @@
         elected.player = winners;
         if (winners.length < alloc[pi]) {
           const lack = alloc[pi] - winners.length; alloc[pi] = winners.length;
-          const others = v2.map((v, i) => i === pi ? 0 : v); const extra = allocate(others, lack, S.lowerSystem.allocation);
+          const others = v2.map((v, i) => i === pi || !passes(ids[i]) ? 0 : v); const extra = allocate(others, lack, S.lowerSystem.allocation);
           alloc = alloc.map((a, i) => a + extra[i]);
         }
       }
       const blockRes = { id: bk, name: bname, seats, parties: {} };
       ids.forEach((id, i) => { blockRes.parties[id] = { votes: v2[i], seats: alloc[i], elected: id === "player" ? elected.player.map(c => c.name) : [], electedIds: id === "player" ? elected.player.map(c => c.id) : [] }; res.parties[id].pr += alloc[i]; res.parties[id].votesPr += v2[i]; });
-      blockRes.quotients = ids.map((id, i) => ({ party: id, q: [1, 2, 3, 4, 5, 6].map(n => Math.round(v2[i] / (S.lowerSystem.allocation === "sainte" ? (n === 1 ? 1.4 : 2 * n - 1) : n))) }));
+      { const M = Data.allocMethods[S.lowerSystem.allocation] || Data.allocMethods.dhondt; blockRes.method = M.name; blockRes.divisors = [0, 1, 2, 3].map(n => M.d ? +M.d(n).toFixed(1) : null); blockRes.quotients = M.kind === "div" ? ids.map((id, i) => ({ party: id, q: [0, 1, 2, 3, 4, 5].map(n => M.d(n) <= 0 ? null : Math.round(v2[i] / M.d(n))) })) : null; }
       blockRes.prRevived = elected.player.filter(c => c.dual).map(c => c.name);
       res.blocks.push(blockRes);
       for (const c of elected.player) for (const d of res.districts) for (const x of d.candidates) if (x.personId === c.id) x.prRevived = true;

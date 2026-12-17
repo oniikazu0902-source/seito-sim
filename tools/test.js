@@ -214,3 +214,21 @@ ok("制度の変更と選挙区（12.1）：選挙区の議席は定数どおり
     assert.ok(S.player.candidateList.every(c => !c.district || ids.has(c.district)), `${k}：配置した区が残っている`);
   }
 });
+ok("比例の配分方式（12.2）", () => {
+  const A = (m, st) => Sim.elections.allocate([100, 60, 30], 5, m, st);
+  assert.deepStrictEqual(A("hare"), [3, 1, 1]);
+  assert.deepStrictEqual(A("droop"), [3, 1, 1]);
+  assert.deepStrictEqual(A("adams"), [2, 2, 1]);
+  assert.deepStrictEqual(A("sainteP"), [3, 1, 1]);
+  assert.deepStrictEqual(A("danish"), [2, 2, 1]);
+  assert.ok(A("imperiali")[0] >= 3 && A("imperiali")[2] === 0);
+  for (const m of Object.keys(Data.allocMethods)) {
+    assert.strictEqual(A(m).reduce((a, b) => a + b, 0), 5, m);
+    assert.strictEqual(A(m, [2, 0, 0]).reduce((a, b) => a + b, 0), 5, m + "（連用制）");
+  }
+  const S = Sim.state.newGame("center", { seed: 7 });
+  Sim.systems.apply(S, "threshold3");
+  const res = Sim.elections.forecastLower(S).res;
+  const prTotal = Object.values(res.parties).reduce((a, x) => a + x.pr, 0);
+  assert.strictEqual(prTotal, S.lowerSystem.prSeats, "阻止条項でも比例の議席は定数どおり");
+});
