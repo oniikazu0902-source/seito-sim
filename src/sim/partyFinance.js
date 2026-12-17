@@ -28,12 +28,18 @@
     const share = rec => { if (!rec) return (me.lastPrShare || me.support) / 100; const tv = sum(Object.values(rec.parties).map(x => x.votesPr + x.votesSmd)) || 1; const r = rec.parties.player; return r ? (r.votesPr + r.votesSmd) / tv : 0; };
     return total / 2 * shareSeats + total / 2 * (share(lowerRec) + share(upperRec)) / 2;
   }
+  // 29.4 支部の段階：支部あたりの党員数で決まる。支部を増やすと1支部あたりの党員は減り、段階が下がることもある
+  function branchTier(S, extraBranches = 0) {
+    const p = P(S), per = p.members / Math.max(1, p.branches + extraBranches);
+    const tier = T().BRANCH_TIERS.find(x => per <= x.upTo);
+    return { ...tier, per: Math.round(per) };
+  }
   // 29.4 毎月の支出の見込み
   function monthlyCost(S) {
     const p = P(S), t = T();
     return {
       hq: t.HQ_BASE + mps(S) * t.HQ_PER_MP + S.parties.player.support * t.HQ_PER_SUPPORT * (meetsRequirement(S, S.parties.player) ? 1 : t.HQ_SUPPORT_NO_SUBSIDY),
-      branches: p.branches * t.BRANCH_UPKEEP,
+      branches: p.branches * branchTier(S).cost,
       candidates: p.candidateList.length * t.CANDIDATE_UPKEEP,
       thinkTank: p.thinkTank ? 300 : 0,
       interest: p.loan * .01,
@@ -78,5 +84,5 @@
     const tin = sum(Object.values(income));
     return { year: y, income, expense, corporateShare: tin ? (income.corporate || 0) / tin : 0, funds: P(S).funds, loan: P(S).loan };
   }
-  Sim.partyFinance = { meetsRequirement, earn, spend, canPay, borrow, repay, subsidyYear, monthlyCost, monthlyIncome, monthly, respondShortfall, yearReport, limit };
+  Sim.partyFinance = { branchTier, meetsRequirement, earn, spend, canPay, borrow, repay, subsidyYear, monthlyCost, monthlyIncome, monthly, respondShortfall, yearReport, limit };
 })();
