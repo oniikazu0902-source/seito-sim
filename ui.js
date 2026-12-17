@@ -93,7 +93,7 @@ const V={screen:"setup",tab:"desk",cat:"org",sub:"form",sel:null,form:null,dispa
 function initForm(type="minsha"){
  const p=type==="custom"?customPreset(V.form?.axes||[50,50,50,50,50]):presets[type];
  V.form={type,name:V.form?.touchedName?V.form.name:p.name,short:V.form?.touchedShort?V.form.short:p.short,leader:V.form?.leader||"",
-  axes:V.form?.axes||[50,50,50,50,50],touchedName:V.form?.touchedName,touchedShort:V.form?.touchedShort};
+  axes:V.form?.axes||[50,50,50,50,50],touchedName:V.form?.touchedName,touchedShort:V.form?.touchedShort,mode:V.form?.mode||"founding",difficulty:V.form?.difficulty||"easy"};
 }
 function save(){
  try{if(S&&!S.over)localStorage.setItem(SAVE_KEY,JSON.stringify({S,segments,laws:V.laws,results:V.results}));else localStorage.removeItem(SAVE_KEY);}catch(e){}
@@ -143,11 +143,11 @@ function setupHTML(){
  const typeBtn=k=>{const p=presets[k];return `<button class="type" data-act="pickType" data-k="${k}" aria-pressed="${f.type===k}"><b>${esc(p.name)}</b><span>${esc(TYPE_LINE[k])}</span></button>`;};
  return `<main class="setup">
  <header class="setup-head"><div class="vert" aria-hidden="true">結党</div>
-  <div><h1>党を立ち上げる</h1><p>2026年12月。議席はまだ1つもない。2029年10月の衆院選までに、組織と支持を積み上げる。</p></div></header>
+  <div><h1>党を立ち上げる</h1><p>2026年12月。既存の政党から離れた議員と新党を結成するか、議席0から始めるかを選べる。</p></div></header>
  ${sv?`<div class="resume"><div><small class="mut">前回の続き</small><br><b>${esc(sv.S.party)}</b>　${sv.S.year}年${sv.S.month}月　支持率${sv.S.support.toFixed(1)}%</div><button class="btn" data-act="resume">続きから遊ぶ</button></div>`:""}
  <div class="rules">
   <div><b>2<small>回</small></b><span>月に動ける回数。使い切ったら月を締める</span></div>
-  <div><b>4<small>回</small></b><span>選挙。補欠、統一地方、参院、衆院。衆院選で決着する</span></div>
+  <div><b>毎年</b><span>12月に年次決算。2037年12月に総決算し、その後も続けられる</span></div>
   <div><b>45<small>と</small>120</b><span>衆院選の議席。45で連立入り、120で政権の中心</span></div>
  </div>
  <div class="setup-body">
@@ -168,6 +168,10 @@ function setupHTML(){
     ${AXES.map((a,i)=>`<div class="axis"><b>${a.name}</b><div class="poles"><span>${a.lo}</span><span>${a.hi}</span></div><input type="range" min="0" max="100" step="12.5" value="${axes[i]}" data-in="axis" data-i="${i}" ${custom?"":"disabled"} aria-label="${a.name}"></div>`).join("")}
    </div>
    <div class="start-stats" id="setupStats">${statsSetupHTML()}</div>
+   <div class="fields">
+    <div class="field"><label>開始の形</label><button class="type" data-act="pickMode" data-k="founding" aria-pressed="${f.mode==="founding"}"><b>新党結成</b><span>衆院6・参院3で始める</span></button><button class="type" data-act="pickMode" data-k="zero" aria-pressed="${f.mode==="zero"}"><b>ゼロから</b><span>議席0で始める</span></button></div>
+    <div class="field"><label>難易度</label><button class="type" data-act="pickDiff" data-k="easy" aria-pressed="${f.difficulty==="easy"}"><b>易しい</b><span>2024年衆院選の議席</span></button><button class="type" data-act="pickDiff" data-k="hard" aria-pressed="${f.difficulty==="hard"}"><b>難しい</b><span>2026年衆院選の議席</span></button></div>
+   </div>
    <div class="sheet-foot"><button class="btn primary" data-act="start">結党する</button><p>結党後は、月ごとに報告を読み、行動を2つ選び、月を締める。</p></div>
   </section>
  </div></main>`;
@@ -534,7 +538,7 @@ function flipMonth(){
 }
 function startGame(){
  const f=V.form;
- newGame(f.type,{name:f.name,short:f.short,leader:f.leader,axes:f.axes});
+ newGame(f.type,{name:f.name,short:f.short,leader:f.leader,axes:f.axes,mode:f.mode,difficulty:f.difficulty});
  V.screen="game";V.tab="desk";V.cat="org";V.sel=null;V.laws=[];V.results={};V.elec=null;V.confirmReset=false;V.confirmEnd=false;V.fresh=-1;V.flash={};
  V.dispatch={tag:"結党",text:S.log,events:[],chips:""};
  save();draw();window.scrollTo(0,0);
@@ -547,6 +551,8 @@ const H={
  pickType(d){const k=d.k;initForm(k);V.form.type=k;
   if(k==="custom"){const p=customPreset(V.form.axes);if(!V.form.touchedName)V.form.name=p.name;if(!V.form.touchedShort)V.form.short=p.short;}
   draw();if(matchMedia("(max-width:700px)").matches)document.querySelector(".sheet")?.scrollIntoView({behavior:"smooth"});},
+ pickMode(d){V.form.mode=d.k;draw();},
+ pickDiff(d){V.form.difficulty=d.k;draw();},
  start:startGame,
  resume(){const d=loadSave();if(!d)return;S=d.S;segments=d.segments;V.laws=d.laws||[];V.results=d.results||{};V.screen="game";V.tab="desk";V.dispatch={tag:"再開",text:S.log,events:[],chips:""};draw();window.scrollTo(0,0);},
  tab(d){V.tab=d.k;V.confirmEnd=false;draw();},
