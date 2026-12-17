@@ -587,7 +587,7 @@ function election(kind){
   res.seats=seats;res.smd=smdSeats;res.pr=prSeats;
   formGovernment();if(S.schedule){S.schedule.lastLowerAt=S.t;S.schedule.lowerElection=S.t+48;const pm=S.rivals.find(r=>r.name===S.government.pm);S.schedule.lastLowerSupport=pm?pm.support:S.support;} // 12.3 固定の議席目標は持たず、連立交渉で決まる
   res.ending=S.government.pm===S.short?"gov":S.government.coalition.includes(S.short)?"coalition":"opposition";
-  msg=`衆院選で${seats}議席を得た。${res.ending==="gov"?"連立交渉の中心となり、政権樹立へ進んだ。":res.ending==="coalition"?"連立の要として政権に入った。":"政権には届かなかったが、党は国会に残った。"}`;
+  msg=`衆院選で${seats}議席を得た。政権は${S.government.coalition.join("・")}の連立で、首相は${S.government.pm}の党首だ。${res.ending==="gov"?"連立交渉の中心となり、政権樹立へ進んだ。":res.ending==="coalition"?"連立の要として政権に入った。":"政権には届かなかったが、党は国会に残った。"}`;
   for(const r of S.rivals){r.smdShare=r.seats?clamp(r.base,0,1):0;r.stance=clamp(.7*r.base+.3*r.smdShare,r.base-.15,r.base+.15);} // 4.3
  }
  res.msg=msg;S.lastElection=res;
