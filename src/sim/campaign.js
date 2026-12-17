@@ -95,15 +95,19 @@
   // 29.4 供託金と公認料
   function electionCost(S, kind) {
     const T = Data.TUNING;
-    let smd = 0, pr = 0;
+    let smd = 0, pr = 0, dual = 0;
     if (kind === "lower") {
       smd = sum(Object.values(lowerPlacement(S, Sim.elections.buildDistricts(S))).map(x => x.length));
-      pr = sum(Object.values(P(S).prList).map(l => l.length));
+      const districts = Sim.elections.buildDistricts(S);
+      const blocks = [...new Set(districts.map(d => d.block))];
+      const lists = blocks.flatMap(b => prListView(S, b, []));
+      pr = lists.filter(e => !personById(S, e.id)?.district).length;
+      dual = lists.filter(e => personById(S, e.id)?.district).length;
     } else {
       smd = sum(Object.values(upperPlacement(S)).map(x => x.length));
       pr = P(S).candidateList.filter(c => c.upperPr).length;
     }
-    return { cost: smd * (T.DEPOSIT_SMD + T.KOUNIN) + pr * T.DEPOSIT_PR + Math.round(S.parties.player.support * T.CAMPAIGN_PER_SUPPORT), smd, pr };
+    return { cost: smd * (T.DEPOSIT_SMD + T.KOUNIN) + pr * T.DEPOSIT_PR + dual * (T.DEPOSIT_PR / 2) + Math.round(S.parties.player.support * T.CAMPAIGN_PER_SUPPORT), smd, pr };
   }
   function payDeposits(S, kind) {
     const { cost, smd, pr } = electionCost(S, kind);
