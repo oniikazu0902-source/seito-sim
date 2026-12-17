@@ -18,7 +18,7 @@
     };
   }
 
-  // 2.1 新党結成、2.2 難易度。opts: {name, short, leader, axes, style, mode, difficulty, seed}
+  // 2.1 新党結成、2.2 難易度。opts: {name, short, leader, axes, style, bases, mode, difficulty, seed}。bases は 4.8 の基盤の選択（最大2つ、空も可）
   function newGame(key, opts = {}) {
     const difficulty = opts.difficulty || "easy", mode = opts.mode || "founding";
     const sc = Data.scenarios[opts.scenario || difficulty];
@@ -55,7 +55,7 @@
     S.parties.player = me; S.order.unshift("player");
     S.player = {
       leader: (opts.leader || "").trim() || "党首", membership: opts.membership || preset.membership || "dues", membershipAt: null, manifesto: [...axes], style: clamp(opts.style ?? preset.style ?? 50, 0, 100), styleLog: [],
-      trust: preset.trust, attention: 20, union: preset.union, youth: preset.youth, elder: preset.elder,
+      trust: preset.trust, attention: 20, bases: Sim.supporters.initialBases(axes, preset, opts.bases),
       members: 2400, funds: sc.funds[mode],
       loan: 0, branches: 3, acceptCorporate: false, thinkTank: false, surveyUntil: null,
       segBonus: {}, cohesion: 70, legislators: [], officers: {}, candidateList: [], placement: {}, prList: {}, pacts: [],
@@ -98,8 +98,8 @@
   }
 
   function customPreset(axes = [50, 50, 50, 50, 50], style = 50) {
-    const [econ, soc, , , org] = axes; const st = clamp(style ?? 50, 0, 100);
-    return { name: "新党", short: "新党", axes: [...axes], style: st, support: .7 + st / 90, trust: 42 + Math.abs(50 - econ) / 4, union: clamp(80 - org, 0, 80), youth: clamp(20 + st * .45 + (100 - soc) * .15, 0, 90), elder: clamp(15 + soc * .4, 0, 85) };
+    const [econ] = axes; const st = clamp(style ?? 50, 0, 100);
+    return { name: "新党", short: "新党", axes: [...axes], style: st, support: .7 + st / 90, trust: 42 + Math.abs(50 - econ) / 4, bases: [] };
   }
 
   // 補助
@@ -121,11 +121,13 @@
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
   // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
-  const SCHEMA = 5;
+  const SCHEMA = 6;
   const MIGRATIONS = {
     2: st => { delete st._fcCache; st.rev = 0; st.scenario = st.scenario || st.difficulty; st.version = 3; return st; },
     3: st => { st.player.membership = st.player.membership || "dues"; st.player.membershipAt = null; st.version = 4; return st; },
     4: st => { st.population = { voters: Object.fromEntries(Data.districts.map(d => [d.id, d.voters])) }; delete st.courts.gapLower; delete st.courts.gapUpper; st.levers.decentral = st.levers.decentral || { value: 0, salience: .5, lastChanged: null }; st.version = 5; return st; },
+    // 4.8 労組・若年層・高齢層の3項目を基盤の配列に置き換える。労組が20以上なら労組の基盤に変換する
+    5: st => { const u = st.player.union || 0; if (!Array.isArray(st.player.bases)) st.player.bases = u >= 20 ? [{ id: "union", value: clamp(u, 0, 100) }] : []; delete st.player.union; delete st.player.youth; delete st.player.elder; st.version = 6; return st; },
   };
   const rules = S => Data.scenarios[S.scenario || S.difficulty].rules;
   // 5章 組織の形。"dues"：党員制（党費を集める）、"open"：党員を作らない（サポーター制）

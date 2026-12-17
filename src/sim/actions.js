@@ -16,8 +16,15 @@
     { id: "branch", cat: "org", name: "地域支部を作る", desc: "支部を1つ増やす。以後、毎月50万円の維持費がかかる。", cost: () => 1000, style: 10,
       avail: S => P(S).branches >= 47 ? "支部は47都道府県すべてにある" : null,
       run: S => { P(S).branches++; P(S).members += Math.round(R(S, 200, 500)); } },
-    { id: "union", cat: "org", name: "労組回り", desc: "民間労組の現役世代と関係を作る。", cost: () => 100, style: 0,
-      run: S => { P(S).union += 7; P(S).members += Math.round(R(S, 60, 180)); } },
+    // 4.8 基盤の行動。持っている基盤の行動だけが出る（show）。労組回りは労組の基盤を持つ党だけ
+    ...Data.bases.map(d => ({ id: `base:${d.id}`, cat: "org", name: d.action, desc: `${d.name}との関係を深める。路線が近いほど伸びやすく、遠い相手へ近づくと他の基盤や年代の評価が下がることがある。`, cost: () => 100, style: d.style,
+      show: S => Sim.supporters.has(S, d.id),
+      avail: S => Sim.supporters.has(S, d.id) ? null : `${d.name}の基盤を持っていない`,
+      run: S => { Sim.supporters.gain(S, d.id, 7); P(S).members += Math.round(R(S, 60, 180) * d.mob); } })),
+    { id: "newBase", cat: "org", name: "新しい基盤へ近づく", desc: "まだ関係のない相手を選び、基盤を作る。基盤は2つまで。路線から遠い相手は伸びにくく、他の基盤や年代の評価が下がることがある。", cost: () => 100, needs: "base",
+      show: S => Sim.supporters.held(S).length < Sim.supporters.MAX,
+      avail: S => Sim.supporters.held(S).length >= Sim.supporters.MAX ? "基盤は2つまで" : null,
+      run: (S, a) => { if (!Sim.supporters.approach(S, a.base)) S.log.push({ type: "fail", reason: "基盤を選んでいない" }); } },
     { id: "candidates", cat: "org", name: "候補者を増やす", desc: "新人か官僚出身の候補者を2人増やす。擁立しているあいだ、1人月30万円かかる。", cost: S => Math.round((600 + P(S).candidateList.length * Sim.state.rules(S).candidateCostPer) * (S.schedule.wind ? .5 : 1)), style: 30,
       avail: S => P(S).candidateList.length + 2 > Sim.campaign.cap(S) ? `候補者の上限は支部の数×10（${Sim.campaign.cap(S)}人）` : null,
       run: S => { for (let i = 0; i < 2; i++) Sim.campaign.addCandidate(S, { origin: Sim.rng.chance(S, .6) ? "new" : "bureaucrat" }); } },
@@ -51,11 +58,11 @@
     { id: "speech", cat: "voice", name: "街頭演説", desc: "注目と支持率を上げる。", cost: () => 100, style: 30,
       run: S => { P(S).attention += 8; me(S).support += R(S, .05, .18); P(S).members += Math.round(R(S, 80, 260)); } },
     { id: "sns", cat: "voice", name: "SNSで直接訴える", desc: "動画とライブ配信で支持を広げる。", cost: () => 300, style: 100,
-      run: S => { P(S).attention += 12; P(S).youth += 5; me(S).support += R(S, .08, .28); P(S).trust += R(S, -2, 2); } },
+      run: S => { P(S).attention += 12; Sim.supporters.gainHeld(S, "youthNet", 5); me(S).support += R(S, .08, .28); P(S).trust += R(S, -2, 2); } },
     { id: "tour", cat: "voice", name: "全国行脚", desc: "地方を回り、集会と対話で地域の信頼を作る。支部も1つ増える。", cost: () => 2000, style: 60,
-      run: S => { P(S).branches = Math.min(47, P(S).branches + 1); P(S).elder += 4; me(S).support += R(S, .08, .2); P(S).members += Math.round(R(S, 200, 520)); } },
+      run: S => { P(S).branches = Math.min(47, P(S).branches + 1); Sim.supporters.gainHeld(S, "elderLocal", 4); Sim.supporters.gainHeld(S, "localOrg", 4); me(S).support += R(S, .08, .2); P(S).members += Math.round(R(S, 200, 520)); } },
     { id: "rally", cat: "voice", name: "大規模集会", desc: "支持者を動員し、勢いを見せる。", cost: () => 3000, style: 85,
-      run: S => { P(S).attention += 15; P(S).youth += 7; me(S).support += R(S, .1, .3); P(S).trust += R(S, -3, 1); } },
+      run: S => { P(S).attention += 15; Sim.supporters.gainHeld(S, "youthNet", 7); me(S).support += R(S, .1, .3); P(S).trust += R(S, -3, 1); } },
     { id: "reviseManifesto", cat: "voice", name: "公約を修正する", desc: "党大会で公約の5軸を自分で調整する。画面には今の党の位置と支持層の位置が出る。大きく変えるほど信頼が下がる。12か月に1回。", cost: () => 500, screen: "manifesto",
       avail: S => P(S).manifestoAt != null && S.t - P(S).manifestoAt < 12 ? "12か月に1回まで" : null,
       run: (S, a) => { if (!Array.isArray(a.axes) || a.axes.length !== 5) { S.log.push({ type: "fail", reason: "公約の位置を決めていない" }); return; }
@@ -68,13 +75,12 @@
     { id: "policy", cat: "voice", name: "看板政策を発表", desc: "政策と向きを選んで打ち出す。支持層の反応は、選んだ政策と各年代の位置の距離で決まる。", cost: () => 300, needs: "leverDir",
       run: (S, a) => { const lever = a.lever || me(S).flagship[0]?.lever; if (!lever || !Data.levers[lever]) return; const dir = a.dir === -1 ? -1 : 1;
         const bill = { changes: [{ lever, steps: dir * 2 }], salience: .6 };
-        // 支持層：年代の位置ベクトルと政策の距離（policyEval）で動く。若年・高齢も年代の評価から求める
+        // 支持層：年代と基盤の位置ベクトルと政策の距離（policyEval）で動く（4.8）
         let wsum = 0, vsum = 0;
         for (const seg of S.segments) { const c = Sim.votes.policyEval(S, { axes: seg.v, flagship: [] }, bill);
           P(S).segBonus[seg.name] = clamp((P(S).segBonus[seg.name] || 0) + 6 * c, -15, 15);
-          if (seg.name.startsWith("18") || seg.name.startsWith("30")) P(S).youth += 4 * c;
-          if (seg.name.startsWith("60") || seg.name.startsWith("75")) P(S).elder += 4 * c;
           wsum += seg.w * seg.turnout; vsum += seg.w * seg.turnout * c; }
+        for (const b of Sim.supporters.held(S)) b.value = clamp(b.value + 4 * Sim.votes.policyEval(S, { axes: Sim.supporters.defOf(b.id).v, flagship: [] }, bill), 0, 100);
         me(S).support += Math.max(0, vsum / wsum) * .25;
         S.levers[lever].salience = clamp(S.levers[lever].salience + .1, 0, 1);
         const target = Sim.votes.snap(lever, Sim.votes.idealPlain(me(S).axes, lever));
@@ -83,13 +89,13 @@
     { id: "appeal", cat: "voice", name: "政策を訴える", desc: "選んだ政策の水準の注目度を+0.15する。議席がなくても行える。", cost: () => 300, needs: "lever",
       run: (S, a) => { const l = a.lever || me(S).flagship[0]?.lever; if (l) S.levers[l].salience = clamp(S.levers[l].salience + .15, 0, 1); P(S).attention += 4; } },
     { id: "sovereignty", cat: "voice", name: "主権と移民を訴える", desc: "既存政党への怒りを票に変える。支持は伸びるが反発も強い。", cost: () => 300,
-      run: S => { me(S).support += R(S, .12, .35); P(S).elder += 5; P(S).trust -= 4; P(S).youth -= 2; } },
+      run: S => { me(S).support += R(S, .12, .35); Sim.supporters.gainHeld(S, "elderLocal", 5); P(S).trust -= 4; Sim.supporters.gainHeld(S, "youthNet", -2); } },
     { id: "ad", cat: "voice", name: "テレビCM・ネット広告", desc: "注目と支持率を上げる。6か月以内にくり返すと効果が下がる。", cost: (S, a) => a?.size || 5000, needs: "adSize",
       run: (S, a) => { const k = Math.sqrt((a.size || 5000) / 5000), n = P(S).adLog.filter(t => S.t - t < 6).length, d = Math.pow(.6, n); P(S).attention += 8 * k * d; me(S).support += .15 * k * d; P(S).adLog.push(S.t); } },
     { id: "quickDeposit", cat: "voice", name: "供託金の引き下げを訴える", desc: "すぐ効く訴え。候補者を立てやすくする主張で、信頼が上がり、候補者が1人増える。", cost: () => 300,
       run: S => { P(S).trust += 3; Sim.campaign.addCandidate(S, { origin: "new" }); } },
-    { id: "quickAge", cat: "voice", name: "被選挙権年齢の引き下げを訴える", desc: "すぐ効く訴え。若年層の評価が上がる。", cost: () => 300,
-      run: S => { P(S).youth += 8; me(S).support += R(S, .05, .16); } },
+    { id: "quickAge", cat: "voice", name: "被選挙権年齢の引き下げを訴える", desc: "すぐ効く訴え。若年ネットの基盤があれば、その関係が伸びる。", cost: () => 300,
+      run: S => { Sim.supporters.gainHeld(S, "youthNet", 8); me(S).support += R(S, .05, .16); } },
     { id: "quickCampaign", cat: "voice", name: "選挙運動の規制緩和を訴える", desc: "すぐ効く訴え。注目が上がる。", cost: () => 300,
       run: S => { P(S).attention += 10; me(S).support += R(S, .05, .16); } },
     { id: "quickEVote", cat: "voice", name: "電子投票を訴える", desc: "すぐ効く訴え。信頼と投票率が上がる。", cost: () => 300,
@@ -151,7 +157,8 @@
   // [ラベル, 変化]。変化の先頭が「+」なら上がる、「−」なら下がる、「±」はどちらもある
   const FX = {
     branch: [["支部", "+1"], ["党員", "+200〜500人"], ["毎月の支出", "−（支部の段階による。29.4）"]],
-    union: [["労組", "+7"], ["党員", "+60〜180人"]],
+    ...Object.fromEntries(Data.bases.map(d => [`base:${d.id}`, [[`${d.name}基盤`, "+7前後（路線との近さによる）"], ["党員", `+${Math.round(60 * d.mob)}〜${Math.round(180 * d.mob)}人`]]])),
+    newBase: [["基盤", "+1つ（初期値は路線との近さによる）"]],
     candidates: [["候補者", "+2人"], ["毎月の支出", "−60万円"]],
     recruit: [["候補者", "+2〜4人"], ["注目", "+6"], ["信頼", "+3"], ["党員", "+150〜420人"]],
     localToNational: [["候補者", "+1人（地元に強い）"], ["県議", "−1人"]],
@@ -163,16 +170,16 @@
     localPlan: [["統一地方選の県議・市町村議", "+（擁立数×当選率）"]],
     governor: [["知事", "+1（当選したとき）"]],
     speech: [["注目", "+8"], ["支持率", "+0.05〜0.18"], ["党員", "+80〜260人"]],
-    sns: [["注目", "+12"], ["若年層", "+5"], ["支持率", "+0.08〜0.28"], ["信頼", "±2"]],
-    tour: [["支部", "+1"], ["高齢層", "+4"], ["支持率", "+0.08〜0.20"], ["党員", "+200〜520人"]],
-    rally: [["注目", "+15"], ["若年層", "+7"], ["支持率", "+0.10〜0.30"], ["信頼", "−3〜+1"]],
+    sns: [["注目", "+12"], ["若年ネット基盤", "+5前後（持つ場合）"], ["支持率", "+0.08〜0.28"], ["信頼", "±2"]],
+    tour: [["支部", "+1"], ["高齢・地域基盤", "+4前後（持つ場合）"], ["地域の団体基盤", "+4前後（持つ場合）"], ["支持率", "+0.08〜0.20"], ["党員", "+200〜520人"]],
+    rally: [["注目", "+15"], ["若年ネット基盤", "+7前後（持つ場合）"], ["支持率", "+0.10〜0.30"], ["信頼", "−3〜+1"]],
     reviseManifesto: [["公約のぶれ", "−半分"],["信頼", "−（変えた幅による、最大8）"]],
-    policy: [["支持層", "±（選んだ政策との距離による）"], ["支持率", "+0〜0.25"], ["選んだ政策の注目度", "+0.10"]],
+    policy: [["支持層", "±（選んだ政策との距離による）"], ["基盤", "±（選んだ政策との距離による）"], ["支持率", "+0〜0.25"], ["選んだ政策の注目度", "+0.10"]],
     appeal: [["選んだ政策の注目度", "+0.15"], ["注目", "+4"]],
-    sovereignty: [["支持率", "+0.12〜0.35"], ["高齢層", "+5"], ["信頼", "−4"], ["若年層", "−2"]],
+    sovereignty: [["支持率", "+0.12〜0.35"], ["高齢・地域基盤", "+5前後（持つ場合）"], ["信頼", "−4"], ["若年ネット基盤", "−2（持つ場合）"]],
     ad: [["注目", "+8（5,000万円）〜+20（3億円）"], ["支持率", "+0.15〜0.37"]],
     quickDeposit: [["信頼", "+3"], ["候補者", "+1人"]],
-    quickAge: [["若年層", "+8"], ["支持率", "+0.05〜0.16"]],
+    quickAge: [["若年ネット基盤", "+8前後（持つ場合）"], ["支持率", "+0.05〜0.16"]],
     quickCampaign: [["注目", "+10"], ["支持率", "+0.05〜0.16"]],
     quickEVote: [["信頼", "+4"], ["投票率", "+0.5pt"]],
     fund: [["資金", "+（支持率×780＋信頼×24）万円×0.7〜1.3"]],
@@ -229,13 +236,15 @@
     if (a.style !== undefined) P(S).styleLog.push(a.style);
     const hist = P(S).actionHistory[id] || []; const recent = hist.filter(t => S.t - t < 3).length;
     P(S).actionHistory[id] = [...hist.filter(t => S.t - t < 12), S.t];
-    const keys = ["attention", "trust", "union", "youth", "elder", "members"];
+    const keys = ["attention", "trust", "members"];
+    const basesBefore = Object.fromEntries(Sim.supporters.held(S).map(b => [b.id, b.value]));
     const before = Object.fromEntries(keys.map(k => [k, P(S)[k]])); const sb = me(S).support;
     const logLen = S.log.length;
     a.run(S, args);
     if (recent >= 1 && !["fund", "negotiate", "leverBill", "systemBill", "officers", "budget", "reshuffle", "demand", "localPlan", "governor", "repay", "survey", "corporate"].includes(id)) {
       const k = recent === 1 ? .6 : .36;
       for (const key of keys) P(S)[key] = before[key] + (P(S)[key] - before[key]) * k;
+      for (const b of Sim.supporters.held(S)) b.value = (basesBefore[b.id] || 0) + (b.value - (basesBefore[b.id] || 0)) * k;
       me(S).support = sb + (me(S).support - sb) * k;
     }
     if (me(S).support > sb) me(S).support = sb + (me(S).support - sb) * Data.TUNING.SUPPORT_GAIN_SCALE * clamp(1 - sb / 25, .15, 1);
@@ -247,7 +256,8 @@
   }
   function clampPlayer(S) {
     const p = P(S);
-    for (const k of ["trust", "attention", "union", "youth", "elder"]) p[k] = clamp(p[k], 0, 100);
+    for (const k of ["trust", "attention"]) p[k] = clamp(p[k], 0, 100);
+    p.bases = Sim.supporters.held(S).slice(0, Sim.supporters.MAX).map(b => ({ id: b.id, value: clamp(b.value, 0, 100) }));
     p.members = Math.max(0, Math.round(p.members)); p.branches = clamp(Math.round(p.branches), 0, 47);
     me(S).support = clamp(me(S).support, .2, 60);
   }

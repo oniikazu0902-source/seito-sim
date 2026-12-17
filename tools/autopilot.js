@@ -4,7 +4,7 @@ function makeAuto(Sim, strategy = "mixed") {
     none: [],
     random: null,
     speech: ["speech"],
-    mixed: ["branch", "candidates", "sns", "fund", "tour", "policy", "speech", "union"],
+    mixed: ["branch", "candidates", "sns", "fund", "tour", "policy", "speech", "base:localOrg"],
     custom: ["leverBill"],
     trade: ["negotiate"],
     appeal: ["appeal"],

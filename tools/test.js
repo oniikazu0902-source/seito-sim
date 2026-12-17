@@ -106,6 +106,61 @@ ok("保存の版の移行と、キャッシュを保存しないこと（25.7）
   const st = Sim.state.deserialize(JSON.stringify(old));
   assert.strictEqual(st.version, Sim.state.SCHEMA); assert.ok(!("_fcCache" in st)); assert.strictEqual(st.scenario, "easy");
 });
+ok("支持層の基盤（4.8）：型の既定、最大2つ、選ばないこともできる", () => {
+  const ids = S => JSON.stringify(S.player.bases.map(b => b.id));
+  assert.strictEqual(ids(Sim.state.newGame("minsha", { seed: 1 })), JSON.stringify(["union"]));
+  assert.strictEqual(ids(Sim.state.newGame("center", { seed: 1 })), JSON.stringify(["localOrg"]));
+  assert.strictEqual(ids(Sim.state.newGame("conservative", { seed: 1 })), JSON.stringify(["industry", "elderLocal"]));
+  assert.strictEqual(ids(Sim.state.newGame("progressive", { seed: 1 })), JSON.stringify(["child", "youthNet"]));
+  assert.strictEqual(ids(Sim.state.newGame("tisza", { seed: 1 })), JSON.stringify(["unaffiliated", "youthNet"]));
+  assert.strictEqual(ids(Sim.state.newGame("reform", { seed: 1 })), JSON.stringify(["unaffiliated"]));
+  assert.strictEqual(ids(Sim.state.newGame("afd", { seed: 1 })), JSON.stringify(["localOrg"]));
+  assert.strictEqual(ids(Sim.state.newGame("africa", { seed: 1 })), JSON.stringify(["youthNet"]));
+  assert.strictEqual(ids(Sim.state.newGame("independent", { seed: 1 })), JSON.stringify(["unaffiliated"]));
+  assert.strictEqual(ids(Sim.state.newGame("minsha", { seed: 1, bases: [] })), "[]", "選ばないこともできる");
+  assert.strictEqual(ids(Sim.state.newGame("custom", { seed: 1, axes: [50, 50, 50, 50, 50], bases: ["union", "religion", "industry"] })), JSON.stringify(["union", "religion"]), "最大2つ");
+  const S = Sim.state.newGame("minsha", { seed: 1 });
+  assert.ok(!("union" in S.player) && !("youth" in S.player) && !("elder" in S.player), "労組・若年・高齢の数値はない");
+});
+ok("基盤の行動（4.8）：持つ基盤だけ、新しい基盤へ近づけるのは2つまで", () => {
+  const S = Sim.state.newGame("independent", { seed: 1 });
+  assert.ok(Sim.actions.lock(S, Sim.actions.byId("base:union"), {}), "労組の基盤がなければ労組回りはできない");
+  assert.strictEqual(Sim.actions.byId("base:union").show(S), false);
+  assert.strictEqual(Sim.actions.byId("base:unaffiliated").show(S), true);
+  const before = Sim.supporters.valueOf(S, "unaffiliated");
+  assert.ok(Sim.actions.execute(S, "base:unaffiliated").ok);
+  assert.ok(Sim.supporters.valueOf(S, "unaffiliated") > before);
+  assert.ok(Sim.actions.execute(S, "newBase", { base: "youthNet" }).ok, "新しい基盤が増える");
+  assert.strictEqual(JSON.stringify(S.player.bases.map(b => b.id)), JSON.stringify(["unaffiliated", "youthNet"]));
+  S.ap = 2;
+  assert.ok(Sim.actions.lock(S, Sim.actions.byId("newBase"), { base: "union" }), "基盤は2つまで");
+  assert.strictEqual(Sim.actions.byId("newBase").show(S), false);
+});
+ok("基盤の近さと反発、動員力（4.8）", () => {
+  const near = Sim.state.newGame("custom", { seed: 1, axes: [...Data.bases[0].v], bases: ["union"] });
+  const far = Sim.state.newGame("custom", { seed: 1, axes: [100, 100, 100, 100, 100], bases: ["union"] });
+  near.player.bases[0].value = far.player.bases[0].value = 10;
+  Sim.supporters.gain(near, "union", 7); Sim.supporters.gain(far, "union", 7);
+  assert.ok(near.player.bases[0].value > far.player.bases[0].value, "路線が近い基盤ほど伸びる");
+  const S = Sim.state.newGame("custom", { seed: 1, axes: [50, 50, 50, 50, 50], bases: ["union", "youthNet"] });
+  const other = Sim.supporters.valueOf(S, "youthNet");
+  Sim.supporters.gain(S, "union", 10);
+  assert.ok(Sim.supporters.valueOf(S, "youthNet") < other, "遠い相手へ近づくと他の基盤が下がる");
+  const none = Sim.state.newGame("minsha", { seed: 1, bases: [] });
+  const withBase = Sim.state.newGame("minsha", { seed: 1 });
+  assert.ok(Sim.supporters.mobilization(withBase) > 0 && Sim.supporters.mobilization(none) === 0);
+  assert.ok(Sim.local.rates(withBase).pref > Sim.local.rates(none).pref, "動員力は統一地方選の当選率に効く");
+  assert.ok(Sim.supporters.byeBonus(withBase) > 0, "動員力は補欠選挙に効く");
+  const youth = Sim.state.newGame("africa", { seed: 1 });
+  assert.ok(Sim.supporters.segmentBonus(youth, "18〜29歳") > 0 && Sim.supporters.segmentBonus(youth, "75歳以上") === 0, "若年ネットは若い年代に上乗せ");
+});
+ok("保存の移行（4.8）：労組20以上は労組の基盤、それ以外は基盤なし", () => {
+  const S = Sim.state.newGame("center", { seed: 4 });
+  const mk = union => { const d = JSON.parse(Sim.state.serialize(S)); d.version = 5; d.state.version = 5; delete d.state.player.bases; d.state.player.union = union; d.state.player.youth = 50; d.state.player.elder = 50; return Sim.state.deserialize(JSON.stringify(d)); };
+  const a = mk(35); assert.strictEqual(JSON.stringify(a.player.bases), JSON.stringify([{ id: "union", value: 35 }])); assert.strictEqual(a.version, 6);
+  assert.ok(!("union" in a.player) && !("youth" in a.player) && !("elder" in a.player));
+  assert.strictEqual(JSON.stringify(mk(19).player.bases), "[]");
+});
 ok("ログの種類にはすべて画面の文がある（25.6）", () => {
   const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..", "src", "sim");
   const used = new Set(); for (const f of fs.readdirSync(dir)) for (const m of fs.readFileSync(path.join(dir, f), "utf8").matchAll(/log\.(?:push|unshift)\(\{ type: "(\w+)"/g)) used.add(m[1]);

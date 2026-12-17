@@ -18,6 +18,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     if (a.needs === "leverDir") return `<div class="info">${sel("in-lever", leverOpts(), s.parties.player.flagship[0]?.lever)} ${sel("in-dir", [[1, "上げる向き"], [-1, "下げる向き"]], s.parties.player.flagship[0]?.dir || 1)}</div>`;
     if (a.needs === "adSize") return `<div class="info">${sel("in-size", [[5000, "5,000万円"], [10000, "1億円"], [30000, "3億円"]], 5000)}</div>`;
     if (a.needs === "amendment") return `<div class="info">${sel("in-item", Object.entries(Data.amendments).map(([k, d]) => [k, d.name]), "emergency")}</div>`;
+    if (a.needs === "base") { const opts = Data.bases.filter(d => !Sim.supporters.has(s, d.id)).map(d => [d.id, `${d.name}（路線との近さ${Math.round(Sim.supporters.closeness(s.parties.player.axes, d.id) * 100)}・動員力×${d.mob}）`]); return `<div class="info">${sel("in-base", opts, opts[0]?.[0])}</div>`; }
     if (/^district/.test(a.needs || "")) {
       const n = a.needs === "districts3" ? 3 : a.needs === "districts2" ? 2 : 1;
       const list = campaignDistricts();
@@ -39,6 +40,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     if (a.needs === "leverDir") return { lever: g("in-lever"), dir: +g("in-dir") };
     if (a.needs === "adSize") return { size: +g("in-size") };
     if (a.needs === "amendment") return { item: g("in-item") };
+    if (a.needs === "base") return { base: g("in-base") };
     if (/^district/.test(a.needs || "")) return { districts: [g("in-d0"), g("in-d1"), g("in-d2")].filter(Boolean), district: g("in-d0"), units: +(g("in-units") || 1) };
     return {};
   }

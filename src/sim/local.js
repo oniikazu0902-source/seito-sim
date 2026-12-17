@@ -70,7 +70,7 @@
     const me = S.parties.player, P = S.player, lp = me.local.localPower;
     const perBranch = P.members / Math.max(1, P.branches);
     const weak = (perBranch < 500 ? .8 : 1) * Sim.state.orgK(S, "OPEN_LOCAL_RATE"); // 22.6、5章 組織の形
-    const add = P.union * .0005 + P.elder * .0005;
+    const add = Sim.supporters.mobilization(S) * .0005; // 4.8 基盤の動員力
     return {
       pref: clamp(.15 + me.support * .04 + lp / 250 + perBranch / 20000 + add, .05, .85) * weak,
       muni: clamp(.30 + me.support * .03 + lp / 300 + add, .10, .90) * weak,

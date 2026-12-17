@@ -3,10 +3,10 @@
 (() => {
   const { esc, V, H } = UI.c;
   const GROUPS = [{ title: "既成政党の流れ", keys: ["minsha", "center", "conservative", "progressive"] }, { title: "新興政党の型", keys: ["tisza", "reform", "afd", "africa", "independent"] }];
-  const LINE = { minsha: "労組と組織票を軸に、堅実に積む", center: "どの層にも少しずつ届く", conservative: "高齢層に強く、若年層に弱い", progressive: "若年・子育て層に強い", tisza: "SNSと地方行脚で無党派をつかむ", reform: "支持は伸びやすいが、信頼が低い", afd: "支部とネットで伸ばす。反発も強い", africa: "集会で若者を動員する", independent: "組織に頼らない。信頼が高い" };
+  const LINE = { minsha: "労組と組織票を軸に、堅実に積む", center: "どの層にも少しずつ届く", conservative: "業界団体と高齢・地域を基盤にする", progressive: "若年・子育て層に強い", tisza: "SNSと地方行脚で無党派をつかむ", reform: "支持は伸びやすいが、信頼が低い", afd: "支部とネットで伸ばす。反発も強い", africa: "集会で若者を動員する", independent: "組織に頼らない。信頼が高い" };
   function init(type = "minsha") {
     const f = V.form || {}; const p = type === "custom" ? Sim.state.customPreset(f.axes || [50, 50, 50, 50, 50], f.style ?? 50) : Data.presets[type];
-    V.form = { type, name: f.touchedName ? f.name : p.name, short: f.touchedShort ? f.short : p.short, leader: f.leader || "", axes: [...(type === "custom" ? (f.axes || [50, 50, 50, 50, 50]) : p.axes)], style: type === "custom" ? (f.style ?? 50) : p.style, membership: type === "custom" ? (f.membership || "dues") : (p.membership || "dues"), touchedName: f.touchedName, touchedShort: f.touchedShort, mode: f.mode || "founding", difficulty: f.difficulty || "easy" };
+    V.form = { type, name: f.touchedName ? f.name : p.name, short: f.touchedShort ? f.short : p.short, leader: f.leader || "", axes: [...(type === "custom" ? (f.axes || [50, 50, 50, 50, 50]) : p.axes)], style: type === "custom" ? (f.style ?? 50) : p.style, bases: type === "custom" ? [...(f.bases || [])] : p.bases.map(b => b.id), membership: type === "custom" ? (f.membership || "dues") : (p.membership || "dues"), touchedName: f.touchedName, touchedShort: f.touchedShort, mode: f.mode || "founding", difficulty: f.difficulty || "easy" };
   }
   function preview() {
     const f = V.form, p = f.type === "custom" ? Sim.state.customPreset(f.axes, f.style) : Data.presets[f.type];
@@ -15,7 +15,7 @@
     // 看板政策の見込み（7.2）
     const gaps = Object.keys(Data.levers).map(l => { const ideal = Sim.votes.idealPlain(f.axes, l), d = Data.levers[l]; return { l, ideal, gap: Math.abs(ideal - d.value) / (d.max - d.min) }; }).sort((a, b) => b.gap - a.gap).slice(0, 2);
     return `<div><span>初期の支持率</span><b>${p.support.toFixed(1)}%</b></div><div><span>信頼</span><b>${Math.round(p.trust)}</b></div>
-     <div><span>労組・若年・高齢</span><b>${Math.round(p.union)}・${Math.round(p.youth)}・${Math.round(p.elder)}</b></div>
+     <div class="near"><span>基盤（最大2つ）</span><b>${f.bases.length ? Sim.supporters.initialBases(f.axes, p, f.bases).map(b => `${esc(Sim.supporters.defOf(b.id).name)} ${Math.round(b.value)}`).join("<br>") : "なし"}</b></div>
      <div class="near"><span>路線が近い党</span><b>${near.map(n => `${esc(Data.partyDefs[n.id].short)}（距離${n.d}）`).join("<br>")}</b></div>
      <div class="near"><span>看板政策（見込み）</span><b>${gaps.map(g => `${esc(Data.levers[g.l].name)}を${UI.c.leverText(g.l, Sim.votes.snap(g.l, g.ideal))}に`).join("<br>")}</b></div>`;
   }
@@ -38,6 +38,9 @@
       <div class="axes"><h3>路線${custom ? "" : "（型で決まっている）"}</h3>
        ${UI.c.AXES.map((a, i) => `<div class="axis"><b>${a.name}</b><div class="poles"><span>${a.lo}</span><span>${a.hi}</span></div><input type="range" min="0" max="100" step="5" value="${f.axes[i]}" data-in="axis" data-i="${i}" ${custom ? "" : "disabled"} aria-label="${a.name}"></div>`).join("")}
        <div class="axis"><b>活動の傾向</b><div class="poles"><span>地域を回る</span><span>SNSと集会</span></div><input type="range" min="0" max="100" step="5" value="${f.style}" data-in="style" ${custom ? "" : "disabled"} aria-label="活動の傾向"></div></div>
+      <div class="axes"><h3>基盤（最大2つまで。選ばなくてもよい）</h3>
+       <p class="sheet-sub">党が関係を作る相手を選ぶ。選んだ基盤だけバーが出て、補欠選挙と地方選挙の動員力になる。型ごとに既定の基盤が入っている。</p>
+       <div class="base-grid">${Data.bases.map(d => { const on = f.bases.includes(d.id); return `<button class="type" data-act="pickBase" data-k="${d.id}" aria-pressed="${on}" ${!on && f.bases.length >= 2 ? "disabled" : ""}><b>${esc(d.name)}</b><span>${esc(d.desc)}動員力×${d.mob}</span></button>`; }).join("")}</div></div>
       <div class="start-stats" id="setupStats">${preview()}</div>
       <div class="fields"><div class="field"><label>開始の形</label><button class="type" data-act="pickMode" data-k="founding" aria-pressed="${f.mode === "founding"}"><b>新党結成</b><span>衆院6・参院3、資金${UI.money(Data.scenarios[f.difficulty].funds.founding)}円で始める</span></button><button class="type" data-act="pickMode" data-k="zero" aria-pressed="${f.mode === "zero"}"><b>ゼロから</b><span>議席0で始める</span></button></div>
        <div class="field"><label>組織の形</label><button class="type" data-act="pickOrg" data-k="dues" aria-pressed="${f.membership !== "open"}"><b>党員制</b><span>党費を集める。地方組織が強い</span></button><button class="type" data-act="pickOrg" data-k="open" aria-pressed="${f.membership === "open"}"><b>党員を作らない</b><span>サポーター制。党費なし、寄付とネットで戦う</span></button></div>
@@ -49,9 +52,10 @@
     pickMode(d) { V.form.mode = d.k; UI.c.draw(); },
     pickDiff(d) { V.form.difficulty = d.k; UI.c.draw(); },
     pickOrg(d) { V.form.membership = d.k; UI.c.draw(); },
+    pickBase(d) { const b = V.form.bases; V.form.bases = b.includes(d.k) ? b.filter(x => x !== d.k) : b.length < 2 ? [...b, d.k] : b; UI.c.draw(); },
     start() {
       const f = V.form;
-      UI.c.S = Sim.state.newGame(f.type, { name: f.name, short: f.short, leader: f.leader, axes: f.axes, style: f.style, mode: f.mode, difficulty: f.difficulty, membership: f.membership, seed: Math.floor(Math.random() * 1e9) });
+      UI.c.S = Sim.state.newGame(f.type, { name: f.name, short: f.short, leader: f.leader, axes: f.axes, style: f.style, bases: f.bases, mode: f.mode, difficulty: f.difficulty, membership: f.membership, seed: Math.floor(Math.random() * 1e9) });
       Object.assign(V, { screen: "game", tab: "desk", cat: "org", sel: null, sheet: null, dispatch: { tag: "結党", lines: UI.text.lines(UI.c.S, UI.c.S.log) }, confirmEnd: false, confirmReset: false });
       UI.c.bump(); UI.c.save(); UI.c.draw(); window.scrollTo(0, 0);
     },

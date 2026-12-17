@@ -421,7 +421,7 @@
     for (const d of districts) {
       const cand = byeCandidate(S, d);
       const cands = Sim.state.rivals(S).filter(id => S.parties[id].lower > 0).map(id => ({ party: id, name: fakeName(`${d.id}:${id}:bye`), quality: 1 }));
-      if (cand) cands.push({ party: "player", name: cand.name, personId: cand.id, quality: Sim.campaign.quality(S, cand, d), bonus: Sim.campaign.bonus(S, d.id) });
+      if (cand) cands.push({ party: "player", name: cand.name, personId: cand.id, quality: Sim.campaign.quality(S, cand, d), bonus: Sim.campaign.bonus(S, d.id) + Sim.supporters.byeBonus(S) }); // 4.8 基盤の動員力
       const saved = S.districtState[d.id]; delete S.districtState[d.id];
       const r = runDistrict(S, d, cands, { noise: false });
       S.districtState[d.id] = saved;
@@ -435,7 +435,7 @@
     const plan = byePlan(S); if (!plan) return null;
     const { district: d, incumbent, candidate } = plan;
     const cands = Sim.state.rivals(S).filter(id => S.parties[id].lower > 0).map(id => ({ party: id, name: fakeName(`${d.id}:${id}:bye:${S.t}`), quality: 1 }));
-    if (candidate) cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d), bonus: Sim.campaign.bonus(S, d.id) });
+    if (candidate) cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d), bonus: Sim.campaign.bonus(S, d.id) + Sim.supporters.byeBonus(S) }); // 4.8 基盤の動員力
     delete S.districtState[d.id]; // 空席のため現職ボーナスなし
     if (candidate) Sim.partyFinance.spend(S, Data.TUNING.DEPOSIT_SMD + Data.TUNING.KOUNIN, "election");
     const r = runDistrict(S, d, cands, { noise: true });

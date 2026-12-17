@@ -47,7 +47,8 @@
     const maxS = s.parties[rank[0]].support;
     return `<div class="sec"><div class="sec-h"><h2>支持率の推移</h2><span class="meta">月ごと</span></div>${line(hist.length ? hist : [me.support], { label: "支持率" })}</div>
      <div class="grid2 sec"><div><div class="sec-h"><h2>政党支持率</h2></div><div class="rank">${rank.map((id, i) => `<div class="r ${id === "player" ? "me" : ""}"><em>${i + 1}</em><span>${esc(sn(s, id))}</span><div class="meter"><i style="width:${pct(s.parties[id].support, maxS)}%;${id === "player" ? "" : `background:${col(s, id)}`}"></i></div><b>${s.parties[id].support.toFixed(1)}%</b></div>`).join("")}</div></div>
-      <div><div class="sec-h"><h2>年代ごとの近さ</h2><span class="meta">活動の傾向 ${Math.round(P.style)}（${P.style >= 60 ? "SNS型" : P.style <= 40 ? "地域型" : "中間"}）</span></div>${segs}</div></div>
+      <div><div class="sec-h"><h2>年代ごとの近さ</h2><span class="meta">活動の傾向 ${Math.round(P.style)}（${P.style >= 60 ? "SNS型" : P.style <= 40 ? "地域型" : "中間"}）</span></div>${segs}
+      <div class="sec-h" style="margin-top:14px"><h2>基盤</h2><span class="meta">動員力 ${Math.round(Sim.supporters.mobilization(s))}</span></div>${Sim.supporters.held(s).length ? Sim.supporters.held(s).map(b => { const d = Sim.supporters.defOf(b.id); return `<div class="seg"><span>${esc(d.name)}</span><div class="meter me"><i style="width:${Sim.util.clamp(b.value, 0, 100)}%"></i></div><b>${Math.round(b.value)}</b><small>動員力×${d.mob}。${esc(d.desc)}</small></div>`; }).join("") : `<p class="note">基盤はない。行動「新しい基盤へ近づく」で作れる（2つまで）。</p>`}</div></div>
      <div class="sec"><div class="sec-h"><h2>党の財政</h2><span class="meta">毎月の収入と支出（29.7）</span></div>${fin}</div>
      <div class="sec"><div class="sec-h"><h2>議員と人事</h2><span class="meta">結束 ${Math.round(P.cohesion)}</span></div>
       <p class="note">党役員：${Object.entries(Sim.people.OFFICERS).map(([k, o]) => `${o.name} ${esc(Sim.people.officer(s, k)?.name || "空席")}`).join("、")}。</p>

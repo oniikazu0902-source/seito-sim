@@ -21,8 +21,7 @@
     const st = P(S).style, axes = me(S).axes;
     const tot = sum(S.segments.map(g => g.w * g.turnout));
     return sum(S.segments.map(g => {
-      let fit = Math.max(0, 1 - Sim.util.vecDist(axes, g.v) / 130) + (P(S).segBonus[g.name] || 0) / 100;
-      if (g.name.startsWith("18") || g.name.startsWith("30")) fit = Math.max(fit, (P(S).youth - 50) / 1000 + fit);
+      const fit = Math.max(0, 1 - Sim.util.vecDist(axes, g.v) / 130) + (P(S).segBonus[g.name] || 0) / 100 + Sim.supporters.segmentBonus(S, g.name);
       return g.w * g.turnout * fit * (1 + .25 * (st - 50) / 50 * g.sns);
     })) / tot;
   }
@@ -47,6 +46,7 @@
       const pr = Sim.people.officer(S, "pr");
       P(S).attention = clamp(P(S).attention - 3 * (1 - (P(S).style - 50) / 250) * (pr ? 1 - pr.popularity / 400 : 1) * Sim.state.orgK(S, "OPEN_ATTENTION_DECAY"), 0, 100);
       for (const k of Object.keys(P(S).segBonus)) P(S).segBonus[k] *= .9;
+      Sim.supporters.monthly(S); // 4.8 基盤との関係は路線との近さへ寄る
       if (P(S).trustDrag) { P(S).trust -= P(S).trustDrag.amount; if (--P(S).trustDrag.months <= 0) P(S).trustDrag = null; }
       if (Sim.review.drift(S) > 20) P(S).trust = clamp(P(S).trust - .5, 0, 100);
     } },
