@@ -24,27 +24,40 @@
         const k = Math.max(1, Math.round(list.length / 4));
         for (let i = 0; i < k; i++) {
           const part = list.filter((_, j) => j % k === i);
-          groups.push({ id: `${pref.replace(/[都道府県]$/, "")}${i + 1}区`, pref, block: part[0].block, type: part[0].type, voters: sum(part.map(x => x.voters)), weight: part.length });
+          groups.push({ id: `${pref === "北海道" ? pref : pref.replace(/[都府県]$/, "")}${i + 1}区`, pref, block: part[0].block, type: part[0].type, voters: sum(part.map(x => x.voters)), weight: part.length, members: part.map(x => x.id) });
         }
       }
     } else {
-      groups = base.map(d => ({ ...d, weight: 1 }));
+      groups = base.map(d => ({ ...d, weight: 1, members: [d.id] }));
       // 選挙区が減ったら、選挙区の多い都道府県から隣どうしを統合する
       while (groups.length > L.smdSeats) {
         const counts = {}; for (const g of groups) counts[g.pref] = (counts[g.pref] || 0) + 1;
         const pref = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
         const idx = groups.findIndex(g => g.pref === pref), a = groups[idx], b = groups.slice(idx + 1).find(g => g.pref === pref);
-        a.voters += b.voters; a.weight += b.weight; a.id = a.id.replace(/(\d+)$/, "$1・") + b.id.replace(/^\D+/, "");
+        a.voters += b.voters; a.weight += b.weight; a.members = [...a.members, ...b.members]; a.id = a.id.replace(/(\d+)$/, "$1・") + b.id.replace(/^\D+/, "");
         groups.splice(groups.indexOf(b), 1);
       }
     }
-    // 定数を配る（最大剰余）
+    // 選挙区が足りなければ、1区あたりの有権者が最も多い区を2つに分ける（2つ目は「〜の2」）
+    if (L.district !== "multi") {
+      while (groups.length < L.smdSeats) {
+        const g = groups.reduce((m, x) => x.voters > m.voters ? x : m, groups[0]);
+        const base = g.id.split("の")[0], n = groups.filter(x => x.id === base || x.id.startsWith(base + "の")).length + 1;
+        g.voters /= 2; g.weight /= 2;
+        groups.splice(groups.indexOf(g) + 1, 0, { ...g, id: `${base}の${n}`, members: [...g.members], split: true });
+      }
+    }
+    // 小選挙区は1区1人。統合した区も1人（選挙区の数がちょうど定数になる）
+    if (L.district !== "multi") { groups.forEach(g => g.seats = 1); return groups; }
+    // 中選挙区は定数を配る（最大剰余）。1区に1人以上
     const tw = sum(groups.map(g => g.weight)), quotaSeats = L.smdSeats;
     const raw = groups.map(g => quotaSeats * g.weight / tw);
     groups.forEach((g, i) => g.seats = Math.max(1, Math.floor(raw[i])));
     let rest = quotaSeats - sum(groups.map(g => g.seats));
     const order = groups.map((g, i) => [raw[i] - Math.floor(raw[i]), i]).sort((a, b) => b[0] - a[0]);
     for (let k = 0; rest > 0; k = (k + 1) % order.length) { groups[order[k][1]].seats++; rest--; }
+    // 1人以上を保証したために配りすぎたときは、剰余の小さい区から1人ずつ減らす
+    for (let k = order.length - 1; rest < 0 && groups.some(g => g.seats > 1); k = (k - 1 + order.length) % order.length) { const g = groups[order[k][1]]; if (g.seats > 1) { g.seats--; rest++; } }
     return groups;
   }
 

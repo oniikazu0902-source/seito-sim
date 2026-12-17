@@ -46,8 +46,29 @@
   };
   function apply(S, key) {
     const f = lower[key] || upper[key]; if (!f) return;
+    const before = lower[key] ? Sim.elections.buildDistricts(S) : null;
     f(S);
+    if (before) remapDistricts(S, before);
     if (upper[key]) U(S).transitionUntil = Sim.schedule.nextUpper(S) + 36; // 19.3 移行期間
+  }
+  // 12.1 区割りが変わったら、自党の候補と議員の選挙区を新しい区に付け替える（元の区を含む新しい区へ）。
+  // 新しい区がない（選挙区を廃止した）ときは、配置を外す
+  function remapDistricts(S, before) {
+    Sim.cache.touch(S);
+    const after = Sim.elections.buildDistricts(S), toNew = {};
+    for (const d of after) for (const m of d.members || [d.id]) toNew[m] = d.id;
+    const origin = {}; for (const d of before) origin[d.id] = d.members || [d.id];
+    const move = id => { if (!id) return id; const o = origin[id] || [id]; return toNew[o[0]] || null; };
+    for (const c of S.player.candidateList) if (c.district) c.district = move(c.district);
+    for (const m of S.player.legislators) if (m.house === "lower" && m.district) m.district = move(m.district);
+    const ds = {}; for (const [id, v] of Object.entries(S.districtState || {})) { const n = move(id); if (n && !ds[n]) ds[n] = v; }
+    S.districtState = ds;
+    // 比例を全国一区にしたら、ブロックごとの名簿を全国の名簿にまとめる
+    const pl = S.player.prList || {};
+    if (L(S).prNationwide && Object.keys(pl).some(k => k !== "nation")) {
+      const all = Object.entries(pl).filter(([k]) => k !== "nation").flatMap(([, l]) => l);
+      S.player.prList = { nation: [...(pl.nation || []), ...all.filter(e => !(pl.nation || []).some(x => x.id === e.id))] };
+    }
   }
   // 出せない理由（すでにその制度、憲法改正が要る）
   function lockReason(S, key) {

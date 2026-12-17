@@ -202,3 +202,15 @@ ok("借入の猶予（29.6）と広報費（28.10）", () => {
   Sim.campaign.setAdBudget(S, 0); const c0 = Sim.campaign.electionCost(S, "lower").cost;
   Sim.campaign.setAdBudget(S, 10000); assert.strictEqual(Sim.campaign.electionCost(S, "lower").cost - c0, 10000);
 });
+ok("制度の変更と選挙区（12.1）：選挙区の議席は定数どおり、配置は新しい区に付け替わる", () => {
+  for (const k of Object.keys(Data.systemBills)) {
+    const S = Sim.state.newGame("center", { seed: 7 });
+    Sim.campaign.autoPlace(S);
+    Sim.systems.apply(S, k);
+    const ds = Sim.elections.buildDistricts(S), L = S.lowerSystem;
+    assert.strictEqual(ds.reduce((a, d) => a + d.seats, 0), Math.max(0, L.smdSeats), `${k}：選挙区の議席の合計`);
+    assert.strictEqual(new Set(ds.map(d => d.id)).size, ds.length, `${k}：選挙区の名前が重ならない`);
+    const ids = new Set(ds.map(d => d.id));
+    assert.ok(S.player.candidateList.every(c => !c.district || ids.has(c.district)), `${k}：配置した区が残っている`);
+  }
+});

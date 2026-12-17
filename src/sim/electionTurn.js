@@ -88,6 +88,7 @@
     const et = S.electionTurn;
     if (et.cp < 1) return "この局面の選挙戦の点を使い切った";
     if (ONCE_PER_ROUND.includes(id) && et.used[`${id}:${et.phase}`]) return "この局面ではもう行った";
+    if (["leaderTour", "endorse", "fundsAlloc"].includes(id) && !pollDistricts(S, true).length) return "自党の候補がいる選挙区がない";
     return null;
   }
   function useAction(S, id) { const et = S.electionTurn; et.cp--; et.used[`${id}:${et.phase}`] = true; }
