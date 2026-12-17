@@ -177,6 +177,14 @@
     if (c.house === "upper") return false;
     c.district = districtId; c.upperDistrict = null; c.upperPr = false; c.placedAt = S.t; return true;
   }
+  // 衆院の選挙区から外す（現職は自分の選挙区から外せない）。配置したときに足した比例名簿の載せ方も外す
+  function unplace(S, personId) {
+    Sim.cache.touch(S);
+    const c = personById(S, personId); if (!c || c.house) return false;
+    c.district = null;
+    for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId);
+    return true;
+  }
   function placeUpper(S, personId, districtId) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperDistrict = districtId || null; if (districtId) c.upperPr = false; c.district = null; for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId); return true; }
   function setUpperPr(S, personId, on) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperPr = on; if (on) { c.upperDistrict = null; c.district = null; } return true; }
   function setPr(S, block, personId, rank) { Sim.cache.touch(S);
@@ -213,5 +221,5 @@
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
     for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
   }
-  Sim.campaign = { prListView, removePr, addPr, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, boost, personById, cap };
+  Sim.campaign = { prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, boost, personById, cap };
 })();
