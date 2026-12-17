@@ -122,6 +122,61 @@
     { id: "prAppeal", cat: "campaign", name: "政策を訴える（選挙戦）", desc: "比例の得票が全ブロックで+2%。選挙ごとに1回。", cost: () => 10000,
       avail: S => !campaignMonth(S) ? "国政選挙の前の月だけ" : (P(S).campaignBoost?.pr || 0) > 0 ? "この選挙ではもう行った" : null, run: S => { Sim.campaign.boost(S, ["pr"], 2); } },
   ];
+  // 行動ごとに、どの数値がどれだけ動くか（画面で見せるため。式は上の run と同じ値を書く）
+  // [ラベル, 変化]。変化の先頭が「+」なら上がる、「−」なら下がる、「±」はどちらもある
+  const FX = {
+    branch: [["支部", "+1"], ["党員", "+200〜500人"], ["毎月の支出", "−50万円"]],
+    union: [["労組", "+7"], ["党員", "+60〜180人"]],
+    candidates: [["候補者", "+2人"], ["毎月の支出", "−60万円"]],
+    recruit: [["候補者", "+2〜4人"], ["注目", "+6"], ["信頼", "+3"], ["党員", "+150〜420人"]],
+    localToNational: [["候補者", "+1人（地元に強い）"], ["県議", "−1人"]],
+    celebrity: [["候補者", "+1人（人気60〜90）"]],
+    training: [["全候補者の選挙の能力", "+1"]],
+    officers: [["結束", "±（実力者の起用で+3）"]],
+    mobilize: [["次の国政選挙の選挙区の得票", "+最大3%"], ["注目", "+3"]],
+    localPlan: [["統一地方選の県議・市町村議", "+（擁立数×当選率）"]],
+    governor: [["知事", "+1（当選したとき）"]],
+    speech: [["注目", "+8"], ["支持率", "+0.05〜0.18"], ["党員", "+80〜260人"]],
+    sns: [["注目", "+12"], ["若年層", "+5"], ["支持率", "+0.08〜0.28"], ["信頼", "±2"]],
+    tour: [["支部", "+1"], ["高齢層", "+4"], ["支持率", "+0.08〜0.20"], ["党員", "+200〜520人"]],
+    rally: [["注目", "+15"], ["若年層", "+7"], ["支持率", "+0.10〜0.30"], ["信頼", "−3〜+1"]],
+    policy: [["若年層", "+8"], ["支持率", "+0.10〜0.25"], ["高齢層", "−2"], ["看板政策の注目度", "+0.10"]],
+    appeal: [["選んだ政策の注目度", "+0.15"], ["注目", "+4"]],
+    sovereignty: [["支持率", "+0.12〜0.35"], ["高齢層", "+5"], ["信頼", "−4"], ["若年層", "−2"]],
+    ad: [["注目", "+8（5,000万円）〜+20（3億円）"], ["支持率", "+0.15〜0.37"]],
+    quickDeposit: [["信頼", "+3"], ["候補者", "+1人"]],
+    quickAge: [["若年層", "+8"], ["支持率", "+0.05〜0.16"]],
+    quickCampaign: [["注目", "+10"], ["支持率", "+0.05〜0.16"]],
+    quickEVote: [["信頼", "+4"], ["投票率", "+0.5pt"]],
+    fund: [["資金", "+（支持率×780＋信頼×24）万円×0.7〜1.3"]],
+    transparency: [["信頼", "+10（2回目以降+2）"], ["注目", "+5"]],
+    survey: [["選挙の見込みの幅", "±20%→±8%（3か月）"]],
+    thinkTank: [["政調会長の政策の能力", "+1"], ["法案を作る費用", "×0.7"], ["毎月の支出", "−300万円"]],
+    corporate: [["資金", "+（受けるとき）"], ["信頼", "−0.3/月（受けるとき）"]],
+    repay: [["借入", "−"], ["資金", "−"]],
+    leverBill: [["政策の水準", "±（成立したとき）"], ["路線", "±（賛否による）"]],
+    makeBill: [["保存した法案", "+1"]],
+    systemBill: [["選挙制度", "±（成立したとき）"]],
+    negotiate: [["協力関係", "+（約束が果たされたとき）"], ["好感度", "+3（合意したとき）"]],
+    amendment: [["憲法改正", "+（発議と国民投票を経て）"]],
+    referendum: [["国民投票の賛成率", "+1pt（自党の態度の向き）"]],
+    dissolve: [["衆院選", "翌月"], ["支持率", "−1（大義がないとき）"]],
+    trialBalloon: [["解散風", "+"], ["連立相手の反応", "翌月にわかる"]],
+    budget: [["予算の4分野", "±5%まで"]],
+    reshuffle: [["内閣支持率", "+3（12か月ぶりなら）"]],
+    demand: [["政策・予算・ポスト", "+（受けたとき）"]],
+    leave: [["与党", "−"]],
+    leaderTour: [["選んだ3選挙区の得票", "+4%"]],
+    endorse: [["選んだ2選挙区の得票", "+2%"]],
+    fundsAlloc: [["選んだ選挙区の得票", "+1%/1,000万円（上限+3%）"]],
+    prAppeal: [["比例の得票", "+2%"]],
+  };
+  // 18.2 3か月以内のくり返しで効果が下がる倍率（なければ1）
+  function repeatFactor(S, id) {
+    if (["fund", "negotiate", "leverBill", "systemBill", "officers", "budget", "reshuffle", "demand", "localPlan", "governor", "repay", "survey", "corporate"].includes(id)) return 1;
+    const n = (P(S).actionHistory[id] || []).filter(t => S.t - t < 3).length;
+    return n === 0 ? 1 : n === 1 ? .6 : .36;
+  }
   const byId = id => LIST.find(a => a.id === id);
   // 使えない理由（なければ null）
   function lock(S, a, args) {
@@ -166,6 +221,6 @@
     p.members = Math.max(0, Math.round(p.members)); p.branches = clamp(Math.round(p.branches), 0, 47);
     me(S).support = clamp(me(S).support, .2, 60);
   }
-  Sim.actions = { LIST, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth };
+  Sim.actions = { LIST, FX, repeatFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth };
   void ym;
 })();
