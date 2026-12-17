@@ -59,7 +59,7 @@
         ${shifts ? `<p>前の局面から情勢が動いた：${shifts}</p>` : ""}
         <table class="ptable"><thead><tr><th>選挙区</th><th>候補</th><th>情勢</th></tr></thead><tbody>${rows || `<tr><td colspan="3">自党の候補がいない</td></tr>`}</tbody></table>
         ${polls.length > 30 ? `<p class="note">接戦に近い順に30区まで表示している。</p>` : ""}</div>
-      <div class="sec"><div class="sec-h"><h2>選挙戦の行動</h2><span class="meta">残り ${et.cp}点</span></div>
+      <div class="sec"><div class="sec-h"><h2>選挙戦の行動</h2><span class="meta">選挙戦の点<span class="cp-pips">${[...Array(Sim.electionTurn.points(s))].map((_, i) => `<i class="${i < et.cp ? "on" : ""}"></i>`).join("")}</span></span></div>
         <p class="note">1つの行動に1点を使う。党首の遊説と応援演説は、1つの局面に1回まで。</p>${acts}</div></div>
       <div class="turn-foot"><span>資金 ${money(s.player.funds)}円・選挙戦の点 ${et.cp}</span><button class="btn primary" data-act="turnNext">${next}</button></div>`;
   }
