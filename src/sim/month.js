@@ -93,7 +93,8 @@
     else if (S.t >= S.schedule.lowerElection) kinds.push("lower");
     if (m === 7 && y >= 2028 && (y - 2028) % 3 === 0) kinds.push("upper");
     if (Sim.local.isUnified(S)) kinds.push("local");
-    if (S.t === tOf(2027, 10) || ([4, 10].includes(m) && S.t > tOf(2027, 10) && Sim.rng.chance(S, .3))) kinds.push("bye");
+    if (S.schedule.nextBye === S.t) { kinds.push("bye"); S.schedule.nextBye = null; }
+    if (!S.schedule.nextBye && [1, 7].includes(m) && S.t > tOf(2027, 10) && Sim.rng.chance(S, .3)) S.schedule.nextBye = S.t + 3;
     S.lastResults = kinds.map(k => k === "lower" ? Sim.elections.lowerElection(S) : k === "upper" ? Sim.elections.upperElection(S) : k === "bye" ? Sim.elections.byeElection(S) : (Sim.local.unifiedElection(S), S.electionLog[S.electionLog.length - 1]));
   }
   // interactive のとき、国政選挙の投票の手前で止めて選挙ターン（28.9）を開く。止めたら false を返す。
