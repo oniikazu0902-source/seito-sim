@@ -141,10 +141,31 @@
       <div class="go-row"><button class="btn" data-act="autoPlace">選挙対策委員長に任せる</button><button class="btn" data-act="goto" data-id="candidates">候補者を増やす →</button><button class="btn" data-act="sheet" data-k="negotiate">選挙協力を持ちかける →</button></div>
       <div class="subs">${Object.entries(Data.blocks).map(([k, [n]]) => `<button class="sub" data-act="pickBlock" data-k="${k}" aria-pressed="${bk === k}">${n}</button>`).join("")}</div>
       <div class="dgrid">${grid}</div><p class="note">色の帯は現職の党。緑は優勢、黄は接戦、赤は劣勢（乱数を除いた見込み）。</p>${sel}</div>
+     ${prBlock(s, bk, res)}
      <div class="sec"><div class="sec-h"><h2>候補者</h2><span class="meta">${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）</span></div><table class="ptable"><thead><tr><th>名前</th><th>経歴</th><th>地元</th><th>選挙</th><th>人気</th><th>選挙区</th></tr></thead><tbody>${cands}</tbody></table>
       <p class="note">選挙区に配置した候補は、そのブロックの比例名簿に重複立候補（1位）として載る。配置しない候補は比例単独で載る。</p></div>
      ${pacts ? `<div class="sec"><div class="sec-h"><h2>選挙協力</h2></div><ul>${pacts}</ul></div>` : ""}
      ${upperBlock(s)}`;
+  }
+  // 28.4 衆院の比例名簿（選んでいるブロック）
+  function prBlock(s, bk, res) {
+    const P = s.player, b = res.blocks.find(x => x.id === bk) || res.blocks.find(x => x.id === "nation");
+    const seats = b?.parties.player?.seats || 0, bid = b?.id || bk;
+    const view = Sim.campaign.prListView(s, bid, res.districts);
+    let k = 0;
+    const rows = view.map(e => {
+      const win = e.wonDistrict ? `<span class="fx">選挙区で当選の見込み</span>` : k++ < seats ? `<span class="fx up">当選圏</span>` : `<span class="fx">次点以下</span>`;
+      const kind = e.kind === "dual" ? `重複（${esc(e.district)}${e.ratio !== null ? `・惜敗率${Math.round(e.ratio * 100)}%` : ""}）` : e.kind === "incumbent" ? "単独（現職）" : "単独";
+      return `<tr><td><select data-in="prRank" data-id="${e.id}" data-b="${bid}" aria-label="${esc(e.name)}の順位">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}" ${e.rank === n ? "selected" : ""}>${n}位</option>`).join("")}</select></td><td>${esc(e.name)}</td><td>${kind}${e.auto ? `<small class="mut">（自動）</small>` : ""}</td><td>${win}</td><td><button class="btn ghost" data-act="prRemove" data-id="${e.id}">外す</button></td></tr>`;
+    }).join("");
+    const inList = new Set(Object.values(P.prList).flat().map(e => e.id));
+    const addable = P.candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr && !inList.has(c.id));
+    const excluded = (P.prExclude || []).map(id => Sim.campaign.personById(s, id)).filter(Boolean);
+    return `<div class="sec"><div class="sec-h"><h2>比例名簿（${esc(b?.name || "")}）</h2><span class="meta">予想 ${seats}議席</span></div>
+      <p class="note">順位の数字が小さいほど先に当選する。同じ順位の重複立候補者は、選挙区の惜敗率が高い順。選挙区で当選した人は比例の枠を使わない。このブロックの選挙区に立てた候補は、自動で重複（1位）として載る。名簿が予想議席より少ないと、配置していない候補が自動で比例単独として載り、それでも足りない分は他党に回る。</p>
+      ${rows ? `<table class="ptable"><thead><tr><th>順位</th><th>候補</th><th>種類</th><th>見込み</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="note">名簿は空。</p>`}
+      <div class="go-row"><select data-in="prAdd" data-b="${bid}"><option value="">比例単独で載せる候補を選ぶ</option>${addable.map(c => `<option value="${c.id}">${esc(c.name)}（${esc(c.home)}・人気${c.popularity}）</option>`).join("")}</select>
+       ${excluded.length ? `<select data-in="prRestore" data-b="${bid}"><option value="">外した候補を戻す</option>${excluded.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>` : ""}</div></div>`;
   }
   // 28.8 参院選の配置
   function upperBlock(s) {
@@ -189,6 +210,7 @@
     place() { const s = S(); if (Sim.campaign.place(s, V.pickC, V.pickD)) { const c = Sim.campaign.personById(s, V.pickC); if (c && !c.house) Sim.campaign.setPr(s, Sim.elections.buildDistricts(s).find(x => x.id === V.pickD)?.block, c.id, 1); } V.pickC = null; UI.c.bump(); UI.c.save(); UI.c.draw(); },
     autoPlace() { const s = S(), r = Sim.campaign.autoPlace(s); V.dispatch = { tag: "選挙対策", lines: [r.ok ? `選挙対策委員長が${r.placed}人を配置した。` : r.reason] }; UI.c.bump(); UI.c.save(); UI.c.draw(); },
     withdraw(d) { Sim.bills.withdraw(S(), d.id); UI.c.bump(); UI.c.save(); UI.c.draw(); },
+    prRemove(d) { Sim.campaign.removePr(S(), d.id); UI.c.bump(); UI.c.save(); UI.c.draw(); },
     upPr(d) { Sim.campaign.setUpperPr(S(), d.id, d.k === "1"); UI.c.bump(); UI.c.save(); UI.c.draw(); },
     upAuto() { const s = S(), n = Math.max(3, (Sim.elections.forecastUpper(s).res.blocks[0]?.parties.player?.seats || 0) + 2); const free = s.player.candidateList.filter(c => !c.district && !c.upperDistrict).sort((a, b) => b.popularity - a.popularity); free.forEach((c, i) => Sim.campaign.setUpperPr(s, c.id, i < n)); UI.c.bump(); UI.c.save(); UI.c.draw(); },
     upClear() { const s = S(); for (const c of s.player.candidateList) if (c.upperPr) Sim.campaign.setUpperPr(s, c.id, false); UI.c.bump(); UI.c.save(); UI.c.draw(); },
