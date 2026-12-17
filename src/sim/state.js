@@ -86,7 +86,7 @@
     Sim.elections.initDistricts(S);
     Sim.local.initGovernors(S);
     Sim.people.initLegislators(S);
-    Sim.campaign.initCandidates(S, 10);
+    Sim.campaign.initCandidates(S, mode === "zero" ? 3 : 10); // ゼロからは候補者3人で始め、毎月の活動費を抑える
     // 政権
     S.government = Sim.cabinet.newGovernment(S, sc.pm, sc.coalition.filter(id => S.parties[id]), []);
     S.schedule.lastLowerSupport = S.parties[sc.pm].support;

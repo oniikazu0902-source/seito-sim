@@ -10,7 +10,7 @@
   function log(S, key, amount, kind) { const b = P(S)[kind]; b[key] = (b[key] || 0) + amount; }
   function earn(S, amount, key) { P(S).funds += amount; log(S, key, amount, "income"); }
   function spend(S, amount, key) { P(S).funds -= amount; log(S, key, amount, "expense"); if (P(S).funds < 0) borrow(S); }
-  const limit = S => Math.max(2000, sum(P(S).financeLog.slice(-12).map(x => x.income)) / 2);
+  const limit = S => Math.max(T().LOAN_MIN_LIMIT, sum(P(S).financeLog.slice(-12).map(x => x.income)) / 2);
   function borrow(S) {
     const need = -P(S).funds; if (need <= 0) return;
     const room = limit(S) - P(S).loan;
@@ -32,7 +32,7 @@
   function monthlyCost(S) {
     const p = P(S), t = T();
     return {
-      hq: t.HQ_BASE + mps(S) * t.HQ_PER_MP + S.parties.player.support * t.HQ_PER_SUPPORT,
+      hq: t.HQ_BASE + mps(S) * t.HQ_PER_MP + S.parties.player.support * t.HQ_PER_SUPPORT * (meetsRequirement(S, S.parties.player) ? 1 : t.HQ_SUPPORT_NO_SUBSIDY),
       branches: p.branches * t.BRANCH_UPKEEP,
       candidates: p.candidateList.length * t.CANDIDATE_UPKEEP,
       thinkTank: p.thinkTank ? 300 : 0,
@@ -43,7 +43,7 @@
     const p = P(S), me = S.parties.player, m = ym(S.t).m;
     const out = {
       dues: p.members * .4 / 12,
-      donations: me.support * 30 * p.trust / 50,
+      donations: (T().DONATION_BASE + me.support * T().DONATION_PER_SUPPORT) * p.trust / 50,
       corporate: 0,
       subsidy: [4, 7, 10, 12].includes(m) ? subsidyYear(S) / 4 : 0,
     };
