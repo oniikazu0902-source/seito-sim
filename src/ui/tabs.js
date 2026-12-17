@@ -120,6 +120,14 @@
       ${line(s.history.map(h => h.health), { h: 120, color: "#1d1b17", label: "財政の健全度" })}
       ${s.budget ? `<p>予算：${s.budget.fy}年度予算は${{ draft: "作成中", deliberation: "審議中", enacted: "成立", interim: "暫定予算" }[s.budget.stage]}。${s.budget.stage === "draft" && s.government.pm === "player" ? `<button class="btn" data-act="goto" data-id="budget">予算を組む →</button>` : ""}</p>` : ""}</div>`;
   }
+  // 衆院選だけの準備中・選挙ターン中は、参院選の配置を出さない（衆参同日は出す）
+  function lowerOnly(s) {
+    const et = s.electionTurn;
+    if (et && !et.done) return et.kinds.includes("lower") && !et.kinds.includes("upper");
+    if (s.schedule.campaignFor !== "lower" && s.schedule.pendingElection !== "lower") return false;
+    const lowerAt = s.schedule.pendingElection === "lower" ? s.t + 1 : s.schedule.lowerElection;
+    return Sim.schedule.nextUpper(s) !== lowerAt;
+  }
   // 23.13 選挙対策
   // 23.13 選挙タブ：「配置」と「擁立状況」を切り替える
   function campaign() {
@@ -129,7 +137,7 @@
   }
   // 擁立状況：選挙区ごとに、各党の候補を並べる（予想の得票順）
   function slate() {
-    const s = S(), house = V.slateHouse || "lower";
+    const s = S(), hideUpper = lowerOnly(s), house = hideUpper ? "lower" : (V.slateHouse || "lower");
     const res = house === "upper" ? Sim.elections.forecastUpper(s).res : UI.c.forecast().res;
     const bk = V.campaignBlock, pf = V.slateParty || "", onlyMe = !!V.slateMine;
     // 党ごとの擁立数
@@ -153,7 +161,7 @@
     }).join("");
     const parties = order.map(id => `<option value="${id}" ${pf === id ? "selected" : ""}>${esc(sn(s, id))}</option>`).join("");
     return `<div class="sec"><div class="sec-h"><h2>擁立状況</h2><span class="meta">${house === "lower" ? "衆院の選挙区" : "参院の選挙区（次の改選）"}・${total}区</span></div>
-      <div class="subs">${[["lower", "衆院"], ["upper", "参院"]].map(([k, n]) => `<button class="sub" data-act="slateHouse" data-k="${k}" aria-pressed="${house === k}">${n}</button>`).join("")}</div>
+      ${hideUpper ? "" : `<div class="subs">${[["lower", "衆院"], ["upper", "参院"]].map(([k, n]) => `<button class="sub" data-act="slateHouse" data-k="${k}" aria-pressed="${house === k}">${n}</button>`).join("")}</div>`}
       <table class="ptable slate-sum"><thead><tr><th>党</th><th>選挙区の候補</th>${house === "lower" ? "<th>現職</th>" : ""}<th>優勢</th></tr></thead><tbody>${sumRows}</tbody></table>
       <p class="note">「優勢」は乱数を除いた見込みで、当選圏にいる候補の数。</p></div>
      <div class="sec"><div class="sec-h"><h2>選挙区ごとの候補</h2><span class="meta">${ds.length}区</span></div>
@@ -209,7 +217,7 @@
      <div class="sec"><div class="sec-h"><h2>候補者</h2><span class="meta">${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）</span></div><table class="ptable"><thead><tr><th>名前</th><th>経歴</th><th>地元</th><th>選挙</th><th>人気</th><th>選挙区</th></tr></thead><tbody>${cands}</tbody></table>
       <p class="note">選挙区に配置した候補は、そのブロックの比例名簿に重複立候補（1位）として載る。配置しない候補は比例単独で載る。</p></div>
      ${pacts ? `<div class="sec"><div class="sec-h"><h2>選挙協力</h2></div><ul>${pacts}</ul></div>` : ""}
-     ${upperBlock(s)}`;
+     ${lowerOnly(s) ? "" : upperBlock(s)}`;
   }
   // 28.4 衆院の比例名簿（選んでいるブロック）
   function prBlock(s, bk, res) {
