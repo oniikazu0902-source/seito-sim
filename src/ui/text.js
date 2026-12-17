@@ -20,7 +20,7 @@
     billAmended: (S, e) => `「${e.name}」を修正して合意した。`,
     amendmentProposed: (S, e) => `憲法改正（${e.name}）が発議された（衆院賛成${e.lowerYes}・参院賛成${e.upperYes}）。4か月後に国民投票が行われる。`,
     amendmentFailed: (S, e) => `憲法改正（${e.name}）は、衆参の3分の2に届かなかった（衆院賛成${e.lowerYes}・参院賛成${e.upperYes}）。`,
-    manifestoRevised: (S,e)=>`党大会で公約を修正し、今の路線と支持層に寄せた。ぶれは${e.drift.toFixed(1)}になり、信頼が${e.trustLoss.toFixed(1)}下がった。`,
+    manifestoRevised: (S,e)=>`党大会で公約を修正した。ぶれは${e.drift.toFixed(1)}になり、信頼が${e.trustLoss.toFixed(1)}下がった。`,
     pledgeBroken: (S, e) => `「${e.name}」への賛成は公約に反すると批判され、信頼が下がった。`,
     pledgeOpposed: (S, e) => `公約に近い「${e.name}」に反対し、支持者から批判された。`,
     negotiation: (S, e) => `${ps(S, e.party)}との交渉は${e.accepted ? "まとまった" : "まとまらなかった"}。`,

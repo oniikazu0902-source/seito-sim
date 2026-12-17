@@ -3,7 +3,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
 
 // 重ねて開く画面：法案作成（23.6）、交渉（23.5）、予算（23.7）、連立交渉（23.8, 23.14）、組閣（23.12）、人事（23.11）、地方（23.10）、決算（23.9）
 (() => {
-  const { esc, fmt, money, V, H, sn, leverText } = UI.c;
+  const { esc, fmt, money, V, H, sn, leverText, AXES } = UI.c;
   const S = () => UI.c.S;
   const sel = (name, opts, cur, extra = "") => `<select data-f="${name}" ${extra}>${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
   const F = () => V.sheet.f = V.sheet.f || {};
@@ -46,7 +46,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   }
   function html() {
     const k = V.sheet.kind;
-    return ({ billBuilder, systemBill, negotiate, budget, talks, cabinet, personnel, local, demand, review, result: () => UI.election.detailSheet() })[k]?.() || "";
+    return ({ billBuilder, systemBill, negotiate, budget, talks, cabinet, personnel, local, demand, review, manifesto, result: () => UI.election.detailSheet() })[k]?.() || "";
   }
 
   // 23.6 法案作成
@@ -123,6 +123,25 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
       ${has("trade") ? `<div class="mut">取引に応じると、相手の法案に賛成する約束になる。破ると、その党の好感度−20、各党の信用が下がる。</div>` : ""}</div>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("negotiate"));
     return shell("他党と交渉する", body, `<button class="btn primary" data-act="negGo" ${why || !ok ? "disabled" : ""}>持ちかける</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
+  }
+
+  // 公約の修正：5軸のつまみで調整し、今の党と支持層の位置を目印に出す
+  function manifesto() {
+    const s = S(), f = F(); f.mf = f.mf || [...s.player.manifesto];
+    const me = s.parties.player.axes; let w = 0; const seg = [0,0,0,0,0];
+    for (const g of s.segments) { const k = g.w * g.turnout * Math.max(0, 1 - Sim.util.vecDist(me, g.v) / 130 + (s.player.segBonus[g.name] || 0) / 100); w += k; for (let i=0;i<5;i++) seg[i] += k * g.v[i]; }
+    const sup = seg.map((x,i) => w ? x / w : me[i]);
+    const moved = Sim.util.vecDist(s.player.manifesto, f.mf) / Math.sqrt(5);
+    const trustLoss = Math.min(8, moved * .4);
+    const mark = (v, label, color) => `<span title="${label} ${Math.round(v)}" style="position:absolute;left:${v}%;top:-3px;width:3px;height:14px;background:${color};transform:translateX(-50%)"></span>`;
+    const rows = AXES.map((a,i) => `<div class="axis"><b>${a.name}</b><div class="poles"><span>${a.lo}</span><span>${a.hi}</span></div>
+      <div style="position:relative;height:8px;margin:2px 0"><span style="position:absolute;left:0;right:0;top:3px;height:2px;background:#ddd"></span>${mark(me[i],"今の党","#df3f26")}${mark(sup[i],"支持層","#2a7f62")}</div>
+      <input type="range" min="0" max="100" step="1" value="${f.mf[i]}" data-f="mf-${i}" aria-label="${a.name}">
+      <div class="mut">公約 ${Math.round(s.player.manifesto[i])} → ${Math.round(f.mf[i])}　<span style="color:#df3f26">■今の党 ${Math.round(me[i])}</span>　<span style="color:#2a7f62">■支持層 ${Math.round(sup[i])}</span></div></div>`).join("");
+    const body = `<p class="note">つまみで公約の位置を決める。赤い目印が今の党、緑の目印が支持層（自党に近い年代ほど重く数えた位置）。</p><div class="axes">${rows}</div>
+      <div class="info"><div class="row"><span>変える幅</span><span>${moved.toFixed(1)}</span></div><div class="row"><span>信頼の低下</span><span>−${trustLoss.toFixed(1)}</span></div></div>`;
+    const why = Sim.actions.lock(s, Sim.actions.byId("reviseManifesto"));
+    return shell("公約を修正する", body, `<button class="btn primary" data-act="manifestoGo" ${why || moved < 1 ? "disabled" : ""}>この公約にする</button>${why ? `<span class="why">${esc(why)}</span>` : moved < 1 ? `<span class="why">公約をほとんど変えていない</span>` : ""}`, true);
   }
   // 23.7 予算
   function budget() {
@@ -266,6 +285,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     else if (k === "want" || k === "ag") f[k] = [...t.selectedOptions].map(o => o.value).slice(0, k === "ag" ? 3 : 18);
     else if (k === "outside" || k === "threat") f[k] = t.checked;
     else if (k.startsWith("b-")) { f.d[k.slice(2)] = +t.value; }
+    else if (k.startsWith("mf-")) { f.mf = f.mf || [...S().player.manifesto]; f.mf[+k.slice(3)] = +t.value; }
     else if (k.startsWith("cab-")) { const post = k.slice(4), v = t.value; if (!v) delete f.plan[post]; else if (v.startsWith("m:")) f.plan[post] = { party: "player", memberId: v.slice(2) }; else if (v.startsWith("c:")) f.plan[post] = { party: "civilian", profileId: v.slice(2) }; else { const [, pid, id] = v.split(":"); f.plan[post] = { party: pid, profileId: id }; } }
     else if (k.startsWith("off-")) f.plan[k.slice(4)] = t.value || null;
     else if (k.startsWith("in-")) return true;
@@ -289,6 +309,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
       const items = (f.negTypes || [f.type || "trade"]).map(type => { const o = { type, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n };
         if (type === "amend" && b) o.changes = b.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps })); return o; });
       UI.game.exec("negotiate", { _fromSheet: true, party: f.party, items }); V.sheet = null; UI.c.draw(); },
+    manifestoGo() { UI.game.exec("reviseManifesto", { _fromSheet: true, axes: [...F().mf] }); V.sheet = null; UI.c.draw(); },
     budgetGo() { UI.game.exec("budget", { _fromSheet: true, draft: F().d }); V.sheet = null; UI.c.draw(); },
     offGo() { UI.game.exec("officers", { _fromSheet: true, plan: F().plan }); V.sheet = null; UI.c.draw(); },
     localGo() { const f = F(); UI.game.exec("localPlan", { _fromSheet: true, pref: +(document.querySelector('[data-f="pref"]')?.value ?? f.pref), muni: +(document.querySelector('[data-f="muni"]')?.value ?? f.muni) }); V.sheet = null; UI.c.draw(); },

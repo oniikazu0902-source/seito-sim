@@ -56,16 +56,15 @@
       run: S => { P(S).branches = Math.min(47, P(S).branches + 1); P(S).elder += 4; me(S).support += R(S, .08, .2); P(S).members += Math.round(R(S, 200, 520)); } },
     { id: "rally", cat: "voice", name: "大規模集会", desc: "支持者を動員し、勢いを見せる。", cost: () => 3000, style: 85,
       run: S => { P(S).attention += 15; P(S).youth += 7; me(S).support += R(S, .1, .3); P(S).trust += R(S, -3, 1); } },
-    { id: "reviseManifesto", cat: "voice", name: "公約を修正する", desc: "党大会で公約を、今の路線と支持層に寄せる。ぶれは半分になるが、大きく変えるほど信頼が下がる。12か月に1回。", cost: () => 500,
-      avail: S => P(S).manifestoAt != null && S.t - P(S).manifestoAt < 12 ? "12か月に1回まで" : Sim.review.drift(S) < 3 ? "公約と今の路線がほぼ一致している" : null,
-      run: S => { const meAxes = me(S).axes; let w=0; const seg=[0,0,0,0,0];
-        for (const g of S.segments) { const k=g.w*g.turnout*Math.max(0,1-Sim.util.vecDist(meAxes,g.v)/130+(P(S).segBonus[g.name]||0)/100); w+=k; for(let i=0;i<5;i++) seg[i]+=k*g.v[i]; }
-        const target=meAxes.map((x,i)=> w? (x+seg[i]/w)/2 : x);
-        const before=Sim.review.drift(S);
-        P(S).manifesto=P(S).manifesto.map((x,i)=>clamp(x+(target[i]-x)*.5,0,100));
-        const moved=before-Sim.review.drift(S); const trustLoss=Math.min(8, moved*.4);
-        P(S).trust=clamp(P(S).trust-trustLoss,0,100); P(S).manifestoAt=S.t;
-        S.log.push({type:"manifestoRevised", drift:Sim.review.drift(S), trustLoss}); } },
+    { id: "reviseManifesto", cat: "voice", name: "公約を修正する", desc: "党大会で公約の5軸を自分で調整する。画面には今の党の位置と支持層の位置が出る。大きく変えるほど信頼が下がる。12か月に1回。", cost: () => 500, screen: "manifesto",
+      avail: S => P(S).manifestoAt != null && S.t - P(S).manifestoAt < 12 ? "12か月に1回まで" : null,
+      run: (S, a) => { if (!Array.isArray(a.axes) || a.axes.length !== 5) { S.log.push({ type: "fail", reason: "公約の位置を決めていない" }); return; }
+        const next = a.axes.map(x => clamp(+x || 0, 0, 100));
+        const moved = Sim.util.vecDist(P(S).manifesto, next) / Math.sqrt(5);
+        if (moved < 1) { S.log.push({ type: "fail", reason: "公約をほとんど変えていない" }); return; }
+        const trustLoss = Math.min(8, moved * .4);
+        P(S).manifesto = next; P(S).trust = clamp(P(S).trust - trustLoss, 0, 100); P(S).manifestoAt = S.t;
+        S.log.push({ type: "manifestoRevised", drift: Sim.review.drift(S), trustLoss }); } },
     { id: "policy", cat: "voice", name: "看板政策を発表", desc: "看板政策を打ち出す。看板政策の注目度も上がる。", cost: () => 300,
       run: S => { P(S).youth += 8; me(S).support += R(S, .1, .25); P(S).elder -= 2; for (const f of me(S).flagship) S.levers[f.lever].salience = clamp(S.levers[f.lever].salience + .1, 0, 1); } },
     { id: "appeal", cat: "voice", name: "政策を訴える", desc: "選んだ政策の水準の注目度を+0.15する。議席がなくても行える。", cost: () => 300, needs: "lever",

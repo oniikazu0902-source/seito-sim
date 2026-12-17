@@ -146,7 +146,7 @@ ok("公約の修正", () => {
   const S = Sim.state.newGame("minsha", { seed: 3 });
   S.parties.player.axes = S.parties.player.axes.map(x => Math.min(100, x + 30));
   const before = Sim.review.drift(S), trust = S.player.trust;
-  Sim.actions.execute(S, "reviseManifesto", {});
+  Sim.actions.execute(S, "reviseManifesto", { axes: [...S.parties.player.axes] });
   assert.ok(Sim.review.drift(S) < before, "ぶれが減る");
   assert.ok(S.player.trust < trust, "信頼が下がる");
   assert.ok(Sim.actions.lock(S, Sim.actions.byId("reviseManifesto"), {}), "12か月に1回");
