@@ -149,15 +149,26 @@
   // 28.8 参院選の配置
   function upperBlock(s) {
     const P = s.player, nu = Sim.schedule.nextUpper(s), pl = Sim.campaign.upperPlacement(s);
-    const free = P.candidateList.filter(c => !c.district);
     const ds = Sim.elections.upperDistricts(s);
-    const rows = ds.map(d => `<tr><td>${esc(d.id)}</td><td>${d.seats}</td><td>${(pl[d.id] || []).map(c => esc(c.name)).join("・") || "—"}</td><td><select data-in="upPlace" data-d="${esc(d.id)}"><option value="">候補を選んで配置</option>${free.filter(c => !c.upperDistrict && !c.upperPr).map(c => `<option value="${c.id}">${esc(c.name)}（${esc(c.home)}）</option>`).join("")}</select></td></tr>`).join("");
-    const prs = P.candidateList.filter(c => c.upperPr);
+    const fc = Sim.elections.forecastUpper(s), prSeats = fc.res.blocks[0]?.parties.player?.seats || 0;
+    // 衆院の選挙区に配置していない候補者だけが、参院選に回せる
+    const free = P.candidateList.filter(c => !c.district).sort((a, b) => b.popularity - a.popularity);
+    const prRank = P.candidateList.filter(c => c.upperPr).sort((a, b) => b.popularity - a.popularity).map(c => c.id);
+    const winD = new Set(); for (const d of fc.res.districts) for (const c of d.candidates) if (c.party === "player" && c.won) winD.add(c.personId);
+    const dOpts = c => `<option value="">—</option>${ds.map(d => `<option value="${esc(d.id)}" ${c.upperDistrict === d.id ? "selected" : ""}>${esc(d.id)}（${d.seats}）${(pl[d.id] || []).filter(x => x.id !== c.id).length ? "・自党あり" : ""}</option>`).join("")}`;
+    const rows = free.map(c => {
+      const r = prRank.indexOf(c.id);
+      const status = c.upperPr ? (r < prSeats ? `<span class="fx up">当選圏（比例${r + 1}位）</span>` : `<span class="fx">比例${r + 1}位</span>`) : c.upperDistrict ? (winD.has(c.id) ? `<span class="fx up">当選圏</span>` : `<span class="fx down">劣勢</span>`) : "";
+      return `<tr><td>${esc(c.name)}</td><td>${esc(c.home)}</td><td>${c.popularity}</td>
+        <td><button class="btn ${c.upperPr ? "primary" : ""}" data-act="upPr" data-id="${c.id}" data-k="${c.upperPr ? 0 : 1}" aria-pressed="${!!c.upperPr}">${c.upperPr ? "載せている" : "載せる"}</button></td>
+        <td><select data-in="upPlace" data-id="${c.id}" aria-label="${esc(c.name)}の選挙区">${dOpts(c)}</select></td><td>${status}</td></tr>`;
+    }).join("");
+    const inc = P.legislators.filter(m => m.house === "upper" && m.upperCohort === Sim.elections.upperCohort({ ...s, t: nu }));
     return `<div class="sec"><div class="sec-h"><h2>参院選（${Sim.util.dateText(nu)}）</h2><span class="meta">改選の組：${Sim.elections.upperCohort({ ...s, t: nu }) === "A" ? "2028年改選" : "2031年改選"}</span></div>
-      <p class="note">改選数2以上の選挙区には複数を立てられる（票が割れる）。比例は非拘束名簿で、人気の高い順に当選する。</p>
-      <p>比例名簿：${prs.map(c => `${esc(c.name)}（人気${c.popularity}） <button class="btn ghost" data-act="upPr" data-id="${c.id}" data-k="0">外す</button>`).join("、") || "なし"}
-       <select data-in="upPrAdd"><option value="">比例名簿に加える</option>${free.filter(c => !c.upperDistrict && !c.upperPr).map(c => `<option value="${c.id}">${esc(c.name)}（人気${c.popularity}）</option>`).join("")}</select></p>
-      <details><summary>選挙区（${ds.length}）</summary><table class="ptable"><thead><tr><th>選挙区</th><th>改選数</th><th>自党の候補</th><th>配置</th></tr></thead><tbody>${rows}</tbody></table></details></div>`;
+      <dl class="kv">${kv("比例の予想議席", `${prSeats}（名簿 ${prRank.length}人）`)}${kv("選挙区の候補", `${P.candidateList.filter(c => c.upperDistrict).length}人`)}${kv("改選を迎える自党の現職", inc.length ? inc.map(m => esc(m.name)).join("・") : "なし")}</dl>
+      <div class="go-row"><button class="btn" data-act="upAuto">人気の上位を比例に載せる</button><button class="btn ghost" data-act="upClear">比例名簿を空にする</button></div>
+      <p class="note">候補者ごとに、比例名簿に載せるか、選挙区に立てるかを選ぶ（どちらか一方）。比例は非拘束名簿で、人気の高い順に当選する。改選数2以上の選挙区には複数を立てられるが、票が割れる。衆院の選挙区に配置した候補者は、ここには出ない。</p>
+      ${free.length ? `<table class="ptable"><thead><tr><th>候補者</th><th>地元</th><th>人気</th><th>比例</th><th>選挙区</th><th>見込み</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="note">参院選に回せる候補者がいない。</p>`}</div>`;
   }
   // 選挙制度
   function system() {
@@ -179,6 +190,8 @@
     autoPlace() { const s = S(), r = Sim.campaign.autoPlace(s); V.dispatch = { tag: "選挙対策", lines: [r.ok ? `選挙対策委員長が${r.placed}人を配置した。` : r.reason] }; UI.c.bump(); UI.c.save(); UI.c.draw(); },
     withdraw(d) { Sim.bills.withdraw(S(), d.id); UI.c.bump(); UI.c.save(); UI.c.draw(); },
     upPr(d) { Sim.campaign.setUpperPr(S(), d.id, d.k === "1"); UI.c.bump(); UI.c.save(); UI.c.draw(); },
+    upAuto() { const s = S(), n = Math.max(3, (Sim.elections.forecastUpper(s).res.blocks[0]?.parties.player?.seats || 0) + 2); const free = s.player.candidateList.filter(c => !c.district && !c.upperDistrict).sort((a, b) => b.popularity - a.popularity); free.forEach((c, i) => Sim.campaign.setUpperPr(s, c.id, i < n)); UI.c.bump(); UI.c.save(); UI.c.draw(); },
+    upClear() { const s = S(); for (const c of s.player.candidateList) if (c.upperPr) Sim.campaign.setUpperPr(s, c.id, false); UI.c.bump(); UI.c.save(); UI.c.draw(); },
     result(d) { V.sheet = { kind: "result", idx: +d.k }; V.resultTab = "all"; UI.c.draw(); },
   });
   UI.tabs = { party, diet, country, campaign, system, hemicycle, houseParties, legend, line };
