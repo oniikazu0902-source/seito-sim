@@ -575,7 +575,7 @@ function election(kind){
   const dist=Math.round(S.upperElection.districtSeats*clamp((S.support/total)*1.4+(S.branches/47)*.08+(S.localPower||0)/1000,0,.8)*rnd(.85,1.1));
   const seats=pr+dist;
   if(S.upperElections%2===0)S.upperA=seats;else S.upperB=seats;
-  S.upper=S.upperA+S.upperB;S.upperElections++;S.support+=.6;res.won=seats;msg=`参院選で選挙区${dist}議席、比例${pr}議席を得た。参院は合計${S.upper}議席になった。`;
+  S.upper=S.upperA+S.upperB;S.upperElections++;S.support+=.6;res.won=seats;msg=`参院選で選挙区${dist}議席、比例${pr}議席、合わせて${seats}議席を得た。非改選の${S.upper-seats}議席と合わせて、参院は合計${S.upper}議席になった。`;
  }else if(kind==="lower"){
   const c=calcLower(rnd(.85,1.1));const smdSeats=c.smd,prSeats=c.pr,seats=c.seats;
   S.lower=seats;S.lowerSMD=smdSeats;S.lowerPR=prSeats;
