@@ -121,7 +121,47 @@
       ${s.budget ? `<p>予算：${s.budget.fy}年度予算は${{ draft: "作成中", deliberation: "審議中", enacted: "成立", interim: "暫定予算" }[s.budget.stage]}。${s.budget.stage === "draft" && s.government.pm === "player" ? `<button class="btn" data-act="goto" data-id="budget">予算を組む →</button>` : ""}</p>` : ""}</div>`;
   }
   // 23.13 選挙対策
+  // 23.13 選挙タブ：「配置」と「擁立状況」を切り替える
   function campaign() {
+    const v = V.campView || "place";
+    const sw = `<div class="subs view-sw" role="tablist">${[["place", "配置"], ["slate", "擁立状況"]].map(([k, n]) => `<button class="sub" data-act="campView" data-k="${k}" aria-pressed="${v === k}">${n}</button>`).join("")}</div>`;
+    return sw + (v === "slate" ? slate() : placement());
+  }
+  // 擁立状況：選挙区ごとに、各党の候補を並べる（予想の得票順）
+  function slate() {
+    const s = S(), house = V.slateHouse || "lower";
+    const res = house === "upper" ? Sim.elections.forecastUpper(s).res : UI.c.forecast().res;
+    const bk = V.campaignBlock, pf = V.slateParty || "", onlyMe = !!V.slateMine;
+    // 党ごとの擁立数
+    const tally = {};
+    for (const d of res.districts) for (const c of d.candidates) { const t = tally[c.party] = tally[c.party] || { n: 0, win: 0, inc: 0 }; t.n++; if (c.won) t.win++; if (house === "lower" && s.districtState[d.id]?.incumbent === c.party) t.inc++; }
+    const order = Object.keys(tally).sort((a, b) => (b === "player") - (a === "player") || tally[b].n - tally[a].n);
+    const total = res.districts.length;
+    const sumRows = order.map(id => { const t = tally[id]; return `<tr class="${id === "player" ? "me" : ""}"><td><span class="dot" style="background:${col(s, id)}"></span>${esc(sn(s, id))}</td><td><span class="slate-n">${t.n}</span><span class="slate-bar"><i style="width:${Math.round(t.n / Math.max(1, total) * 100)}%;background:${col(s, id)}"></i></span></td>${house === "lower" ? `<td>${t.inc}</td>` : ""}<td>${t.win}</td></tr>`; }).join("");
+    let ds = res.districts;
+    if (house === "lower") ds = ds.filter(d => d.block === bk);
+    if (pf) ds = ds.filter(d => d.candidates.some(c => c.party === pf));
+    if (onlyMe) ds = ds.filter(d => d.candidates.some(c => c.party === "player"));
+    const rows = ds.map(d => {
+      const inc = house === "lower" ? s.districtState[d.id]?.incumbent : null;
+      const list = [...d.candidates].sort((a, b) => b.votes - a.votes);
+      const chips = list.map(c => `<span class="cand ${c.party === "player" ? "mine" : ""} ${pf && c.party === pf ? "hit" : ""}" style="--pc:${col(s, c.party)}"><b>${esc(sn(s, c.party))}</b>${esc(c.name)}${inc === c.party ? `<em>現</em>` : ""}${c.won ? `<i>優勢</i>` : ""}</span>`).join("");
+      const mine = list.some(c => c.party === "player");
+      return `<tr class="${mine ? "me" : ""}"><th>${esc(d.id)}${d.seats > 1 ? `<small>定数${d.seats}</small>` : ""}</th><td>${list.length}人</td><td class="cands">${chips}</td></tr>`;
+    }).join("");
+    const parties = order.map(id => `<option value="${id}" ${pf === id ? "selected" : ""}>${esc(sn(s, id))}</option>`).join("");
+    return `<div class="sec"><div class="sec-h"><h2>擁立状況</h2><span class="meta">${house === "lower" ? "衆院の選挙区" : "参院の選挙区（次の改選）"}・${total}区</span></div>
+      <div class="subs">${[["lower", "衆院"], ["upper", "参院"]].map(([k, n]) => `<button class="sub" data-act="slateHouse" data-k="${k}" aria-pressed="${house === k}">${n}</button>`).join("")}</div>
+      <table class="ptable slate-sum"><thead><tr><th>党</th><th>選挙区の候補</th>${house === "lower" ? "<th>現職</th>" : ""}<th>優勢</th></tr></thead><tbody>${sumRows}</tbody></table>
+      <p class="note">「優勢」は乱数を除いた見込みで、当選圏にいる候補の数。</p></div>
+     <div class="sec"><div class="sec-h"><h2>選挙区ごとの候補</h2><span class="meta">${ds.length}区</span></div>
+      ${house === "lower" ? `<div class="subs">${Object.entries(Data.blocks).map(([k, [n]]) => `<button class="sub" data-act="pickBlock" data-k="${k}" aria-pressed="${bk === k}">${n}</button>`).join("")}</div>` : ""}
+      <div class="slate-filter"><label>党で絞る <select data-in="slateParty"><option value="">すべて</option>${parties}</select></label>
+        <label><input type="checkbox" data-in="slateMine" ${onlyMe ? "checked" : ""}> 自党が立てている区だけ</label></div>
+      <table class="ptable slate"><tbody>${rows || `<tr><td>該当する選挙区がない</td></tr>`}</tbody></table>
+      <p class="note">候補は予想の得票の順に並べている。「現」は現職の党、「優勢」は乱数を除いた見込みで当選圏。</p></div>`;
+  }
+  function placement() {
     const s = S(), P = s.player, fc = UI.c.forecast(), res = fc.res;
     const bk = V.campaignBlock;
     const ds = Sim.elections.buildDistricts(s).filter(d => d.block === bk);
@@ -205,6 +245,8 @@
      <div class="sec"><div class="sec-h"><h2>これまでの選挙制度の法案</h2></div>${hist.length ? `<ul class="laws">${hist.map(b => `<li><span class="tag ${b.passed ? "" : "line"}">${b.passed ? "成立" : "廃案"}</span><span>${esc(b.name)}</span><span>${Sim.util.dateText(b.t)}</span></li>`).join("")}</ul>` : `<p class="note">まだない。</p>`}</div>`;
   }
   Object.assign(H, {
+    campView(d) { V.campView = d.k; UI.c.draw(); },
+    slateHouse(d) { V.slateHouse = d.k; UI.c.draw(); },
     pickBlock(d) { V.campaignBlock = d.k; V.pickD = null; UI.c.draw(); },
     pickD(d) { V.pickD = V.pickD === d.id ? null : d.id; UI.c.draw(); },
     pickC(d) { V.pickC = V.pickC === d.id ? null : d.id; UI.c.draw(); },
