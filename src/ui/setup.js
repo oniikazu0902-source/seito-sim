@@ -6,7 +6,7 @@
   const LINE = { minsha: "労組と組織票を軸に、堅実に積む", center: "どの層にも少しずつ届く", conservative: "高齢層に強く、若年層に弱い", progressive: "若年・子育て層に強い", tisza: "SNSと地方行脚で無党派をつかむ", reform: "支持は伸びやすいが、信頼が低い", afd: "支部とネットで伸ばす。反発も強い", africa: "集会で若者を動員する", independent: "組織に頼らない。信頼が高い" };
   function init(type = "minsha") {
     const f = V.form || {}; const p = type === "custom" ? Sim.state.customPreset(f.axes || [50, 50, 50, 50, 50], f.style ?? 50) : Data.presets[type];
-    V.form = { type, name: f.touchedName ? f.name : p.name, short: f.touchedShort ? f.short : p.short, leader: f.leader || "", axes: [...(type === "custom" ? (f.axes || [50, 50, 50, 50, 50]) : p.axes)], style: type === "custom" ? (f.style ?? 50) : p.style, touchedName: f.touchedName, touchedShort: f.touchedShort, mode: f.mode || "founding", difficulty: f.difficulty || "easy" };
+    V.form = { type, name: f.touchedName ? f.name : p.name, short: f.touchedShort ? f.short : p.short, leader: f.leader || "", axes: [...(type === "custom" ? (f.axes || [50, 50, 50, 50, 50]) : p.axes)], style: type === "custom" ? (f.style ?? 50) : p.style, membership: type === "custom" ? (f.membership || "dues") : (p.membership || "dues"), touchedName: f.touchedName, touchedShort: f.touchedShort, mode: f.mode || "founding", difficulty: f.difficulty || "easy" };
   }
   function preview() {
     const f = V.form, p = f.type === "custom" ? Sim.state.customPreset(f.axes, f.style) : Data.presets[f.type];
@@ -40,6 +40,7 @@
        <div class="axis"><b>活動の傾向</b><div class="poles"><span>地域を回る</span><span>SNSと集会</span></div><input type="range" min="0" max="100" step="5" value="${f.style}" data-in="style" ${custom ? "" : "disabled"} aria-label="活動の傾向"></div></div>
       <div class="start-stats" id="setupStats">${preview()}</div>
       <div class="fields"><div class="field"><label>開始の形</label><button class="type" data-act="pickMode" data-k="founding" aria-pressed="${f.mode === "founding"}"><b>新党結成</b><span>衆院6・参院3、資金${UI.money(Data.scenarios[f.difficulty].funds.founding)}円で始める</span></button><button class="type" data-act="pickMode" data-k="zero" aria-pressed="${f.mode === "zero"}"><b>ゼロから</b><span>議席0で始める</span></button></div>
+       <div class="field"><label>組織の形</label><button class="type" data-act="pickOrg" data-k="dues" aria-pressed="${f.membership !== "open"}"><b>党員制</b><span>党費を集める。地方組織が強い</span></button><button class="type" data-act="pickOrg" data-k="open" aria-pressed="${f.membership === "open"}"><b>党員を作らない</b><span>サポーター制。党費なし、寄付とネットで戦う</span></button></div>
        <div class="field"><label>難易度</label><button class="type" data-act="pickDiff" data-k="easy" aria-pressed="${f.difficulty === "easy"}"><b>易しい</b><span>2024年衆院選の議席。与党は自民・公明</span></button><button class="type" data-act="pickDiff" data-k="hard" aria-pressed="${f.difficulty === "hard"}"><b>難しい</b><span>2026年衆院選の議席。与党は自民・維新</span></button></div></div>
       <div class="sheet-foot"><button class="btn primary" data-act="start">結党する</button><p>毎月、報告を読み、行動を選び、月を締める。</p></div></section></div></main>`;
   }
@@ -47,9 +48,10 @@
     pickType(d) { init(d.k); UI.c.draw(); if (matchMedia("(max-width:700px)").matches) document.querySelector(".sheet")?.scrollIntoView({ behavior: "smooth" }); },
     pickMode(d) { V.form.mode = d.k; UI.c.draw(); },
     pickDiff(d) { V.form.difficulty = d.k; UI.c.draw(); },
+    pickOrg(d) { V.form.membership = d.k; UI.c.draw(); },
     start() {
       const f = V.form;
-      UI.c.S = Sim.state.newGame(f.type, { name: f.name, short: f.short, leader: f.leader, axes: f.axes, style: f.style, mode: f.mode, difficulty: f.difficulty, seed: Math.floor(Math.random() * 1e9) });
+      UI.c.S = Sim.state.newGame(f.type, { name: f.name, short: f.short, leader: f.leader, axes: f.axes, style: f.style, mode: f.mode, difficulty: f.difficulty, membership: f.membership, seed: Math.floor(Math.random() * 1e9) });
       Object.assign(V, { screen: "game", tab: "desk", cat: "org", sel: null, sheet: null, dispatch: { tag: "結党", lines: UI.text.lines(UI.c.S, UI.c.S.log) }, confirmEnd: false, confirmReset: false });
       UI.c.bump(); UI.c.save(); UI.c.draw(); window.scrollTo(0, 0);
     },

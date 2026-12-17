@@ -53,7 +53,7 @@
     me.local = { prefAssembly: 0, muniAssembly: 0, governors: 0, mayors: 0, localPower: 10 };
     S.parties.player = me; S.order.unshift("player");
     S.player = {
-      leader: (opts.leader || "").trim() || "党首", manifesto: [...axes], style: clamp(opts.style ?? preset.style ?? 50, 0, 100), styleLog: [],
+      leader: (opts.leader || "").trim() || "党首", membership: opts.membership || preset.membership || "dues", membershipAt: null, manifesto: [...axes], style: clamp(opts.style ?? preset.style ?? 50, 0, 100), styleLog: [],
       trust: preset.trust, attention: 20, union: preset.union, youth: preset.youth, elder: preset.elder,
       members: 2400, funds: sc.funds[mode],
       loan: 0, branches: 3, acceptCorporate: false, thinkTank: false, surveyUntil: null,
@@ -86,7 +86,7 @@
     Sim.elections.initDistricts(S);
     Sim.local.initGovernors(S);
     Sim.people.initLegislators(S);
-    Sim.campaign.initCandidates(S, 10);
+    Sim.campaign.initCandidates(S, mode === "zero" ? 3 : 10); // ゼロからは候補者3人で始め、毎月の活動費を抑える
     // 政権
     S.government = Sim.cabinet.newGovernment(S, sc.pm, sc.coalition.filter(id => S.parties[id]), []);
     S.schedule.lastLowerSupport = S.parties[sc.pm].support;
@@ -120,11 +120,16 @@
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
   // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
-  const SCHEMA = 3;
+  const SCHEMA = 4;
   const MIGRATIONS = {
     2: st => { delete st._fcCache; st.rev = 0; st.scenario = st.scenario || st.difficulty; st.version = 3; return st; },
+    3: st => { st.player.membership = st.player.membership || "dues"; st.player.membershipAt = null; st.version = 4; return st; },
   };
   const rules = S => Data.scenarios[S.scenario || S.difficulty].rules;
+  // 5章 組織の形。"dues"：党員制（党費を集める）、"open"：党員を作らない（サポーター制）
+  const isOpen = S => S.player.membership === "open";
+  const memberWord = S => isOpen(S) ? "サポーター" : "党員";
+  const orgK = (S, key) => isOpen(S) ? Data.TUNING[key] : 1;
   const serialize = S => JSON.stringify({ version: SCHEMA, state: S });
   function migrate(data) {
     if (!data || !data.state || !data.state.parties || !(data.version >= 2)) throw new Error("以前の版の保存データは読み込めません");
@@ -134,5 +139,5 @@
   }
   const deserialize = json => migrate(typeof json === "string" ? JSON.parse(json) : json).state;
 
-  Sim.state = { SCHEMA, MIGRATIONS, rules, newGame, customPreset, party, alive, rivals, upper, mpCount, upperQuota, lowerQuota, half, favorability, shiftFav, addTies, serialize, deserialize, migrate };
+  Sim.state = { SCHEMA, MIGRATIONS, rules, isOpen, memberWord, orgK, newGame, customPreset, party, alive, rivals, upper, mpCount, upperQuota, lowerQuota, half, favorability, shiftFav, addTies, serialize, deserialize, migrate };
 })();

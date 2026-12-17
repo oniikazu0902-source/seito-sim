@@ -10,7 +10,7 @@
   function log(S, key, amount, kind) { const b = P(S)[kind]; b[key] = (b[key] || 0) + amount; }
   function earn(S, amount, key) { P(S).funds += amount; log(S, key, amount, "income"); }
   function spend(S, amount, key) { P(S).funds -= amount; log(S, key, amount, "expense"); if (P(S).funds < 0) borrow(S); }
-  const limit = S => Math.max(2000, sum(P(S).financeLog.slice(-12).map(x => x.income)) / 2);
+  const limit = S => Math.max(T().LOAN_MIN_LIMIT, sum(P(S).financeLog.slice(-12).map(x => x.income)) / 2);
   function borrow(S) {
     const need = -P(S).funds; if (need <= 0) return;
     const room = limit(S) - P(S).loan;
@@ -28,12 +28,18 @@
     const share = rec => { if (!rec) return (me.lastPrShare || me.support) / 100; const tv = sum(Object.values(rec.parties).map(x => x.votesPr + x.votesSmd)) || 1; const r = rec.parties.player; return r ? (r.votesPr + r.votesSmd) / tv : 0; };
     return total / 2 * shareSeats + total / 2 * (share(lowerRec) + share(upperRec)) / 2;
   }
+  // 29.4 支部の段階：支部あたりの党員数で決まる。支部を増やすと1支部あたりの党員は減り、段階が下がることもある
+  function branchTier(S, extraBranches = 0) {
+    const p = P(S), per = p.members / Math.max(1, p.branches + extraBranches);
+    const tier = T().BRANCH_TIERS.find(x => per <= x.upTo);
+    return { ...tier, per: Math.round(per) };
+  }
   // 29.4 毎月の支出の見込み
   function monthlyCost(S) {
     const p = P(S), t = T();
     return {
-      hq: t.HQ_BASE + mps(S) * t.HQ_PER_MP + S.parties.player.support * t.HQ_PER_SUPPORT,
-      branches: p.branches * t.BRANCH_UPKEEP,
+      hq: t.HQ_BASE + mps(S) * t.HQ_PER_MP + S.parties.player.support * t.HQ_PER_SUPPORT * (meetsRequirement(S, S.parties.player) ? 1 : t.HQ_SUPPORT_NO_SUBSIDY),
+      branches: p.branches * branchTier(S).cost * Sim.state.orgK(S, "OPEN_BRANCH_COST"),
       candidates: p.candidateList.length * t.CANDIDATE_UPKEEP,
       thinkTank: p.thinkTank ? 300 : 0,
       interest: p.loan * .01,
@@ -42,8 +48,8 @@
   function monthlyIncome(S) {
     const p = P(S), me = S.parties.player, m = ym(S.t).m;
     const out = {
-      dues: p.members * .4 / 12,
-      donations: me.support * 30 * p.trust / 50,
+      dues: Sim.state.isOpen(S) ? 0 : p.members * .4 / 12,
+      donations: (T().DONATION_BASE + me.support * T().DONATION_PER_SUPPORT) * p.trust / 50 * Sim.state.orgK(S, "OPEN_DONATION"),
       corporate: 0,
       subsidy: [4, 7, 10, 12].includes(m) ? subsidyYear(S) / 4 : 0,
     };
@@ -78,5 +84,5 @@
     const tin = sum(Object.values(income));
     return { year: y, income, expense, corporateShare: tin ? (income.corporate || 0) / tin : 0, funds: P(S).funds, loan: P(S).loan };
   }
-  Sim.partyFinance = { meetsRequirement, earn, spend, canPay, borrow, repay, subsidyYear, monthlyCost, monthlyIncome, monthly, respondShortfall, yearReport, limit };
+  Sim.partyFinance = { branchTier, meetsRequirement, earn, spend, canPay, borrow, repay, subsidyYear, monthlyCost, monthlyIncome, monthly, respondShortfall, yearReport, limit };
 })();
