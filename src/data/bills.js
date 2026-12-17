@@ -50,3 +50,15 @@ Data.amendments = {
   upperRegion: { name: "参院の地域代表", v: [45, 70, 50, 55, 40], w: [.3, .7, 0, .2, .3] },
   upperSystem: { name: "参院の構成", v: [55, 65, 50, 50, 30], w: [.2, .6, 0, 0, .4] },
 };
+
+// 23.7 選挙制度の法案の分類（画面で分けて見せる）
+Data.systemBillGenres = [
+  { id: "lowerSystem", name: "衆院の選挙制度", note: "選挙区と比例の組み合わせ方", keys: ["parallel", "pr", "mid", "renyo", "heiyo", "prRatioUp", "prRatioDown", "abolishSMD", "abolishPR", "restoreParallel", "restoreRenyo", "restoreHeiyo"] },
+  { id: "lowerQuota", name: "衆院の定数・区割り", note: "議席の数と、選挙区の配り方", keys: ["quotaUp", "quotaDown", "quotaDown10", "quotaDownSMD", "quotaDownPR", "quotaPop", "adams"] },
+  { id: "voting", name: "投票・配分の方法", note: "票の数え方と、比例の議席の分け方", keys: ["runoff", "sainte", "unified", "nationwide"] },
+  { id: "upperSystem", name: "参院の選挙制度", note: "選挙区と比例の形", keys: ["upperPRUp", "upperPRonly", "upperBlock", "upperSTV", "upperPref", "upperGoku", "upperFrame"] },
+  { id: "upperQuota", name: "参院の定数", note: "議席の数と、一票の格差", keys: ["upperQuotaDown", "upperFix"] },
+  { id: "upperSelect", name: "参院の選び方（改憲が要る）", note: "選挙によらずに議員を選ぶ。憲法43条の改正が要る", keys: ["upperIndirect", "upperStateGov", "upperAppointed"] },
+  { id: "rules", name: "国会のルール", note: "法案の提出要件", keys: ["submitRelax", "submitStrict"] },
+];
+
