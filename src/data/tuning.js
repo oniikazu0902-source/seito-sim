@@ -42,6 +42,15 @@ Data.TUNING = {
   DISSOLVE_GO: 0.35,          // 13.1
   BYE_LINE: 42,
   LOCAL_VARIANCE: 0.9,
+  // 5章 組織の形「党員を作らない（サポーター制）」の倍率
+  OPEN_GROWTH: 1.5,           // サポーターの増え方（入るのに費用がかからない）
+  OPEN_DONATION: 1.3,         // 毎月の個人寄付（ネットの小口寄付が主な財源）
+  OPEN_FUNDRAISE: 1.2,        // 個人寄付を募る
+  OPEN_BRANCH_COST: 0.5,      // 支部の維持費（ボランティアが運営する）
+  OPEN_LOCAL_RATE: 0.85,      // 地方選挙の当選率（組織票が弱い）
+  OPEN_LOCAL_CAP: 600,        // 市町村議の擁立上限の「党員 ÷ 300」を「サポーター ÷ 600」にする
+  OPEN_LOCALPOWER: 0.7,       // 地方組織の支部の項
+  OPEN_ATTENTION_DECAY: 0.8,  // 注目の減り方（ネットで常に発信する）
   // 連立（14章）
   AI_COALITION_ACCEPT: -0.05, // 14.3 他党どうしの連立で、加わる党が受ける U の下限
   OFFER_MIN_A2: 0.6,          // 14.6 第一党が自党を誘う、路線の近さの下限

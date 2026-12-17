@@ -94,5 +94,5 @@ Data.presets = {
   reform:       { axes: [70, 80, 70, 90, 75], name: "日本改革党", short: "改革党", desc: "Reform UK型。主権・移民・減税を掲げ、既存政党への怒りを票に変える。", support: 1.5, trust: 38, union: 5, youth: 35, elder: 40, style: 80 },
   afd:          { axes: [45, 85, 65, 90, 65], name: "国民同盟", short: "同盟", desc: "AfD型。地域支部とネット動員で、特定地域から全国へ広げる。反発も強い。", support: 1.3, trust: 30, union: 8, youth: 30, elder: 38, style: 85 },
   africa:       { axes: [35, 40, 40, 65, 60], name: "青年連合", short: "青年党", desc: "アフリカ諸国の青年動員型。音楽・集会・地域ネットワークで若者を組織する。", support: 1.2, trust: 46, union: 12, youth: 65, elder: 15, style: 75 },
-  independent:  { axes: [50, 45, 50, 45, 90], name: "無党派連合", short: "無党派", desc: "労組にも団体にも依存しない。個人寄付とボランティアだけで戦う。", support: 1.0, trust: 58, union: 0, youth: 42, elder: 28, style: 80 },
+  independent:  { axes: [50, 45, 50, 45, 90], name: "無党派連合", short: "無党派", desc: "労組にも団体にも依存しない。個人寄付とボランティアだけで戦う。", support: 1.0, trust: 58, union: 0, youth: 42, elder: 28, style: 80, membership: "open" },
 };

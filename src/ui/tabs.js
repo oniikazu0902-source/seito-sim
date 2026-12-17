@@ -35,7 +35,8 @@
     const inc = Sim.partyFinance.monthlyIncome(s), cost = Sim.partyFinance.monthlyCost(s);
     const LIN = { dues: "党費", donations: "個人寄付", corporate: "企業・団体献金", subsidy: "政党交付金（4・7・10・12月）" }, LOUT = { hq: "本部の運営", branches: "支部", candidates: "候補者の活動", thinkTank: "政策研究所", interest: "利息" };
     const fin = `<div class="grid2"><dl class="kv">${Object.entries(inc).map(([k, v]) => kv(LIN[k], money(v) + "円")).join("")}${kv("政党交付金（年額の見込み）", money(Sim.partyFinance.subsidyYear(s)) + "円")}</dl><dl class="kv">${Object.entries(cost).map(([k, v]) => kv(LOUT[k], money(v) + "円")).join("")}</dl></div>
-      <p class="note">支部：${(t => `${t.name}（党員${fmt(t.per)}人/支部）。1支部あたり月${t.cost}万円。段階は ${Data.TUNING.BRANCH_TIERS.map(x => `${x.upTo === Infinity ? "それ以上" : fmt(x.upTo) + "人まで"} ${x.cost}万円`).join("・")}`)(Sim.partyFinance.branchTier(s))}。</p>
+      <p class="note">組織の形：${Sim.state.isOpen(s) ? "党員を作らない（サポーター制）。党費はなく、寄付とボランティアで戦う" : "党員制（党費を集める）"}。<button class="btn ghost" data-act="goto" data-id="membership">切り替える</button></p>
+      <p class="note">支部：${(t => `${t.name}（${Sim.state.memberWord(s)}${fmt(t.per)}人/支部）。1支部あたり月${Math.round(t.cost * Sim.state.orgK(s, "OPEN_BRANCH_COST"))}万円。段階は ${Data.TUNING.BRANCH_TIERS.map(x => `${x.upTo === Infinity ? "それ以上" : fmt(x.upTo) + "人まで"} ${x.cost}万円`).join("・")}`)(Sim.partyFinance.branchTier(s))}。</p>
       <p class="note">資金 ${money(P.funds)}円、借入 ${money(P.loan)}円（上限 ${money(Sim.partyFinance.limit(s))}円）。企業・団体献金は${P.acceptCorporate ? "受けている" : "受けていない"}。政党要件を${Sim.partyFinance.meetsRequirement(s, me) ? "満たしている" : "満たしていない（交付金なし）"}。</p>`;
     const L = P.legislators, heavies = Sim.people.heavies(s);
     const postName = m => m.post ? (m.post.startsWith("cab:") ? Sim.cabinet.POSTS[m.post.slice(4)].name : Sim.people.OFFICERS[m.post]?.name) : "";

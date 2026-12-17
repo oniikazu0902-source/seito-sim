@@ -44,12 +44,12 @@
     { id: "style", spec: "4.6, 10.2, 10.3", run: S => {
       if (P(S).styleLog.length) { P(S).style = clamp(.9 * P(S).style + .1 * sum(P(S).styleLog) / P(S).styleLog.length, 0, 100); P(S).styleLog = []; }
       const pr = Sim.people.officer(S, "pr");
-      P(S).attention = clamp(P(S).attention - 3 * (1 - (P(S).style - 50) / 250) * (pr ? 1 - pr.popularity / 400 : 1), 0, 100);
+      P(S).attention = clamp(P(S).attention - 3 * (1 - (P(S).style - 50) / 250) * (pr ? 1 - pr.popularity / 400 : 1) * Sim.state.orgK(S, "OPEN_ATTENTION_DECAY"), 0, 100);
       for (const k of Object.keys(P(S).segBonus)) P(S).segBonus[k] *= .9;
       if (P(S).trustDrag) { P(S).trust -= P(S).trustDrag.amount; if (--P(S).trustDrag.months <= 0) P(S).trustDrag = null; }
       if (Sim.review.drift(S) > 20) P(S).trust = clamp(P(S).trust - .5, 0, 100);
     } },
-    { id: "members", spec: "22.3", run: S => { P(S).members += Math.round(me(S).support * Sim.rng.range(S, 20, 70) * (1 + me(S).local.localPower / 200)); } },
+    { id: "members", spec: "22.3", run: S => { P(S).members += Math.round(me(S).support * Sim.rng.range(S, 20, 70) * (1 + me(S).local.localPower / 200) * Sim.state.orgK(S, "OPEN_GROWTH")); } },
     { id: "partyFinance", spec: "29章", run: S => Sim.partyFinance.monthly(S) },
     { id: "playerSupport", spec: "5章", run: S => playerSupport(S) },
     { id: "bills", spec: "7.6, 9章", run: S => Sim.bills.advance(S) },

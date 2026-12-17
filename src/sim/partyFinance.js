@@ -39,7 +39,7 @@
     const p = P(S), t = T();
     return {
       hq: t.HQ_BASE + mps(S) * t.HQ_PER_MP + S.parties.player.support * t.HQ_PER_SUPPORT * (meetsRequirement(S, S.parties.player) ? 1 : t.HQ_SUPPORT_NO_SUBSIDY),
-      branches: p.branches * branchTier(S).cost,
+      branches: p.branches * branchTier(S).cost * Sim.state.orgK(S, "OPEN_BRANCH_COST"),
       candidates: p.candidateList.length * t.CANDIDATE_UPKEEP,
       thinkTank: p.thinkTank ? 300 : 0,
       interest: p.loan * .01,
@@ -48,8 +48,8 @@
   function monthlyIncome(S) {
     const p = P(S), me = S.parties.player, m = ym(S.t).m;
     const out = {
-      dues: p.members * .4 / 12,
-      donations: (T().DONATION_BASE + me.support * T().DONATION_PER_SUPPORT) * p.trust / 50,
+      dues: Sim.state.isOpen(S) ? 0 : p.members * .4 / 12,
+      donations: (T().DONATION_BASE + me.support * T().DONATION_PER_SUPPORT) * p.trust / 50 * Sim.state.orgK(S, "OPEN_DONATION"),
       corporate: 0,
       subsidy: [4, 7, 10, 12].includes(m) ? subsidyYear(S) / 4 : 0,
     };
