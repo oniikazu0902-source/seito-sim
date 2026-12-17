@@ -4,17 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>政党シミュレーション</title>
-<link rel="stylesheet" href="style.css">
+<script>
+  // 版（仕様 25.8b）。変更のたびにここだけを上げる。画面右上の表示と、読み込むファイルのURLに使う
+  window.APP_VERSION = "v2.0.7";
+  // URLに版を付けて、ブラウザが古いファイルを使い続けないようにする
+  document.write('<link rel="stylesheet" href="style.css?' + APP_VERSION + '">');
+  document.write('<script src="src/manifest.js?' + APP_VERSION + '"><\/script>');
+</script>
 </head>
 <body>
 <div id="root"></div>
-<div style="position:fixed;top:6px;right:10px;font-size:11px;opacity:.45;z-index:9999;pointer-events:none">v2.0.6</div>
+<div id="appVersion" style="position:fixed;top:6px;right:10px;font-size:11px;opacity:.45;z-index:9999;pointer-events:none"></div>
 <!-- 読み込むファイルと順番は src/manifest.js だけで決める（仕様 25.2）。file:// でも動くよう、普通の script を順に足す -->
-<script src="src/manifest.js"></script>
 <script>
+  document.getElementById("appVersion").textContent = APP_VERSION;
   for (const f of [...MANIFEST, ...UI_FILES]) {
     const s = document.createElement("script");
-    s.src = "src/" + f; s.async = false;
+    s.src = "src/" + f + "?" + APP_VERSION; s.async = false;
     document.body.appendChild(s);
   }
 </script>
