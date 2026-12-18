@@ -48,7 +48,7 @@
       avail: S => P(S).lastTrainingAt !== null && S.t - P(S).lastTrainingAt < 12 ? "12か月に1回まで" : !P(S).candidateList.length ? "候補者がいない" : null,
       run: S => { for (const c of P(S).candidateList) c.campaign = Math.min(10, c.campaign + 1); P(S).lastTrainingAt = S.t; } },
     { id: "partyInternal", cat: "org", name: "党内基盤を固める", desc: "議員と地方組織を回り、党首の求心力を高める。結束も上がる。", cost: () => 300, style: 20, avail: S => !P(S).legislators.length ? "議員がいない" : null, run: S => { P(S).gravity = clamp((P(S).gravity ?? 55) + R(S, 4, 8), 0, 100); P(S).cohesion = clamp(P(S).cohesion + 3, 0, 100); S.log.push({ type: "gravity" }); } },
-    { id: "officers", cat: "org", name: "党役員人事", desc: "幹事長などの党役員を決める（人事画面）。", cost: () => 0, screen: "personnel",
+    { id: "officers", cat: "org", name: "党役員人事", desc: "幹事長などの党役員を決める（人事画面）。", cost: () => 0, ap: 0, screen: "personnel",
       avail: S => !P(S).legislators.length ? "議員がいない" : null, run: (S, a) => { Sim.people.setOfficers(S, a.plan || {}); } },
     { id: "mobilize", cat: "org", name: "後援会の動員", desc: "次の国政選挙の選挙区の得票を上乗せする（地方議員が多いほど効く）。選挙ごとに1回。", cost: () => 500, style: 10,
       avail: S => !nearNational(S) ? "国政選挙の3か月前から" : P(S).mobilizedFor ? "この選挙ではもう動員した" : (me(S).local.prefAssembly + me(S).local.muniAssembly) < 1 ? "地方議員がいない" : null,
@@ -146,7 +146,7 @@
       run: (S, a) => { for (const k of Object.keys(S.budget.draft)) S.budget.draft[k] = clamp(Math.round(a.draft?.[k] ?? S.budget.draft[k]), -5, 5); } },
     { id: "reshuffle", cat: "gov", name: "内閣改造", desc: "閣僚を選び直す。前の改造から12か月以上なら内閣支持率+3。", cost: () => 0, screen: "cabinet",
       avail: S => !isPM(S) ? "首相のときだけ" : null, run: S => { Sim.cabinet.reshuffle(S); } },
-    { id: "demand", cat: "gov", name: "連立相手に要求する", desc: "政策、予算、ポスト、更迭、解散の時期を求める。", cost: () => 0, screen: "demand",
+    { id: "demand", cat: "gov", name: "連立相手に要求する", desc: "政策、予算、ポスト、更迭、解散の時期を求める。", cost: () => 0, ap: 0, screen: "demand",
       avail: S => !juniorPartner(S) ? "首班でない連立与党のときだけ" : null, run: (S, a) => { if (!["policy", "budget", "post", "dissolve"].includes(a.kind)) { S.log.push({ type: "fail", reason: "要求を選んでいない" }); return; } const r = Sim.cabinet.demand(S, a); if (!r.ok && r.threatened) S.pendingThreat = true; } },
     { id: "leave", cat: "gov", name: "連立を離脱する", desc: "連立から抜ける。", cost: () => 0,
       avail: S => !juniorPartner(S) ? "連立相手のときだけ" : null, run: S => { Sim.cabinet.leaveCoalition(S, "player"); } },
@@ -254,9 +254,7 @@
     const basesBefore = Object.fromEntries(Sim.supporters.held(S).map(b => [b.id, b.value]));
     const before = Object.fromEntries(keys.map(k => [k, P(S)[k]])); const sb = me(S).support;
     const logLen = S.log.length;
-    const fxBefore = new Map(S.bills.map(b => [b, b.supportFx?.player])); // 10.5 補正前の記録を後でそろえる
     a.run(S, args);
-    const rawSupport = me(S).support;
     if (recent >= 1 && !["fund", "negotiate", "leverBill", "systemBill", "officers", "budget", "reshuffle", "demand", "localPlan", "governor", "repay", "survey", "corporate"].includes(id)) {
       const k = recent === 1 ? .6 : .36;
       for (const key of keys) P(S)[key] = before[key] + (P(S)[key] - before[key]) * k;
@@ -265,18 +263,6 @@
     }
     if (me(S).support > sb) me(S).support = sb + (me(S).support - sb) * Data.TUNING.SUPPORT_GAIN_SCALE * clamp(1 - sb / 25, .15, 1);
     clampPlayer(S);
-    // 10.5 法案提出で上がった分は上の補正で薄まる。文に出る数字と取り下げで戻す記録を、
-    // 補正後に実際に動いた数字にそろえる（下がった分には補正が掛からないのでそのまま）
-    if (rawSupport > sb) {
-      const k = (me(S).support - sb) / (rawSupport - sb);
-      if (k !== 1) {
-        for (const b of S.bills) if (fxBefore.get(b) === undefined && b.supportFx?.player > 0) b.supportFx.player *= k;
-        for (const e of S.log.slice(logLen)) {
-          if (e.type === "billSubmitted" && e.supportFx?.player > 0) e.supportFx.player *= k;
-          if (e.type === "billSupportFx" && e.delta > 0) e.delta *= k;
-        }
-      }
-    }
     const fail = S.log.slice(logLen).find(x => x.type === "fail");
     if (fail) { if (a.cat === "campaign") { S.electionTurn.cp++; delete S.electionTurn.used[`${id}:${S.electionTurn.phase}`]; } else S.ap += apUsed; if (cost) Sim.partyFinance.earn(S, cost, "refund"); return { ok: false, reason: fail.reason }; }
     S.log.push({ type: "action", id, name: a.name, cost });

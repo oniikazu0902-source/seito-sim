@@ -255,7 +255,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     const heavyOut = Sim.people.heavies(s).filter(m => !m.post && !Object.values(f.plan).includes(m.id));
     const body = `<p>結束 ${Math.round(s.player.cohesion)}。${heavyOut.length ? `役職のない実力者：${heavyOut.map(m => esc(m.name)).join("、")}（1人につき毎月−0.5）。` : ""}</p><table class="ptable"><tbody>${rows}</tbody></table>
      <p class="note">能力は A（8以上）・B（5〜7）・C（4以下）で表示され、1段階ずれていることがある。役職を6か月務めると正確な値がわかる。</p>`;
-    return shell("党役員人事", body, `<button class="btn primary" data-act="offGo" ${!changed || why ? "disabled" : ""}>決める（行動枠1）</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
+    return shell("党役員人事", body, `<button class="btn primary" data-act="offGo" ${!changed || why ? "disabled" : ""}>決める（枠を使わない）</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
   }
   function effectText(k, m) {
     const a = x => Sim.people.ability(m, x);
@@ -297,7 +297,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
       <div class="field"><label><input type="checkbox" data-f="threat" ${f.threat ? "checked" : ""}> 受けなければ連立を離脱すると伝える</label></div></div>
      <div class="info"><div class="row"><span>自党が抜けると過半数を割るか</span><span>${ev.need >= 1 ? "割る" : "割らない"}</span></div><div class="row"><span>受ける見込み</span><span><b>${ev.V >= .5 ? faceSVG(0)+" かなり受けそう" : ev.accept ? faceSVG(1)+" 受けそう" : ev.V > .2 ? faceSVG(2)+" 五分" : ev.V > 0 ? faceSVG(3)+" 断りそう" : faceSVG(4)+" まず無理"}</b></span></div></div>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("demand"));
-    return shell("連立相手に要求する", body, `<button class="btn primary" data-act="demandGo" ${why ? "disabled" : ""}>要求する</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
+    return shell("連立相手に要求する", body, `<button class="btn primary" data-act="demandGo" ${why ? "disabled" : ""}>要求する（枠を使わない）</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
   }
   // 23.9 決算
   function review() {
