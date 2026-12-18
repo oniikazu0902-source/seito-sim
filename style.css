@@ -662,3 +662,10 @@ details.dres summary{cursor:pointer}
 .ptable.alloc th:first-child,.ptable.alloc td:first-child{position:sticky;left:0;background:var(--paper-hi);z-index:1;box-shadow:1px 0 0 var(--paper-3)}
 .ptable.alloc tr.me td:first-child{background:#f3e3dc}
 .ptable.alloc td.short{color:var(--mute);text-decoration:line-through;background:repeating-linear-gradient(135deg,transparent 0 4px,rgba(29,27,23,.07) 4px 8px)}
+
+/* 28.3 ロックの鍵マーク */
+.lockbtn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin-left:4px;padding:0;border:1px solid transparent;border-radius:6px;background:none;color:var(--mut,#857e6c);cursor:pointer;vertical-align:middle}
+.lockbtn:hover{border-color:currentColor}
+.lockbtn.on{color:var(--me,#c0392b)}
+.cand .lockbtn{width:22px;height:22px;margin-left:2px}
+.slate-locks{display:inline-flex;align-items:center;gap:2px;margin:0 0 4px auto;font-size:12px;white-space:nowrap}

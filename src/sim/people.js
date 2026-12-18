@@ -36,17 +36,20 @@
       specialty: Sim.rng.pick(S, SPECIALTIES), popularity: Math.round(Sim.rng.range(S, 10, 60)), risk: Math.round(Sim.rng.range(S, .02, .3) * 100) / 100,
       loyalty: 60, post: null, postSince: null, revealed: false, checked: false, home: Sim.rng.pick(S, Data.prefTable)[0],
     };
-    // 26.2 見えている能力は3段階で、30%の確率で1段階ずれる
+    // 26.2 見えている能力は3段階（8以上・5〜7・4以下）で、30%の確率で1段階ずれる。
+    // 表示は数字に統一し、段階の真ん中の値（9・6・3）に「約」を付けて出す
     p.shown = {};
     for (const k of ["policy", "debate", "coord", "campaign"]) {
       const g = p[k] >= 8 ? 0 : p[k] >= 5 ? 1 : 2;
       const off = Sim.rng.chance(S, .3) ? (Sim.rng.chance(S, .5) ? -1 : 1) : 0;
-      p.shown[k] = "ABC"[clamp(g + off, 0, 2)];
+      p.shown[k] = [9, 6, 3][clamp(g + off, 0, 2)];
     }
     return p;
   }
   const ability = (m, k) => k === "popularity" ? (m.popularity || 0) / 10 : (m[k] ?? 5);
-  const shownAbility = (m, k) => m.revealed ? String(m[k]) : m.shown?.[k] || "B";
+  // 能力の表示は1〜10の数字に統一する。確かに分かっていない人は「約9・約6・約3」。
+  // 古い保存データの A・B・C も数字に直して出す
+  const shownAbility = (m, k) => m.revealed ? String(m[k]) : "約" + ({ A: 9, B: 6, C: 3 }[m.shown?.[k]] ?? m.shown?.[k] ?? 6);
 
   function addLegislator(S, o) {
     const m = makePerson(S, { avg: o.avg ?? 5, ...o });
