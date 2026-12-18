@@ -317,6 +317,8 @@
     const prRank = [...prList].sort((a, b) => b.popularity - a.popularity).map(c => c.id);
     // 比例現職は選挙区へ移しても表に残す（名簿へ戻せるようにするため）
     const incPr = P.legislators.filter(c => Sim.campaign.isUpperPrIncumbent(s, c));
+    // 改選を迎える区選出現職も表に出す（自分の選挙区に立つ。選挙区が未設定なら選べる）
+    const incDistrict = P.legislators.filter(c => Sim.campaign.isUpperDistrictIncumbent(s, c));
     const winD = new Set(); for (const d of fc.res.districts) for (const c of d.candidates) if (c.party === "player" && c.won) winD.add(c.personId);
     const rows = free.map(c => {
       const r = prRank.indexOf(c.id);
@@ -332,12 +334,18 @@
         <td>${inPr ? `<button class="btn primary" disabled aria-pressed="true">載せている</button>${lockBtn(c, "upperPr", "1", "比例")}` : `<button class="btn" data-act="upPr" data-id="${c.id}" data-k="1" aria-pressed="false" ${Sim.campaign.canUpperPr(s, c, true) ? "" : "disabled"}>載せる</button>`}</td>
         <td><button class="btn sm ${c.upperDistrict ? "" : "ghost"}" data-act="openDPicker" data-id="${c.id}" ${inPr && Sim.campaign.locksOf(c).upperPr ? "disabled" : ""}>${c.upperDistrict ? esc(c.upperDistrict) + " ▾" : "選挙区を選ぶ ▾"}</button>${c.upperDistrict ? lockBtn(c, "upperDistrict", c.upperDistrict, "選挙区") : ""}</td><td>${status}</td></tr>`;
     }).join("");
+    const incDistrictRows = incDistrict.map(c => {
+      const status = c.upperDistrict ? (winD.has(c.id) ? `<span class="fx up">当選圏</span>` : `<span class="fx down">劣勢</span>`) : `<span class="fx down">選挙区が未設定</span>`;
+      return `<tr><td>${esc(c.name)}${seatBadge(c)}</td><td>${esc(c.home)}</td><td>${c.popularity}</td>
+        <td>—</td>
+        <td>${c.upperDistrict ? `${esc(c.upperDistrict)}${lockBtn(c, "upperDistrict", c.upperDistrict, "選挙区")}` : `<button class="btn sm ghost" data-act="openDPicker" data-id="${c.id}">選挙区を選ぶ ▾</button>`}</td><td>${status}</td></tr>`;
+    }).join("");
     const inc = P.legislators.filter(m => m.house === "upper" && m.upperCohort === Sim.elections.upperCohort({ ...s, t: nu }));
     return `<div class="sec"><div class="sec-h"><h2>参院選（${Sim.util.dateText(nu)}）</h2><span class="meta">改選の組：${Sim.elections.upperCohort({ ...s, t: nu }) === "A" ? "2028年改選" : "2031年改選"}</span></div>
       <dl class="kv">${kv("比例の予想議席", `${prSeats}（名簿 ${prRank.length}人）`)}${kv("選挙区の候補", `${Object.values(pl).flat().length}人`)}${kv("改選を迎える自党の現職", inc.length ? inc.map(m => esc(m.name)).join("・") : "なし")}</dl>
       <div class="go-row"><button class="btn" data-act="autoPlaceUpper">選挙対策委員長に任せる</button><button class="btn" data-act="upAuto">人気の上位を比例に載せる</button><button class="btn ghost" data-act="upClear">比例名簿を空にする</button></div>
-      <p class="note">候補者ごとに、比例名簿に載せるか、選挙区に立てるかを選ぶ（どちらか一方）。改選を迎える比例現職も選挙区へ移せ、移すと比例名簿から外れる。選挙区を外すか「載せる」を押すと比例名簿に戻る。比例は非拘束名簿で、人気の高い順に当選する。人気50を超える候補が名簿にいると、比例得票が増える（いま+${(Sim.campaign.prPopularityBonus(Sim.campaign.upperPrList(s)) * 100).toFixed(1)}%）。改選数2以上の選挙区には複数を立てられるが、票が割れる。衆院の選挙区に配置した候補者は、ここには出ない。</p>
-      ${free.length || incRows ? `<div class="tscroll"><table class="ptable wide"><thead><tr><th>候補者</th><th>地元</th><th>人気</th><th>比例</th><th>選挙区</th><th>見込み</th></tr></thead><tbody>${incRows}${rows}</tbody></table></div>` : `<p class="note">参院選に回せる候補者がいない。</p>`}</div>`;
+      <p class="note">候補者ごとに、比例名簿に載せるか、選挙区に立てるかを選ぶ（どちらか一方）。改選を迎える区選出現職も表に出て、自分の選挙区に立つ（選挙区が未設定なら選べる）。改選を迎える比例現職も選挙区へ移せ、移すと比例名簿から外れる。選挙区を外すか「載せる」を押すと比例名簿に戻る。比例は非拘束名簿で、人気の高い順に当選する。人気50を超える候補が名簿にいると、比例得票が増える（いま+${(Sim.campaign.prPopularityBonus(Sim.campaign.upperPrList(s)) * 100).toFixed(1)}%）。改選数2以上の選挙区には複数を立てられるが、票が割れる。衆院の選挙区に配置した候補者は、ここには出ない。</p>
+      ${free.length || incRows || incDistrictRows ? `<div class="tscroll"><table class="ptable wide"><thead><tr><th>候補者</th><th>地元</th><th>人気</th><th>比例</th><th>選挙区</th><th>見込み</th></tr></thead><tbody>${incDistrictRows}${incRows}${rows}</tbody></table></div>` : `<p class="note">参院選に回せる候補者がいない。</p>`}</div>`;
   }
   // 選挙制度
   function system() {

@@ -619,6 +619,33 @@ ok("参院比例現職を選挙区へ移せる（28.4、28.8）", () => {
   assert.ok(!tabs.includes("<td>—</td><td>${status}</td>"), "比例現職の選挙区欄が「—」固定でない");
   assert.ok((tabs.match(/isUpperPrIncumbent\(s, m\)/g) || []).length >= 2, "擁立状況と候補の選び手にも比例現職が出る");
 });
+ok("改選を迎える参院区選出現職が参院選の表に出る（28.8）", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const smd = S.player.legislators.find(m => Sim.campaign.isUpperDistrictIncumbent(S, m));
+  assert.ok(smd && smd.upperDistrict, "改選を迎える区選出現職がいる");
+  assert.ok(!Sim.campaign.isUpperPrIncumbent(S, smd), "区選出現職は比例現職と重ならない");
+  assert.ok((Sim.campaign.upperPlacement(S)[smd.upperDistrict] || []).some(c => c.id === smd.id), "自分の選挙区の配置に入る");
+  const fc = Sim.elections.forecastUpper(S).res;
+  assert.ok(fc.districts.find(x => x.id === smd.upperDistrict).candidates.some(c => c.party === "player" && c.personId === smd.id), "見込みでも選挙区の候補になる");
+  assert.ok(!Sim.campaign.upperPrList(S).some(c => c.id === smd.id), "比例名簿には入らない");
+  const other = S.player.legislators.find(m => m.house === "upper" && m.upperCohort !== Sim.elections.upperCohort(S));
+  if (other) assert.ok(!Sim.campaign.isUpperDistrictIncumbent(S, other) && !Sim.campaign.isUpperPrIncumbent(S, other), "非改選議員は表に出ない");
+  // 選挙区が未設定の区選出現職は、選挙区を選べる。決めたら移せない
+  const keep = smd.upperDistrict; smd.upperDistrict = null; Sim.cache.touch(S);
+  assert.ok(Sim.campaign.isUpperDistrictIncumbent(S, smd), "選挙区が未設定でも区選出現職として表に出る");
+  assert.ok(Sim.campaign.placeUpper(S, smd.id, keep), "未設定なら選挙区を選べる");
+  const d2 = Sim.elections.upperDistricts(S).find(x => x.id !== keep).id;
+  assert.ok(!Sim.campaign.placeUpper(S, smd.id, d2) && smd.upperDistrict === keep, "決めた選挙区からは移せない");
+  assert.ok(!Sim.campaign.setUpperPr(S, smd.id, true), "比例名簿へは移せない");
+  // 比例現職の修正が残っていること
+  const up = S.player.legislators.find(m => Sim.campaign.isUpperPrIncumbent(S, m));
+  assert.ok(up && Sim.campaign.placeUpper(S, up.id, d2), "比例現職は選挙区へ移せる");
+  assert.ok(Sim.campaign.setUpperPr(S, up.id, true), "比例現職は名簿へ戻せる");
+  const tabs = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  assert.ok(tabs.includes("isUpperDistrictIncumbent(s, c)"), "参院選の表に区選出現職の行が出る");
+  assert.ok(tabs.includes("incDistrictRows"), "区選出現職の行が表に入る");
+  assert.ok(tabs.includes("isUpperPrIncumbent(s, c)"), "比例現職の行も残っている");
+});
 ok("比例名簿の人気が比例得票に効く（28.4）", () => {
   const B = Sim.campaign.prPopularityBonus;
   assert.ok(Math.abs(B([{ popularity: 90 }]) - .064) < 1e-9, "人気90が1人で+6.4%");
