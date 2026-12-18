@@ -300,14 +300,19 @@ ok("比例の配分方式（12.2）", () => {
   const prTotal = Object.values(res.parties).reduce((a, x) => a + x.pr, 0);
   assert.strictEqual(prTotal, S.lowerSystem.prSeats, "阻止条項でも比例の議席は定数どおり");
 });
-ok("他党の擁立（12.4）：どの選挙区にも、他党の候補が（定数＋1）人以上いる", () => {
+ok("他党の擁立（12.4）：比較第一党と野党第一党は全区に立て、選挙協力で降りる", () => {
   for (const ks of [[], ["mid"], ["abolishPR"], ["upperPref"], ["upperBlock"]]) {
     const S = Sim.state.newGame("center", { seed: 7 });
     for (const k of ks) Sim.systems.apply(S, k);
+    const [first, opp] = Sim.elections.bigTwo(S), gov = S.government.coalition;
     const L = Sim.elections.forecastLower(S).res, U = Sim.elections.forecastUpper(S).res;
     assert.strictEqual(L.districts.length, Sim.elections.buildDistricts(S).length, ks + "：衆院の全区に候補がいる");
-    assert.ok(L.districts.every(d => d.candidates.filter(c => c.party !== "player").length >= (d.seats || 1) + 1), ks + "：衆院");
-    assert.strictEqual(U.districts.length, Sim.elections.upperDistricts(S).length, ks + "：参院の全区に候補がいる");
-    assert.ok(U.districts.every(d => d.candidates.filter(c => c.party !== "player").length >= d.seats + 1), ks + "：参院");
+    assert.ok(L.districts.every(d => d.candidates.some(c => c.party === opp)), ks + "：野党第一党は衆院の全区に立てる");
+    assert.ok(L.districts.every(d => d.candidates.some(c => c.party === first || (gov.includes(first) && gov.includes(c.party)))), ks + "：比較第一党か、その連立相手が衆院の全区に立てる");
+    assert.ok(U.districts.every(d => d.candidates.some(c => c.party === first) && d.candidates.some(c => c.party === opp)), ks + "：参院の全区に2党が立てる");
   }
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const [, opp] = Sim.elections.bigTwo(S), d0 = Sim.elections.buildDistricts(S)[0].id;
+  S.player.pacts = [{ party: opp, weDrop: [], theyDrop: [d0], until: S.t + 24 }]; Sim.cache.touch(S);
+  assert.ok(!Sim.elections.forecastLower(S).res.districts.find(d => d.id === d0).candidates.some(c => c.party === opp), "選挙協力の区では野党第一党が降りる");
 });
