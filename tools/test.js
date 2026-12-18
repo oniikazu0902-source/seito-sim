@@ -157,7 +157,7 @@ ok("基盤の近さと反発、動員力（4.8）", () => {
 ok("保存の移行（4.8）：労組20以上は労組の基盤、それ以外は基盤なし", () => {
   const S = Sim.state.newGame("center", { seed: 4 });
   const mk = union => { const d = JSON.parse(Sim.state.serialize(S)); d.version = 5; d.state.version = 5; delete d.state.player.bases; d.state.player.union = union; d.state.player.youth = 50; d.state.player.elder = 50; return Sim.state.deserialize(JSON.stringify(d)); };
-  const a = mk(35); assert.strictEqual(JSON.stringify(a.player.bases), JSON.stringify([{ id: "union", value: 35 }])); assert.strictEqual(a.version, 6);
+  const a = mk(35); assert.strictEqual(JSON.stringify(a.player.bases), JSON.stringify([{ id: "union", value: 35 }])); assert.strictEqual(a.version, Sim.state.SCHEMA);
   assert.ok(!("union" in a.player) && !("youth" in a.player) && !("elder" in a.player));
   assert.strictEqual(JSON.stringify(mk(19).player.bases), "[]");
 });
@@ -315,4 +315,25 @@ ok("他党の擁立（12.4）：比較第一党と野党第一党は全区に立
   const [, opp] = Sim.elections.bigTwo(S), d0 = Sim.elections.buildDistricts(S)[0].id;
   S.player.pacts = [{ party: opp, weDrop: [], theyDrop: [d0], until: S.t + 24 }]; Sim.cache.touch(S);
   assert.ok(!Sim.elections.forecastLower(S).res.districts.find(d => d.id === d0).candidates.some(c => c.party === opp), "選挙協力の区では野党第一党が降りる");
+});
+ok("地盤（22.7）と後援会（28.2）", () => {
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const G = Sim.stronghold;
+  assert.strictEqual(G.totalBranches(S), S.player.branches, "支部の数と都道府県ごとの数が合う");
+  for (let i = 0; i < 3; i++) assert.ok(G.addBranch(S, "東京都").ok);
+  assert.ok(!G.addBranch(S, "東京都").ok, "1県に3つまで");
+  assert.ok(!G.setFocus(S, [{ kind: "pref", key: "東京都" }, { kind: "block", key: "kinki" }, { kind: "type", key: "rural" }]).ok, "重点は枠まで");
+  assert.ok(G.setFocus(S, [{ kind: "pref", key: "東京都" }, { kind: "district", key: "東京1" }]).ok);
+  const d = Sim.elections.buildDistricts(S).find(x => x.id === "東京1"), m0 = G.mult(S, d);
+  for (let i = 0; i < 12; i++) G.monthly(S);
+  assert.ok(G.mult(S, d) > m0 * 1.8, "重点と支部で、その区の得票の倍率が上がる");
+  assert.ok(Sim.partyFinance.monthlyCost(S).focus > 0, "重点の活動費が毎月の支出に入る");
+  G.setFocus(S, []); const top = S.player.prefBase["東京都"];
+  for (let i = 0; i < 40; i++) G.monthly(S);
+  assert.ok(S.player.prefBase["東京都"] < top && S.player.prefBase["東京都"] >= G.floorOf(S, "東京都"), "重点を外すと、支部の下限まで下がる");
+  const c = S.player.candidateList[0]; c.district = "東京1"; const q0 = Sim.campaign.quality(S, c, d);
+  assert.ok(G.buildKoenkai(S, c.id).ok); assert.ok(Sim.campaign.quality(S, c, d) > q0, "後援会でその区の得票が上がる");
+  const old = JSON.parse(Sim.state.serialize(Sim.state.newGame("center", { seed: 2 }))); old.version = 6; old.state.version = 6; delete old.state.player.branchPrefs;
+  const st = Sim.state.migrate ? Sim.state.migrate(old).state : Sim.state.deserialize(JSON.stringify(old));
+  assert.ok(st.player.branchPrefs && Object.keys(st.player.branchPrefs).length > 0, "前の版の保存データに支部の都道府県を付ける");
 });

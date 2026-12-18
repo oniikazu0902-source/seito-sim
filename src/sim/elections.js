@@ -74,7 +74,7 @@
   // 選挙区ごとの地盤のばらつき（決定的。0.65〜1.35）
   const base = (p, d) => 1 - Data.TUNING.LOCAL_VARIANCE / 2 + Data.TUNING.LOCAL_VARIANCE * hash(`${d.id}:${p.id}`);
   const smdFactor = id => (Data.regional[id] && Data.regional[id].smd) || 1;
-  const strength = (S, p, d) => Math.max(.01, p.support) * regional(p.id, d) * localMult(p) * base(p, d) * smdFactor(p.id);
+  const strength = (S, p, d) => Math.max(.01, p.support) * regional(p.id, d) * localMult(p) * base(p, d) * smdFactor(p.id) * (p.id === "player" ? Sim.stronghold.mult(S, d) : 1); // 22.7 自党の地盤
 
   // 12.4 各党が候補者を立てる選挙区（他党）。同じ連立・統一会派の党は同じ選挙区に立てない
   // 比較第一党（衆院の議席が最も多い党）と野党第一党（与党を除いて最も多い党）。自党は含めない
@@ -251,7 +251,7 @@
       const ds = bk === "nation" ? Data.districts : Data.districts.filter(d => d.block === bk);
       const votes = ids.map(id => {
         const p = S.parties[id];
-        return sum(ds.map(d => d.voters * turnout * Math.max(.01, p.support) * Math.sqrt(regional(id, d)))) * (noise ? Sim.rng.range(S, .95, 1.05) : 1) * (id === "player" ? 1 + Sim.campaign.prBonus(S) : 1);
+        return sum(ds.map(d => d.voters * turnout * Math.max(.01, p.support) * Math.sqrt(regional(id, d)) * (id === "player" ? Sim.stronghold.prMult(S, d) : 1))) * (noise ? Sim.rng.range(S, .95, 1.05) : 1) * (id === "player" ? 1 + Sim.campaign.prBonus(S) : 1);
       });
       const tv = sum(votes) || 1;
       const allVotes = sum(ds.map(d => d.voters * turnout));

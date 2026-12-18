@@ -52,6 +52,7 @@
     } },
     { id: "members", spec: "22.3", run: S => { P(S).members += Math.round(me(S).support * Sim.rng.range(S, 20, 70) * (1 + me(S).local.localPower / 200) * Sim.state.orgK(S, "OPEN_GROWTH")); } },
     { id: "partyFinance", spec: "29章", run: S => Sim.partyFinance.monthly(S) },
+    { id: "stronghold", spec: "22.7", run: S => Sim.stronghold.monthly(S) },
     { id: "playerSupport", spec: "5章", run: S => playerSupport(S) },
     { id: "bills", spec: "7.6, 9章", run: S => Sim.bills.advance(S) },
     { id: "indicators", spec: "15章", run: S => Sim.indicators.monthly(S) },

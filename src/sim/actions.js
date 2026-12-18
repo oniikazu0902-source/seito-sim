@@ -13,9 +13,16 @@
   // 6章の行動。cost は万円。ap は行動枠。cat は画面の分類。run は結果の文字列を返さず、S.log に記録する
   const LIST = [
     // 組織
-    { id: "branch", cat: "org", name: "地域支部を作る", desc: "支部を1つ増やす。以後、毎月50万円の維持費がかかる。", cost: () => 1000, style: 10,
-      avail: S => P(S).branches >= 47 ? "支部は47都道府県すべてにある" : null,
-      run: S => { P(S).branches++; P(S).members += Math.round(R(S, 200, 500)); } },
+    { id: "branch", cat: "org", name: "地域支部を作る", desc: "都道府県を選んで支部を作る。その県の支持者の活動が増え、地盤が育つ（1県に3つまで）。毎月の維持費がかかる。", cost: () => 1000, style: 10, screen: "branchPref",
+      avail: S => Sim.stronghold.totalBranches(S) >= 47 * Sim.stronghold.PREF_CAP_BRANCH ? "支部はすべての都道府県に上限まである" : null,
+      run: (S, a) => { const r = Sim.stronghold.addBranch(S, a.pref); if (!r.ok) { S.log.push({ type: "fail", reason: r.reason }); return; } P(S).members += Math.round(R(S, 200, 500)); } },
+    // 22.7 重点地域：都道府県・比例ブロック・地域の種類・衆院の選挙区を選んで、毎月の活動費で地盤を育てる
+    { id: "focus", cat: "org", name: "重点地域を決める", desc: "都道府県・比例ブロック・地域の種類・選挙区から重点を選ぶ。毎月の活動費で、その地域の地盤が育つ。", cost: () => 0, ap: 0, screen: "focus",
+      run: (S, a) => { const r = Sim.stronghold.setFocus(S, a.list); if (!r.ok) S.log.push({ type: "fail", reason: r.reason }); } },
+    // 28.2 後援会：候補者の個人票を、費用をかけて作る
+    { id: "koenkai", cat: "org", name: "後援会を作る", desc: "衆院の選挙区に立てた候補者の後援会を作る。その区の得票が上がる（同じ県のほかの区には半分）。", cost: () => Data.TUNING.KOENKAI_COST, style: 20, screen: "koenkai",
+      avail: S => ![...P(S).candidateList, ...P(S).legislators].some(c => c.district) ? "衆院の選挙区に立てた候補者がいない" : null,
+      run: (S, a) => { const r = Sim.stronghold.buildKoenkai(S, a.id); if (!r.ok) S.log.push({ type: "fail", reason: r.reason }); } },
     // 4.8 基盤の行動。持っている基盤の行動だけが出る（show）。労組回りは労組の基盤を持つ党だけ
     ...Data.bases.map(d => ({ id: `base:${d.id}`, cat: "org", name: d.action, desc: `${d.name}との関係を深める。路線が近いほど伸びやすく、遠い相手へ近づくと他の基盤や年代の評価が下がることがある。`, cost: () => 100, style: d.style,
       show: S => Sim.supporters.has(S, d.id),
@@ -60,7 +67,7 @@
     { id: "sns", cat: "voice", name: "SNSで直接訴える", desc: "動画とライブ配信で支持を広げる。", cost: () => 300, style: 100,
       run: S => { P(S).attention += 12; Sim.supporters.gainHeld(S, "youthNet", 5); me(S).support += R(S, .08, .28); P(S).trust += R(S, -2, 2); } },
     { id: "tour", cat: "voice", name: "全国行脚", desc: "地方を回り、集会と対話で地域の信頼を作る。支部も1つ増える。", cost: () => 2000, style: 60,
-      run: S => { P(S).branches = Math.min(47, P(S).branches + 1); Sim.supporters.gainHeld(S, "elderLocal", 4); Sim.supporters.gainHeld(S, "localOrg", 4); me(S).support += R(S, .08, .2); P(S).members += Math.round(R(S, 200, 520)); } },
+      run: S => { const pf = Sim.stronghold.suggestPref(S); if (pf) Sim.stronghold.addBranch(S, pf); Sim.supporters.gainHeld(S, "elderLocal", 4); Sim.supporters.gainHeld(S, "localOrg", 4); me(S).support += R(S, .08, .2); P(S).members += Math.round(R(S, 200, 520)); } },
     { id: "rally", cat: "voice", name: "大規模集会", desc: "支持者を動員し、勢いを見せる。", cost: () => 3000, style: 85,
       run: S => { P(S).attention += 15; Sim.supporters.gainHeld(S, "youthNet", 7); me(S).support += R(S, .1, .3); P(S).trust += R(S, -3, 1); } },
     { id: "reviseManifesto", cat: "voice", name: "公約を修正する", desc: "党大会で公約の5軸を自分で調整する。画面には今の党の位置と支持層の位置が出る。大きく変えるほど信頼が下がる。12か月に1回。", cost: () => 500, screen: "manifesto",
@@ -156,7 +163,9 @@
   // 行動ごとに、どの数値がどれだけ動くか（画面で見せるため。式は上の run と同じ値を書く）
   // [ラベル, 変化]。変化の先頭が「+」なら上がる、「−」なら下がる、「±」はどちらもある
   const FX = {
-    branch: [["支部", "+1"], ["党員", "+200〜500人"], ["毎月の支出", "−（支部の段階による。29.4）"]],
+    branch: [["支部", "+1"], ["その県の地盤", "+（毎月）"], ["党員", "+200〜500人"], ["毎月の支出", "−（支部の段階による。29.4）"]],
+    focus: [["重点地域の地盤", "+（毎月）"], ["毎月の支出", "−（活動費）"]],
+    koenkai: [["その候補の得票", "+最大40%"]],
     ...Object.fromEntries(Data.bases.map(d => [`base:${d.id}`, [[`${d.name}基盤`, "+7前後（路線との近さによる）"], ["党員", `+${Math.round(60 * d.mob)}〜${Math.round(180 * d.mob)}人`]]])),
     newBase: [["基盤", "+1つ（初期値は路線との近さによる）"]],
     candidates: [["候補者", "+2人"], ["毎月の支出", "−60万円"]],
@@ -258,7 +267,7 @@
     const p = P(S);
     for (const k of ["trust", "attention"]) p[k] = clamp(p[k], 0, 100);
     p.bases = Sim.supporters.held(S).slice(0, Sim.supporters.MAX).map(b => ({ id: b.id, value: clamp(b.value, 0, 100) }));
-    p.members = Math.max(0, Math.round(p.members)); p.branches = clamp(Math.round(p.branches), 0, 47);
+    p.members = Math.max(0, Math.round(p.members)); p.branches = clamp(Math.round(p.branches), 0, 47 * Sim.stronghold.PREF_CAP_BRANCH);
     me(S).support = clamp(me(S).support, .2, 60);
   }
   Sim.actions = { LIST, FX, repeatFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth };

@@ -88,6 +88,7 @@
     Sim.local.initGovernors(S);
     Sim.people.initLegislators(S);
     Sim.campaign.initCandidates(S, mode === "zero" ? 3 : 10); // ゼロからは候補者3人で始め、毎月の活動費を抑える
+    Sim.stronghold.initBranches(S, S.player.branches); // 22.7 初めの支部の都道府県
     // 政権
     S.government = Sim.cabinet.newGovernment(S, sc.pm, sc.coalition.filter(id => S.parties[id]), []);
     S.schedule.lastLowerSupport = S.parties[sc.pm].support;
@@ -121,8 +122,10 @@
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
   // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
-  const SCHEMA = 6;
+  const SCHEMA = 7;
   const MIGRATIONS = {
+    // 22.7 支部を都道府県ごとに持つ。地盤と重点地域を加える
+    6: st => { Sim.stronghold.initBranches(st, st.player.branches || 3); st.version = 7; return st; },
     2: st => { delete st._fcCache; st.rev = 0; st.scenario = st.scenario || st.difficulty; st.version = 3; return st; },
     3: st => { st.player.membership = st.player.membership || "dues"; st.player.membershipAt = null; st.version = 4; return st; },
     4: st => { st.population = { voters: Object.fromEntries(Data.districts.map(d => [d.id, d.voters])) }; delete st.courts.gapLower; delete st.courts.gapUpper; st.levers.decentral = st.levers.decentral || { value: 0, salience: .5, lastChanged: null }; st.version = 5; return st; },
