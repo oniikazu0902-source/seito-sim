@@ -611,3 +611,6 @@ details.dres summary{cursor:pointer}
 .cp-pips i{width:14px;height:14px;border:2px solid var(--me);border-radius:50%}
 .cp-pips i.on{background:var(--me)}
 .pick-h .btn{white-space:nowrap;flex:none}
+.camp-sw{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.camp-sw .view-sw{margin-top:0}
+.house-sw .sub small{margin-left:5px;font-size:10px;background:var(--me);color:#fff;padding:0 4px}

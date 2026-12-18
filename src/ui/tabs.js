@@ -129,16 +129,27 @@
     const lowerAt = s.schedule.pendingElection === "lower" ? s.t + 1 : s.schedule.lowerElection;
     return Sim.schedule.nextUpper(s) !== lowerAt;
   }
+  // 23.13 次の国政選挙（選挙ターン中は、その選挙）
+  function nextHouse(s) {
+    const et = s.electionTurn;
+    if (et && !et.done) return et.kinds.includes("lower") ? "lower" : "upper";
+    if (s.schedule.pendingElection === "lower") return "lower";
+    const n = Sim.schedule.upcoming(s, 60).find(e => e.kind === "lower" || e.kind === "upper");
+    return n ? n.kind : "lower";
+  }
+  // 選挙タブで見せる院。選んでいなければ、次の国政選挙の院
+  const campHouse = s => lowerOnly(s) ? "lower" : (V.campHouse || nextHouse(s));
   // 23.13 選挙対策
   // 23.13 選挙タブ：「配置」と「擁立状況」を切り替える
   function campaign() {
-    const v = V.campView || "place";
-    const sw = `<div class="subs view-sw" role="tablist">${[["place", "配置"], ["slate", "擁立状況"]].map(([k, n]) => `<button class="sub" data-act="campView" data-k="${k}" aria-pressed="${v === k}">${n}</button>`).join("")}</div>`;
-    return sw + (v === "slate" ? slate() : placement());
+    const s = S(), v = V.campView || "place", house = campHouse(s);
+    const sw = `<div class="camp-sw"><div class="subs view-sw" role="tablist" aria-label="表示">${[["place", "配置"], ["slate", "擁立状況"]].map(([k, n]) => `<button class="sub" data-act="campView" data-k="${k}" aria-pressed="${v === k}">${n}</button>`).join("")}</div>
+      ${lowerOnly(s) ? "" : `<div class="subs house-sw" role="tablist" aria-label="衆院・参院">${[["lower", "衆院選"], ["upper", "参院選"]].map(([k, n]) => `<button class="sub" data-act="campHouse" data-k="${k}" aria-pressed="${house === k}">${n}${nextHouse(s) === k ? "<small>次</small>" : ""}</button>`).join("")}</div>`}</div>`;
+    return sw + (v === "slate" ? slate() : house === "upper" ? `${upperBlock(s)}<div class="ad-row">${adPicker(s)}</div>` : placement());
   }
   // 擁立状況：選挙区ごとに、各党の候補を並べる（予想の得票順）
   function slate() {
-    const s = S(), hideUpper = lowerOnly(s), house = hideUpper ? "lower" : (V.slateHouse || "lower");
+    const s = S(), hideUpper = lowerOnly(s), house = campHouse(s);
     const res = house === "upper" ? Sim.elections.forecastUpper(s).res : UI.c.forecast().res;
     const bk = V.campaignBlock, pf = V.slateParty || "", onlyMe = !!V.slateMine;
     // 党ごとの擁立数
@@ -162,7 +173,7 @@
     }).join("");
     const parties = order.map(id => `<option value="${id}" ${pf === id ? "selected" : ""}>${esc(sn(s, id))}</option>`).join("");
     return `<div class="sec"><div class="sec-h"><h2>擁立状況</h2><span class="meta">${house === "lower" ? "衆院の選挙区" : "参院の選挙区（次の改選）"}・${total}区</span></div>
-      ${hideUpper ? "" : `<div class="subs">${[["lower", "衆院"], ["upper", "参院"]].map(([k, n]) => `<button class="sub" data-act="slateHouse" data-k="${k}" aria-pressed="${house === k}">${n}</button>`).join("")}</div>`}
+      
       <table class="ptable slate-sum"><thead><tr><th>党</th><th>選挙区の候補</th>${house === "lower" ? "<th>現職</th>" : ""}<th>優勢</th></tr></thead><tbody>${sumRows}</tbody></table>
       <p class="note">「優勢」は乱数を除いた見込みで、当選圏にいる候補の数。</p></div>
      <div class="sec"><div class="sec-h"><h2>選挙区ごとの候補</h2><span class="meta">${ds.length}区</span></div>
@@ -250,7 +261,7 @@
      <div class="sec"><div class="sec-h"><h2>候補者</h2><span class="meta">${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）</span></div><table class="ptable"><thead><tr><th>名前</th><th>経歴</th><th>地元</th><th>選挙</th><th>人気</th><th>選挙区</th></tr></thead><tbody>${cands}</tbody></table>
       <p class="note">選挙区に配置した候補は、そのブロックの比例名簿に重複立候補（1位）として載る。配置しない候補は比例単独で載る。</p></div>
      ${pacts ? `<div class="sec"><div class="sec-h"><h2>選挙協力</h2></div><ul>${pacts}</ul></div>` : ""}
-     ${lowerOnly(s) ? "" : upperBlock(s)}`;
+`;
   }
   // 28.4 衆院の比例名簿（選んでいるブロック）
   function prBlock(s, bk, res) {
@@ -319,7 +330,8 @@
       V.picker = null; UI.c.bump(); UI.c.save(); UI.c.draw(); },
     pickDist(d) { const s = S(), pk = V.picker; if (!pk) return; Sim.campaign.placeUpper(s, pk.id, d.d || null); V.picker = null; UI.c.bump(); UI.c.save(); UI.c.draw(); },
     slateUnplaceUp(d) { Sim.campaign.placeUpper(S(), d.id, null); UI.c.bump(); UI.c.save(); UI.c.draw(); },
-    slateHouse(d) { V.slateHouse = d.k; UI.c.draw(); },
+    slateHouse(d) { V.campHouse = d.k; UI.c.draw(); },
+    campHouse(d) { V.campHouse = d.k; V.pickD = null; V.pickC = null; UI.c.draw(); },
     pickBlock(d) { V.campaignBlock = d.k; V.pickD = null; UI.c.draw(); },
     pickD(d) { V.pickD = V.pickD === d.id ? null : d.id; UI.c.draw(); },
     pickC(d) { V.pickC = V.pickC === d.id ? null : d.id; UI.c.draw(); },

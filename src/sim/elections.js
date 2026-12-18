@@ -103,6 +103,21 @@
         out[id].add(d.id); (taken[d.id] = taken[d.id] || []).push(id); n--;
       }
     }
+    // 12.4 どの選挙区にも、他党の候補を少なくとも（定数＋1）人立てる。足りない区には、その区で強い党から、
+    // すでに立てている党の連立・会派の仲間を除いて足す（無投票や、自党だけが立つ区をなくす）
+    for (const d of districts) {
+      const need = (d.seats || 1) + 1;
+      let list = taken[d.id] || [];
+      if (list.length >= need) continue;
+      const ranked = ids.map(id => ({ id, s: strength(S, S.parties[id], d) })).sort((a, b) => b.s - a.s);
+      for (const { id } of ranked) {
+        if (list.length >= need) break;
+        if (list.includes(id) || list.some(x => allies(id).has(x))) continue;
+        out[id].add(d.id); list = taken[d.id] = [...list, id];
+      }
+      // 仲間を除くと足りないときは、仲間でも立てる
+      for (const { id } of ranked) { if (list.length >= need) break; if (!list.includes(id)) { out[id].add(d.id); list = taken[d.id] = [...list, id]; } }
+    }
     return out;
   }
 
@@ -357,6 +372,12 @@
           const share = strength(S, p, d) / sum(ids.map(x => strength(S, S.parties[x], d)));
           const n = Math.min(d.seats, Math.max(share * d.seats * 1.3 >= .35 ? 1 : 0, Math.round(share * d.seats * 1.2)));
           for (let k = 0; k < n; k++) cands.push({ party: id, name: fakeName(`u${d.id}:${id}:${k}:${S.t}`), split: n, quality: 1 });
+        }
+        // 19章 他党の候補が（改選数＋1）人に足りない区は、その区で強い党から足す
+        if (cands.length < d.seats + 1) {
+          const have = new Set(cands.map(c => c.party));
+          const ranked = Sim.state.rivals(S).filter(id => !have.has(id)).sort((a, b) => strength(S, S.parties[b], d) - strength(S, S.parties[a], d));
+          for (const id of ranked) { if (cands.length >= d.seats + 1) break; cands.push({ party: id, name: fakeName(`u${d.id}:${id}:0:${S.t}`), split: 1, quality: 1 }); }
         }
         const mine = placement[d.id] || [];
         for (const c of mine) cands.push({ party: "player", name: c.name, personId: c.id, quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), split: mine.length });
