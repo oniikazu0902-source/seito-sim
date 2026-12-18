@@ -5,7 +5,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
 (() => {
   const { esc, fmt, money, V, H, sn, leverText, AXES } = UI.c;
   const S = () => UI.c.S;
-  const sel = (name, opts, cur, extra = "") => `<select data-f="${name}" ${extra}>${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  const sel = (name, opts, cur, extra = "") => extra.includes("multiple") ? UI.c.cselMulti(name, opts, cur) : UI.c.csel(`data-f="${name}"`, opts, cur);
   const F = () => V.sheet.f = V.sheet.f || {};
   const rivalsAlive = () => Sim.state.rivals(S()).filter(id => !S().parties[id].independent);
   const att = sc => sc >= .15 ? `<span class="fx up">賛成</span>` : sc <= -.15 ? `<span class="fx down">反対</span>` : `<span class="fx">保留</span>`;
@@ -202,7 +202,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
         <p class="mut">${o.need ? "自党が抜けると、連立は過半数を割る（交渉は強く出られる）。" : "自党がいなくても連立は成り立つ。"}議席に見合うポストの数は約${fair.toFixed(1)}。</p>
         <div class="go-row"><button class="btn primary" data-act="talksAccept">この条件で受ける</button></div>
         <div class="fields"><div class="field"><label>求めるポストの数</label>${sel("posts", [...Array(Math.max(2, Math.ceil(fair * 2)) + 1)].map((_, i) => [i, i]), f.posts)}</div>
-         <div class="field"><label>求める役職</label>${sel("want", Sim.cabinet.NONPM.map(k => [k, Sim.cabinet.POSTS[k].name]), "", "multiple size=4")}</div>
+         <div class="field"><label>求める役職</label>${sel("want", Sim.cabinet.NONPM.map(k => [k, Sim.cabinet.POSTS[k].name]), f.want, "multiple")}</div>
          <div class="field"><label>加える政策合意</label>${sel("addLever", [["", "なし"], ...leverOpts()], f.addLever)}</div>
          <div class="field"><label>相手の合意を外す</label>${sel("drop", [["", "外さない"], ...o.agreements.map((a, i) => [i + 1, Data.levers[a.lever].name])], f.drop)}</div>
          <div class="field"><label><input type="checkbox" data-f="outside" ${f.outside ? "checked" : ""}> 閣外協力にする</label></div></div>
@@ -216,7 +216,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     const own = `<div class="sec"><div class="sec-h"><h3>自党から提案する</h3><span class="meta">合計${ev.seats}／過半数${ev.majority}</span></div>
       <div class="optlist">${cands.map(id => `<label class="opt"><input type="checkbox" data-f="members" value="${id}" ${plan.members.includes(id) ? "checked" : ""}> ${esc(s.parties[id].name)}（${s.parties[id].lower}） ${plan.members.includes(id) ? `受け入れ ${ev.res[id] >= .25 ? "<b>"+faceSVG(0)+" かなり受けそう</b>" : ev.res[id] >= 0 ? "<b>"+faceSVG(1)+" 受けそう</b>" : ev.res[id] >= -.25 ? faceSVG(3)+" 断りそう" : faceSVG(4)+" まず無理"}（${ev.res[id].toFixed(2)}）` : ""}</label>`).join("")}</div>
       <div class="fields"><div class="field"><label>首班</label>${sel("pm", plan.members.map(id => [id, UI.text.pn(s, id)]), f.pm)}</div>
-       <div class="field"><label>政策合意（自党の看板政策など、3つまで）</label>${sel("ag", leverOpts(), "", "multiple size=4")}<small>${plan.agreements.map(a => `${esc(Data.levers[a.lever].name)}→${leverText(a.lever, a.target)}`).join("、")}</small></div></div>
+       <div class="field"><label>政策合意（自党の看板政策など、3つまで）</label>${sel("ag", leverOpts(), f.ag, "multiple")}<small>${plan.agreements.map(a => `${esc(Data.levers[a.lever].name)}→${leverText(a.lever, a.target)}`).join("、")}</small></div></div>
       <button class="btn" data-act="talksPropose" ${t.left <= 0 ? "disabled" : ""}>提案する（残り${t.left}回）</button></div>`;
     const body = `<p>${t.round}回目（全3回）。各回の最後に、他党が自党抜きの連立を組もうとする。</p><div class="legend">${seatsRow}</div>${offer}${own}
       ${t.history.length ? `<p class="mut">これまで：${t.history.map(h => `${h.kind === "propose" ? "提案" : "条件"}${h.accept ? "成立" : "不成立"}`).join("、")}</p>` : ""}`;
@@ -319,7 +319,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     const k = t.dataset.f; if (!k || !V.sheet) return false;
     const f = F();
     if (k === "inv" || k === "members" || k === "negTypes" || k === "localFocus") { const set = new Set(f[k] || []); if (t.checked) set.add(t.value); else set.delete(t.value); f[k] = [...set].slice(0, k === "localFocus" ? Sim.local.LOCAL_FOCUS_MAX : undefined); }
-    else if (k === "want" || k === "ag") f[k] = [...t.selectedOptions].map(o => o.value).slice(0, k === "ag" ? 3 : 18);
+    else if (k === "want" || k === "ag") { const set = new Set(f[k] || []); if (t.checked) set.add(t.value); else set.delete(t.value); f[k] = [...set].slice(0, k === "ag" ? 3 : 18); }
     else if (k === "outside" || k === "threat") f[k] = t.checked;
     else if (k.startsWith("b-")) { f.d[k.slice(2)] = +t.value; }
     else if (k.startsWith("mf-")) { f.mf = f.mf || [...S().player.manifesto]; f.mf[+k.slice(3)] = +t.value; }

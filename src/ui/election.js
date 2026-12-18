@@ -1,7 +1,7 @@
 "use strict";
 // 選挙速報と、詳しい結果（23.15）
 (() => {
-  const { esc, fmt, V, H, col, sn } = UI.c;
+  const { esc, fmt, V, H, col, sn, csel } = UI.c;
   const S = () => UI.c.S;
   const NAME = { lower: "衆院選", upper: "参院選", local: "統一地方選", bye: "補欠選挙" };
   function html() {
@@ -56,7 +56,7 @@
         if (f.block) ds = ds.filter(d => d.block === f.block);
         if (f.mine) ds = ds.filter(d => d.candidates.some(c => c.party === "player"));
         if (f.close) ds = ds.filter(d => d.candidates.length > 1 && (d.candidates[d.seats - 1].votes - (d.candidates[d.seats]?.votes || 0)) / (d.valid || 1) < .05);
-        body += `<div class="compass-ctl"><label>ブロック<select data-in="resBlock"><option value="">すべて</option>${Object.entries(Data.blocks).map(([k, [n]]) => `<option value="${k}" ${f.block === k ? "selected" : ""}>${n}</option>`).join("")}</select></label><label><input type="checkbox" data-in="resMine" ${f.mine ? "checked" : ""}>自党の候補がいる</label><label><input type="checkbox" data-in="resClose" ${f.close ? "checked" : ""}>接戦（差5%未満）</label></div>
+        body += `<div class="compass-ctl"><label>ブロック${csel('data-in="resBlock"', [["", "すべて"], ...Object.entries(Data.blocks).map(([k, [n]]) => [k, n])], f.block || "")}</label><label><input type="checkbox" data-in="resMine" ${f.mine ? "checked" : ""}>自党の候補がいる</label><label><input type="checkbox" data-in="resClose" ${f.close ? "checked" : ""}>接戦（差5%未満）</label></div>
          <p class="mut">${ds.length}区</p>${ds.slice(0, 80).map(d => `<details class="dres"><summary><b>${esc(d.id)}</b> ${d.candidates.filter(c => c.won).map(c => `<span class="dot" style="background:${col(s, c.party)}"></span>${esc(sn(s, c.party))} ${esc(c.name)}`).join("、")}${d.runoff ? "（決選投票）" : ""}</summary><table class="ptable"><tbody>${d.candidates.map(c => `<tr class="${c.party === "player" ? "me" : ""}"><td>${esc(sn(s, c.party))}</td><td>${esc(c.name)}</td><td>${fmt(c.votes)}</td><td>${(c.votes / (d.valid || 1) * 100).toFixed(1)}%</td><td>${c.won ? "当選" : `惜敗率${c.ratio}%${c.prRevived ? "・比例復活" : ""}`}</td></tr>`).join("")}</tbody></table></details>`).join("")}${ds.length > 80 ? `<p class="note">ほか${ds.length - 80}区（絞り込みで表示）。</p>` : ""}`;
       }
     } else if (t === "block") {

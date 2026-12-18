@@ -910,3 +910,19 @@ ok("金額の表示（23章）：1億円以上は億で出す", () => {
   assert.ok(game.includes('id === "funds" ? money(Math.abs(v))'), "資金の増減は億で出す");
   assert.ok(!game.includes('P.funds - b.funds, 0, "万円"'), "資金の増減を万円のまま出さない");
 });
+
+ok("リスト選択は自前のドロップダウンで出す（23章）", () => {
+  const fs = require("fs"), path = require("path");
+  const uiDir = path.join(__dirname, "..", "src", "ui");
+  for (const f of fs.readdirSync(uiDir).filter(f => f.endsWith(".js"))) {
+    const src = fs.readFileSync(path.join(uiDir, f), "utf8").replace(/\/\/.*$/gm, "");
+    assert.ok(!src.includes("<select"), `${f} に標準のリスト選択が残っていない`);
+    assert.ok(!src.includes("<option"), `${f} に option が残っていない`);
+  }
+  const common = fs.readFileSync(path.join(uiDir, "common.js"), "utf8");
+  assert.ok(common.includes("csel") && common.includes('type="hidden"'), "値は hidden input に持ち、change で受け側へ流す");
+  const app = fs.readFileSync(path.join(uiDir, "app.js"), "utf8");
+  assert.ok(app.includes(".csel-opt") && app.includes('dispatchEvent(new Event("change"'), "選ぶと change が流れる");
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  assert.ok(css.includes(".csel-list") && !/(?<![-\w])select(?![-\w])/.test(css), "ドロップダウンの見た目があり、select の指定が残っていない");
+});

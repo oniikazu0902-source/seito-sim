@@ -15,6 +15,15 @@
     { name: "安全保障", lo: "抑制", hi: "強化" }, { name: "対外姿勢", lo: "国際協調", hi: "自国優先" }, { name: "組織", lo: "労組・団体", hi: "個人・ネット" },
   ];
   const leverText = (id, v) => { const d = Data.levers[id], lab = Data.leverLabel[id]; if (lab) return lab[Math.round(v)] ?? String(v); return `${Number.isInteger(d.step) ? fmt(v) : (+v).toFixed(d.step < .1 ? 2 : 1)}${d.unit}`; };
+  // 23章 標準のリスト選択（<select>）は使わず、自前のドロップダウンで選ぶ。
+  // 値は hidden input に持ち、選ぶと change を流すので、受け側は今までどおり data-f / data-in で読める。
+  const csel = (attrs, opts, cur) => {
+    const o = opts.map(([v, t]) => [String(v), String(t)]);
+    const sel = o.find(([v]) => v === String(cur ?? "")) || o[0] || ["", ""];
+    return `<span class="csel"><button type="button" class="csel-btn" data-csel aria-haspopup="listbox" aria-expanded="false"><span class="csel-val">${esc(sel[1])}</span><span class="csel-arrow" aria-hidden="true">▾</span></button><input type="hidden" ${attrs} value="${esc(sel[0])}"><span class="csel-list" role="listbox" hidden>${o.map(([v, t]) => `<button type="button" class="csel-opt" role="option" data-v="${esc(v)}" aria-selected="${v === sel[0]}">${esc(t)}</button>`).join("")}</span></span>`;
+  };
+  // 複数選択はドロップダウンにせず、チェックボックスのリストで出す
+  const cselMulti = (name, opts, cur) => `<div class="optlist csel-multi">${opts.map(([v, t]) => `<label class="opt"><input type="checkbox" data-f="${name}" value="${esc(v)}" ${(cur || []).map(String).includes(String(v)) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div>`;
   const V = { screen: "setup", tab: "desk", cat: "org", sel: null, form: null, dispatch: null, sheet: null, elec: null, flash: {}, compass: { x: 0, y: 2 }, version: 0, confirmEnd: false, confirmReset: false, resultTab: "all", resultFilter: {}, campaignBlock: "tokyo" };
   let S = null;
   const SAVE_KEY = "seito-sim-save-v2";
@@ -39,6 +48,6 @@
     V.enter = false;
   }
   function bump() { V.version++; if (S) Sim.cache.touch(S); }
-  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
+  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, csel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
   UI.money = money;
 })();

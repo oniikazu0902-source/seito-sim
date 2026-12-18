@@ -4,7 +4,14 @@
   const { V, H } = UI.c;
   const oldClose = H.sheetClose;
   H.sheetClose = d => { if (V.sheet?.kind === "result" && V.sheet.then) { V.sheet = { kind: V.sheet.then }; UI.c.draw(); return; } oldClose(d); };
-  document.addEventListener("click", e => { const t = e.target.closest("[data-act]"); if (!t || !document.getElementById("root").contains(t)) return; const f = H[t.dataset.act]; if (f) f(t.dataset, e); });
+  const closeCsel = except => document.querySelectorAll(".csel-list:not([hidden])").forEach(l => { if (l !== except) { l.hidden = true; l.closest(".csel")?.querySelector(".csel-btn")?.setAttribute("aria-expanded", "false"); } });
+  document.addEventListener("click", e => {
+    const opt = e.target.closest(".csel-opt"), btn = e.target.closest(".csel-btn");
+    if (opt) { const box = opt.closest(".csel"), input = box.querySelector("input[type=hidden]"); input.value = opt.dataset.v; box.querySelector(".csel-val").textContent = opt.textContent; box.querySelectorAll(".csel-opt").forEach(o => o.setAttribute("aria-selected", String(o === opt))); closeCsel(); input.dispatchEvent(new Event("change", { bubbles: true })); return; }
+    if (btn) { const list = btn.closest(".csel").querySelector(".csel-list"), open = list.hidden; closeCsel(list); list.hidden = !open; btn.setAttribute("aria-expanded", String(open)); if (open) list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); return; }
+    closeCsel();
+    const t = e.target.closest("[data-act]"); if (!t || !document.getElementById("root").contains(t)) return; const f = H[t.dataset.act]; if (f) f(t.dataset, e);
+  });
   document.addEventListener("change", e => { const t = e.target; if (t.dataset.f) UI.sheets.onInput(t); else if (t.dataset.in) handleIn(t); });
   document.addEventListener("input", e => { const t = e.target; if (t.dataset.in && V.screen === "setup") UI.setup.onInput(t); else if (t.dataset.f && t.type === "range") UI.sheets.onInput(t); });
   function handleIn(t) {
@@ -23,6 +30,9 @@
     UI.c.draw();
   }
   document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && document.querySelector(".csel-list:not([hidden])")) { closeCsel(); return; }
+    const co = e.target.closest?.(".csel-opt");
+    if (co && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); const opts = [...co.closest(".csel-list").querySelectorAll(".csel-opt")], i = opts.indexOf(co); opts[(i + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length].focus(); return; }
     if (V.screen !== "game" || V.sheet || e.metaKey || e.ctrlKey || e.altKey) { if (e.key === "Escape" && V.sheet) H.sheetClose(); return; }
     const tag = (e.target.tagName || "").toLowerCase(); if (["input", "select", "textarea"].includes(tag)) return;
     const s = UI.c.S;

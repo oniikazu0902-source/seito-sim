@@ -1,7 +1,7 @@
 "use strict";
 // 28.9 選挙ターンの画面：公示・序盤・中盤・終盤・投票
 (() => {
-  const { esc, money, V, H } = UI.c;
+  const { esc, money, V, H, csel } = UI.c;
   const S = () => UI.c.S;
   const NAME = { lower: "衆院選", upper: "参院選" };
   const ACTS = ["leaderTour", "endorse", "fundsAlloc", "prAppeal"];
@@ -51,7 +51,7 @@
       <td><span class="fx ${p.certain ? "up" : TONE[p.status]}">${p.certain ? "確実視" : p.status}</span></td>
       <td>${p.support}</td>
       <td class="trend"><span class="fx ${p.trend === "追い上げ" ? "up" : p.trend === "失速" ? "down" : ""}">${p.trend} ${arrow[p.trend]}</span>${Math.abs(p.delta) >= .01 ? `<span class="sub">前局面比 ${p.delta > 0 ? "+" : ""}${Math.round(p.delta * 100)}%</span>` : ""}</td></tr>`).join("");
-    const dOpts = UI.sheets.campaignDistricts().map(d => `<option value="${esc(d.id)}">${esc(d.id)}（${esc(d.label)}）</option>`).join("");
+    const dOpts = UI.sheets.campaignDistricts().map(d => [d.id, `${d.id}（${d.label}）`]);
     const acts = ACTS.map(id => {
       const a = Sim.actions.byId(id), why = Sim.actions.lock(s, a, {});
       return `<div class="tact ${why ? "off" : ""}"><div class="tact-h"><b>${esc(a.name)}</b><span>${money(a.cost(s, {}))}円</span></div><p>${esc(a.desc)}</p>
@@ -73,10 +73,9 @@
   function pickers(a, dOpts) {
     if (!/^district/.test(a.needs || "")) return "";
     const n = a.needs === "districts3" ? 3 : a.needs === "districts2" ? 2 : 1;
-    const sels = [...Array(n)].map((_, i) => `<select data-f="in-${a.id}-d${i}" aria-label="${esc(a.name)}の選挙区${i + 1}">${dOpts}</select>`);
     // 2つ目以降は、接戦に近い順の次の区を初めから選んでおく
-    const withSel = sels.map((h, i) => { let k = -1; return h.replace(/<option /g, m => (++k === i ? `<option selected ` : m)); });
-    const units = a.id === "fundsAlloc" ? `<select data-f="in-${a.id}-u" aria-label="金額"><option value="1">1,000万円</option><option value="2">2,000万円</option><option value="3">3,000万円</option></select>` : "";
+    const withSel = [...Array(n)].map((_, i) => csel(`data-f="in-${a.id}-d${i}" aria-label="${esc(a.name)}の選挙区${i + 1}"`, dOpts, dOpts[i]?.[0]));
+    const units = a.id === "fundsAlloc" ? csel(`data-f="in-${a.id}-u" aria-label="金額"`, [[1, "1,000万円"], [2, "2,000万円"], [3, "3,000万円"]], 1) : "";
     return `<div class="info">${withSel.join(" ")} ${units}</div>`;
   }
   function args(id) {
