@@ -379,21 +379,21 @@
       if (idle.length) add("warn", `選挙区にも比例名簿にも載せていない候補者が${idle.length}人いる`, "autoPlace");
       let spare = idle.length;
       for (const b of res.blocks) {
-        const n = b.parties.player?.seats || 0; if (!n) continue;
+        const n = (b.parties.player?.seats || 0) + (b.listShort || 0); if (!n) continue; // 名簿が足りれば取れた分も含める
         const have = prListView(S, b.id, res.districts).filter(e => !e.wonDistrict).length;
         if (have >= n) continue;
         const lack = n - have, take = Math.min(lack, spare); spare -= take;
-        if (take === lack) add("warn", `比例${b.name}：予想${n}議席に名簿が${have}人。足りない${lack}人は、配置していない候補者が自動で載る`, "campaign");
-        else add("bad", `比例${b.name}：予想${n}議席に名簿が${have}人。候補者が足りず、${lack - take}議席を失う見込み`, "campaign");
+        if (take === lack) add("warn", `比例${b.name}：予想${n}議席に名簿が${have}人。配置していない候補者を載せれば埋まる。載せない分は他党に回る`, "campaign");
+        else add("bad", `比例${b.name}：予想${n}議席に名簿が${have}人。足りない${lack - take}議席は他党に回る見込み`, "campaign");
       }
     } else {
-      const fc = Sim.elections.forecastUpper(S), prSeats = fc.res.blocks[0]?.parties.player?.seats || 0;
+      const fc = Sim.elections.forecastUpper(S), prSeats = (fc.res.blocks[0]?.parties.player?.seats || 0) + (fc.res.blocks[0]?.listShort || 0); // 名簿が足りれば取れた分も含める
       seats = fc.seats;
       const ds = Object.keys(upperPlacement(S)).length;
       const prN = upperPrWinners(S, 99).length;
       add(ds ? "ok" : "warn", ds ? `選挙区に${ds}か所で候補を立てている` : "参院の選挙区に1人も立てていない", ds ? null : "campaign");
       if (prN >= prSeats) add("ok", `比例名簿は${prN}人（予想${prSeats}議席）`);
-      else add("bad", `比例名簿が${prN}人で、予想${prSeats}議席に足りない。足りない${prSeats - prN}議席を失う見込み`, "upAuto");
+      else add("bad", `比例名簿が${prN}人で、予想${prSeats}議席に足りない。足りない${prSeats - prN}議席は他党に回る見込み`, "upAuto");
     }
     const { cost } = electionCost(S, kind), funds = P(S).funds;
     const yen = n => { n = Math.round(n); return n >= 10000 ? `${Math.floor(n / 10000)}億${n % 10000 ? (n % 10000).toLocaleString("ja-JP") + "万" : ""}円` : `${n.toLocaleString("ja-JP")}万円`; };

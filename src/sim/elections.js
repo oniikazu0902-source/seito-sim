@@ -172,13 +172,15 @@
       quotients: M.kind === "div" ? ids.map((id, i) => ({ party: id, q: ns.map(n => M.d(n) <= 0 ? null : Math.round(votes[i] / M.d(n))) })) : null,
     };
   }
-  // 12.2 比例の配分。start は連用制で、選挙区で取った議席（そこから数え始める）
-  function allocate(votes, seats, method, start = null) {
+  // 12.2 比例の配分。start は連用制で、選挙区で取った議席（そこから数え始める）。
+  // caps は党ごとの上限（自党の名簿の人数）。上限に達した党は飛ばして配分を続けるので、
+  // 名簿が足りない分は次の商の大きい他党に回り、定数の分はそのまま配られる
+  function allocate(votes, seats, method, start = null, caps = null) {
     const M = Data.allocMethods[method] || Data.allocMethods.dhondt;
-    if (M.kind === "lr") return largestRemainder(votes, seats, M, start);
+    if (M.kind === "lr") return largestRemainder(votes, seats, M, start, caps);
     const out = votes.map(() => 0);
     // 除数が0のとき（アダムズ式の1議席目）は、得票のある党を得票の順に先に選ぶ
-    const quot = (v, i) => { const d = M.d(out[i] + (start ? start[i] : 0)); return v <= 0 ? -1 : d <= 0 ? 1e15 + v : v / d; };
+    const quot = (v, i) => { if (caps && out[i] >= caps[i]) return -1; const d = M.d(out[i] + (start ? start[i] : 0)); return v <= 0 ? -1 : d <= 0 ? 1e15 + v : v / d; };
     for (let s = 0; s < seats; s++) {
       let best = -1, bv = -1;
       votes.forEach((v, i) => { const q = quot(v, i); if (q > bv) { bv = q; best = i; } });
@@ -187,7 +189,7 @@
     return out;
   }
   // 最大剰余法。連用制では、選挙区の議席を含めた全体を配り、選挙区の議席を引く（超過は0にして、残りを剰余の順に配り直す）
-  function largestRemainder(votes, seats, M, start) {
+  function largestRemainder(votes, seats, M, start, caps = null) {
     const extra = start ? sum(start) : 0, total = seats + extra, tv = sum(votes);
     if (tv <= 0 || seats <= 0) return votes.map(() => 0);
     const q = M.quota(tv, total), raw = votes.map(v => v / q);
@@ -196,11 +198,11 @@
     const order = raw.map((r, i) => [r - Math.floor(r), i]).sort((a, b) => b[0] - a[0] || votes[b[1]] - votes[a[1]]);
     for (let k = 0; rest > 0 && order.length; k = (k + 1) % order.length) { if (votes[order[k][1]] > 0) { want[order[k][1]]++; } rest--; }
     for (let k = order.length - 1; rest < 0; k = (k - 1 + order.length) % order.length) { if (want[order[k][1]] > 0) { want[order[k][1]]--; rest++; } }
-    let out = want.map((w, i) => Math.max(0, w - (start ? start[i] : 0)));
-    // 合計を比例の定数に合わせる
+    let out = want.map((w, i) => Math.min(caps ? caps[i] : Infinity, Math.max(0, w - (start ? start[i] : 0))));
+    // 合計を比例の定数に合わせる。上限（名簿の人数）に達した党は飛ばし、剰余の順に他党へ回す
     let diff = seats - sum(out);
     const byRem = order.map(x => x[1]);
-    for (let k = 0; diff > 0; k = (k + 1) % byRem.length) { if (votes[byRem[k]] > 0) { out[byRem[k]]++; } diff--; }
+    for (let k = 0; diff > 0 && byRem.some(i => votes[i] > 0 && (!caps || out[i] < caps[i])); k = (k + 1) % byRem.length) { const i = byRem[k]; if (votes[i] > 0 && (!caps || out[i] < caps[i])) { out[i]++; diff--; } }
     for (let k = byRem.length - 1; diff < 0; k = (k - 1 + byRem.length) % byRem.length) { if (out[byRem[k]] > 0) { out[byRem[k]]--; diff++; } }
     return out;
   }
@@ -272,20 +274,15 @@
       // 連用制：選挙区の当選数から割り始める
       let start = null;
       if (S.lowerSystem.linkage === "renyo") start = ids.map(id => res.districts.filter(d => (bk === "nation" || d.block === bk)).reduce((a, d) => a + d.candidates.filter(c => c.won && c.party === id).length, 0));
-      let alloc = allocate(v2.map((v, i) => passes(ids[i]) ? v : 0), seats, S.lowerSystem.allocation, start);
-      // 自党の名簿の人数が足りなければ、他党に回す
+      // 自党は名簿の人数（選挙区で当選した人を除く）までしか取れない。足りない分は配分の続きで他党に回る
       const pi = ids.indexOf("player");
-      const elected = { player: [] };
-      if (pi >= 0 && alloc[pi] > 0) {
-        const winners = Sim.campaign.prWinners(S, bk, res.districts, alloc[pi], fillUsed);
-        elected.player = winners;
-        if (winners.length < alloc[pi]) {
-          const lack = alloc[pi] - winners.length; alloc[pi] = winners.length;
-          const others = v2.map((v, i) => i === pi || !passes(ids[i]) ? 0 : v); const extra = allocate(others, lack, S.lowerSystem.allocation);
-          alloc = alloc.map((a, i) => a + extra[i]);
-        }
-      }
-      const blockRes = { id: bk, name: bname, seats, parties: {} };
+      const cap = pi >= 0 ? Sim.campaign.prListView(S, bk, res.districts).filter(e => !e.wonDistrict).length : Infinity;
+      const caps = ids.map((id, i) => i === pi ? cap : Infinity);
+      const pv = v2.map((v, i) => passes(ids[i]) ? v : 0);
+      const alloc = allocate(pv, seats, S.lowerSystem.allocation, start, caps);
+      const listShort = pi >= 0 ? Math.max(0, allocate(pv, seats, S.lowerSystem.allocation, start)[pi] - alloc[pi]) : 0;
+      const elected = { player: pi >= 0 && alloc[pi] > 0 ? Sim.campaign.prWinners(S, bk, res.districts, alloc[pi], fillUsed) : [] };
+      const blockRes = { id: bk, name: bname, seats, parties: {}, listShort };
       ids.forEach((id, i) => { blockRes.parties[id] = { votes: v2[i], seats: alloc[i], elected: id === "player" ? elected.player.map(c => c.name) : [], electedIds: id === "player" ? elected.player.map(c => c.id) : [] }; res.parties[id].pr += alloc[i]; res.parties[id].votesPr += v2[i]; });
       Object.assign(blockRes, allocTable(ids, v2, S.lowerSystem.allocation, 4));
       blockRes.prRevived = elected.player.filter(c => c.dual).map(c => c.name);
@@ -430,14 +427,13 @@
       const votes = pids.map(id => Math.max(.01, S.parties[id].support) * (noise ? Sim.rng.range(S, .95, 1.05) : 1) * (id === "player" ? 1 + Sim.campaign.upperPrBonus(S) : 1)); // 28.4 名簿の人気
       const tv = sum(votes), all = 1.03e8 * Sim.indicators.turnoutRate(S);
       const v2 = votes.map(v => Math.round(all * v / tv));
-      let alloc = allocate(v2, U.prSeats, U.allocation);
+      // 自党は名簿の人数までしか取れない。足りない分は配分の続きで他党に回る
       const pi = pids.indexOf("player");
-      let names = [];
-      if (pi >= 0 && alloc[pi] > 0) {
-        names = Sim.campaign.upperPrWinners(S, alloc[pi]);
-        if (names.length < alloc[pi]) { const lack = alloc[pi] - names.length; alloc[pi] = names.length; const extra = allocate(v2.map((v, i) => i === pi ? 0 : v), lack, U.allocation); alloc = alloc.map((a, i) => a + extra[i]); }
-      }
-      const b = { id: "nation", name: "全国比例", seats: U.prSeats, parties: {}, prPopBonus: Sim.campaign.prPopularityBonus(Sim.campaign.upperPrList(S)) };
+      const cap = pi >= 0 ? Sim.campaign.upperPrList(S).length : Infinity;
+      const alloc = allocate(v2, U.prSeats, U.allocation, null, pids.map((id, i) => i === pi ? cap : Infinity));
+      const listShort = pi >= 0 ? Math.max(0, allocate(v2, U.prSeats, U.allocation)[pi] - alloc[pi]) : 0;
+      const names = pi >= 0 && alloc[pi] > 0 ? Sim.campaign.upperPrWinners(S, alloc[pi]) : [];
+      const b = { id: "nation", name: "全国比例", seats: U.prSeats, parties: {}, listShort, prPopBonus: Sim.campaign.prPopularityBonus(Sim.campaign.upperPrList(S)) };
       pids.forEach((id, i) => { b.parties[id] = { votes: v2[i], seats: alloc[i], elected: id === "player" ? names.map(c => c.name) : [] }; res.parties[id].pr += alloc[i]; res.parties[id].votesPr += v2[i]; });
       // 23.15 配分の計算表。商は一番多く取った党の当選分と、その次の1つまで出す
       Object.assign(b, allocTable(pids, v2, U.allocation, Math.max(4, Math.max(0, ...alloc) + 1)));

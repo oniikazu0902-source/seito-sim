@@ -608,3 +608,30 @@ ok("情勢調査の表（28.9）：何位／何人区、確実視、支持の広
   assert.ok(Object.keys(S.electionTurn.prevPoll).length > 0);
   assert.ok(Sim.electionTurn.pollDistricts(S).every(x => x.rank >= 1 && x.seats >= 1));
 });
+
+ok("比例名簿が足りない分は他党に回る（12.4、19.2）", () => {
+  // 除数方式：上限に達した党を飛ばして次の商で配る（不足分を最初から配り直さない）
+  assert.deepStrictEqual(Sim.elections.allocate([50, 200, 20], 12, "dhondt"), [2, 10, 0]);
+  assert.deepStrictEqual(Sim.elections.allocate([50, 200, 20], 12, "dhondt", null, [1, Infinity, Infinity]), [1, 10, 1], "次の商は20の党で、得票の多い党ではない");
+  // 最大剰余法：剰余の順に他党へ回す
+  assert.deepStrictEqual(Sim.elections.allocate([100, 60, 30], 5, "hare", null, [1, Infinity, Infinity]), [1, 2, 2]);
+  // 衆院：名簿が空でも比例の定数176は他党に配られ、空席にならない
+  const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 60;
+  S.player.prList = {}; S.player.candidateList.forEach(c => { c.district = null; c.upperPr = false; });
+  S.player.legislators = S.player.legislators.filter(m => m.house !== "lower");
+  const r = Sim.elections.computeLower(S, { dry: true });
+  assert.strictEqual(r.parties.player.pr, 0);
+  assert.strictEqual(Object.values(r.parties).reduce((a, x) => a + x.pr, 0), 176, "衆院比例は定数どおり配られる");
+  for (const b of r.blocks) assert.strictEqual(Object.values(b.parties).reduce((a, x) => a + x.seats, 0), b.seats, `${b.name}も定数どおり`);
+  assert.ok(r.blocks.every(b => b.listShort > 0), "他党に回った分が記録される");
+  assert.ok(Sim.campaign.readiness(S, "lower").items.some(i => i.text.includes("他党に回る")), "点検でも他党に回ると出す");
+  // 参院：名簿が空でも比例の改選数50は他党に配られる
+  const T = Sim.state.newGame("center", { seed: 1 }); T.parties.player.support = 60;
+  T.player.candidateList.forEach(c => c.upperPr = false);
+  T.player.legislators.forEach(m => { if (m.house === "upper") m.upperDistrict = "x"; });
+  const u = Sim.elections.computeUpper(T, { dry: true });
+  assert.strictEqual(u.parties.player.pr, 0);
+  assert.strictEqual(Object.values(u.parties).reduce((a, x) => a + x.pr, 0), 50, "参院比例は改選数どおり配られる");
+  assert.ok(u.blocks[0].listShort > 0);
+  assert.ok(Sim.campaign.readiness(T, "upper").items.some(i => i.text.includes("他党に回る見込み")));
+});
