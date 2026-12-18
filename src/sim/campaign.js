@@ -130,7 +130,7 @@
     for (const m of P(S).legislators) {
       if (m.house !== "lower") { keep.push(m); continue; }
       if (won.has(m.id) || wonPr.has(m.id)) { m.terms++; m.seatType = won.has(m.id) ? "smd" : "pr"; keep.push(m); }
-      else { m.post = null; m.origin = "former"; m.popularity = clamp(m.popularity - 10, 0, 100); m.prBlock = null; P(S).candidateList.push(m); }
+      else P(S).candidateList.push(toFormer(m));
     }
     const newOnes = P(S).candidateList.filter(c => (won.has(c.id) || wonPr.has(c.id)) && !keep.includes(c));
     for (const c of newOnes) { c.house = "lower"; c.seatType = won.has(c.id) ? "smd" : "pr"; c.terms = (c.terms || 0) + 1; c.loyalty = 60; keep.push(c); }
@@ -143,6 +143,12 @@
     for (const pc of Sim.campaign.activePacts(S, true)) { Sim.state.addTies(S, pc.party, 20); pc.done = true; }
     Sim.people.syncCount(S);
   }
+  // 落選した議員を元職の候補者にする。議員の印（house など）を消さないと、配置を外せない候補者になる
+  function toFormer(m) {
+    m.post = null; m.origin = "former"; m.popularity = clamp(m.popularity - 10, 0, 100);
+    delete m.house; delete m.seatType; delete m.upperCohort; m.prBlock = null; m.upperDistrict = null; m.upperPr = false;
+    return m;
+  }
   function afterUpper(S, res, cohort) {
     const won = new Set();
     for (const d of res.districts) for (const c of d.candidates) if (c.party === "player" && c.won) won.add(c.personId);
@@ -151,7 +157,7 @@
     for (const m of P(S).legislators) {
       if (m.house !== "upper" || m.upperCohort !== cohort) { keep.push(m); continue; }
       if (won.has(m.id)) { m.terms++; keep.push(m); }
-      else { m.post = null; m.origin = "former"; m.popularity = clamp(m.popularity - 10, 0, 100); m.upperDistrict = null; P(S).candidateList.push(m); }
+      else P(S).candidateList.push(toFormer(m));
     }
     const newOnes = P(S).candidateList.filter(c => won.has(c.id) && !keep.includes(c));
     for (const c of newOnes) { c.house = "upper"; c.upperCohort = cohort; c.seatType = c.upperPr ? "pr" : "smd"; c.terms = (c.terms || 0) + 1; c.upperPr = false; c.loyalty = 60; keep.push(c); }
