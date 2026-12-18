@@ -163,6 +163,12 @@
 
   // 比例の配分
   // 23.15 結果画面の配分の計算表。除数法なら党ごとの商を cols 個まで持つ（最大剰余法は商を持たない）
+  // 当選ライン：除数方式で、最後に議席を得た商（表で、どの商まで当選したかを示す）
+  function cutoffOf(votes, alloc, method, start) {
+    const M = Data.allocMethods[method] || Data.allocMethods.dhondt; if (M.kind !== "div") return null;
+    let min = Infinity; votes.forEach((v, i) => { if (alloc[i] > 0) { const d = M.d(alloc[i] - 1 + (start ? start[i] : 0)); const q = d <= 0 ? Infinity : v / d; if (q < min) min = q; } });
+    return isFinite(min) ? Math.round(min) : null;
+  }
   function allocTable(ids, votes, method, cols) {
     const M = Data.allocMethods[method] || Data.allocMethods.dhondt;
     const ns = Array.from({ length: cols }, (_, n) => n);
@@ -277,14 +283,26 @@
       // 自党は名簿の人数（選挙区で当選した人を除く）までしか取れない。足りない分は配分の続きで他党に回る
       const pi = ids.indexOf("player");
       const cap = pi >= 0 ? Sim.campaign.prListView(S, bk, res.districts).filter(e => !e.wonDistrict).length : Infinity;
-      const caps = ids.map((id, i) => i === pi ? cap : Infinity);
       const pv = v2.map((v, i) => passes(ids[i]) ? v : 0);
+      // 12.2 他党の名簿の人数：ブロックの選挙区で落選し、得票が有効票の10%以上の重複立候補者＋比例単独。
+      // 比例単独は、前の衆院選の比例の得票率（なければいまの得票の割合）から見込んだ議席の6割＋1人とする。
+      // 前より大きく伸びた党は、名簿が足りなくなることがある
+      const tvn = sum(pv) || 1;
+      const rivalCap = (id, i) => {
+        const dual = res.districts.filter(d => bk === "nation" || d.block === bk).reduce((a, d) => a + d.candidates.filter(c => c.party === id && !c.won && c.votes >= (d.valid || 0) * .1).length, 0);
+        const share = S.parties[id].lastPrShare != null ? S.parties[id].lastPrShare / 100 : pv[i] / tvn;
+        return dual + Math.ceil(seats * share * .6) + 1;
+      };
+      const caps = ids.map((id, i) => i === pi ? cap : rivalCap(id, i));
       const alloc = allocate(pv, seats, S.lowerSystem.allocation, start, caps);
-      const listShort = pi >= 0 ? Math.max(0, allocate(pv, seats, S.lowerSystem.allocation, start)[pi] - alloc[pi]) : 0;
+      const free = allocate(pv, seats, S.lowerSystem.allocation, start);
+      const listShort = pi >= 0 ? Math.max(0, free[pi] - alloc[pi]) : 0;
+      const shortBy = {}; ids.forEach((id, i) => { if (free[i] > alloc[i]) shortBy[id] = free[i] - alloc[i]; });
       const elected = { player: pi >= 0 && alloc[pi] > 0 ? Sim.campaign.prWinners(S, bk, res.districts, alloc[pi], fillUsed) : [] };
-      const blockRes = { id: bk, name: bname, seats, parties: {}, listShort };
+      const blockRes = { id: bk, name: bname, seats, parties: {}, listShort, shortBy };
       ids.forEach((id, i) => { blockRes.parties[id] = { votes: v2[i], seats: alloc[i], elected: id === "player" ? elected.player.map(c => c.name) : [], electedIds: id === "player" ? elected.player.map(c => c.id) : [] }; res.parties[id].pr += alloc[i]; res.parties[id].votesPr += v2[i]; });
-      Object.assign(blockRes, allocTable(ids, v2, S.lowerSystem.allocation, 4));
+      Object.assign(blockRes, allocTable(ids, pv, S.lowerSystem.allocation, Math.max(4, Math.min(30, Math.max(...alloc) + 1))));
+      blockRes.cutoff = cutoffOf(pv, alloc, S.lowerSystem.allocation, start);
       blockRes.prRevived = elected.player.filter(c => c.dual).map(c => c.name);
       blockRes.prPopBonus = blockBonus[bk] - Sim.campaign.prBonus(S); // 28.4 名簿の人気の上乗せ
       res.blocks.push(blockRes);

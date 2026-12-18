@@ -10,6 +10,8 @@ Data.TUNING = {
   ATTITUDE: 0.15,             // 9.3 態度の境目
   IDEAL_SPREAD: 2.5,          // 9.2
   PLAYER_SUPPORT_REVERSION: 0.10, // 5章
+  BILL_SUBMIT_SUPPORT: 0.30,  // 7.6、10.5 法案を提出したときの支持率の動き（注目度1・評価1のときのpt）
+  BILL_COSPONSOR_CREDIT: 0.6, // 10.5 連名した党の取り分（提出党を1とする）
   SUPPORT_GAIN_SCALE: 0.85,   // 5章
   RIVAL_REVERSION: 0.06,      // 4.7
   STRATEGIC_VOTE: 0.02,       // 4.7

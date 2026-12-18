@@ -643,3 +643,43 @@ ok("比例名簿が足りない分は他党に回る（12.4、19.2）", () => {
   assert.ok(u.blocks[0].listShort > 0);
   assert.ok(Sim.campaign.readiness(T, "upper").items.some(i => i.text.includes("他党に回る見込み")));
 });
+
+ok("提出したときの支持率（7.6、10.5）", () => {
+  const S = Sim.state.newGame("center", { seed: 1, difficulty: "hard" });
+  S.parties.player.lower = 60; // 単独で要件を満たす
+  const before = S.parties.player.support;
+  const b = Sim.bills.makeLeverBill(S, "player", [{ lever: "minWage", steps: 2 }]);
+  const r = Sim.bills.submit(S, b);
+  assert.ok(r.ok, "単独で提出できる");
+  assert.ok(S.parties.player.support > before, `人気のある法案の単独提出で支持率が上がる (${before} -> ${S.parties.player.support})`);
+  const solo = S.parties.player.support - before;
+  // 同じ法案で二重に効かない
+  Sim.stance.applySubmission(S, b);
+  assert.ok(Math.abs(S.parties.player.support - before - solo) < 1e-9, "同じ法案では1回だけ効く");
+  // 取り下げると戻る
+  Sim.bills.withdraw(S, b.id);
+  assert.ok(Math.abs(S.parties.player.support - before) < 1e-9, "取り下げると提出で動いた支持率が戻る");
+  // 連名では取り分を分け合い、連名した党も動く
+  const p0 = S.parties.player.support, c0 = S.parties.cdp.support;
+  const b2 = Sim.bills.makeLeverBill(S, "player", [{ lever: "childBen", steps: 2 }]);
+  b2.cosponsors = ["cdp"]; b2.locked.cdp = "yes";
+  Sim.bills.start(S, b2, "lower");
+  assert.ok(S.parties.player.support > p0, "連名提出でも提出党の支持率が動く");
+  assert.ok(S.parties.cdp.support > c0, "連名した党の支持率も動く");
+  assert.ok(S.parties.cdp.support - c0 < S.parties.player.support - p0, "連名した党の動きは提出党より小さい");
+  // 不人気な法案では下がる
+  const S2 = Sim.state.newGame("center", { seed: 1, difficulty: "hard" });
+  S2.parties.player.lower = 60;
+  const q0 = S2.parties.player.support;
+  const bad = Sim.bills.makeLeverBill(S2, "player", [{ lever: "vatStd", steps: 3 }]);
+  Sim.bills.submit(S2, bad);
+  assert.ok(S2.parties.player.support < q0, `不人気な法案の提出で支持率が下がる (${q0} -> ${S2.parties.player.support})`);
+  // 提出済みの法案に連名で加わっても動く
+  const S3 = Sim.state.newGame("center", { seed: 1, difficulty: "hard" });
+  const theirs = Sim.bills.makeLeverBill(S3, "cdp", [{ lever: "minWage", steps: 2 }]);
+  Sim.bills.submit(S3, theirs);
+  const m0 = S3.parties.player.support;
+  theirs.cosponsors.push("player");
+  Sim.stance.applySubmission(S3, theirs, ["player"]);
+  assert.ok(S3.parties.player.support > m0, "提出済みの法案への連名でも支持率が動く");
+});

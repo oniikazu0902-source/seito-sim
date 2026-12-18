@@ -130,11 +130,13 @@
     bill.firstHouse = house; bill.stage = "committee"; bill.voteAt = S.t + (bill.kind === "amendment" ? 3 : bill.kind === "supplementary" ? 1 : 2);
     if (bill.sponsor === "player" || bill.cosponsors.includes("player")) bill.playerVote = "yes";
     if (!S.bills.includes(bill)) S.bills.push(bill);
-    S.log.push({ type: "billSubmitted", billId: bill.id, name: bill.name, sponsor: bill.sponsor, cosponsors: [...bill.cosponsors], house });
+    const supportFx = Sim.stance.applySubmission(S, bill); // 10.5 提出した時点で支持率が動く
+    S.log.push({ type: "billSubmitted", billId: bill.id, name: bill.name, sponsor: bill.sponsor, cosponsors: [...bill.cosponsors], house, supportFx });
   }
   function withdraw(S, id) {
     const b = S.bills.find(x => x.id === id); if (!b || b.sponsor !== "player") return false;
     S.bills = S.bills.filter(x => x !== b);
+    Sim.stance.revertSubmission(S, b); // 10.5 提出で動いた支持率を戻す
     S.player.trust = clamp(S.player.trust - 2, 0, 100);
     for (const c of b.cosponsors) if (S.parties[c]) Sim.state.shiftFav(S.parties[c], -5);
     S.log.push({ type: "billWithdrawn", name: b.name });

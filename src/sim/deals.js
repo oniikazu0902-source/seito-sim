@@ -85,7 +85,7 @@
     switch (o.type) {
       case "support": bill.locked[o.party] = "yes"; makeDeal(S, o.party, null, { type: "voteYes", billId: bill.id }, S.t + 6); break;
       case "cosponsor": bill.cosponsors.push(o.party); bill.locked[o.party] = "yes";
-        if (bill.stage === "draft") { /* 提出時に使う */ }
+        if (bill.stage !== "draft" && bill.stage !== "waiting") Sim.stance.applySubmission(S, bill, [o.party]); // 10.5 提出後に連名に加わった分
         makeDeal(S, o.party, null, { type: "cosponsor", billId: bill.id }, S.t + 6); break;
       case "trade":
         if (bill) bill.locked[o.party] = "yes";
@@ -118,6 +118,7 @@
       if (accept && bill && Sim.state.mpCount(S.parties.player) > 0) {
         bill.cosponsors.push("player"); bill.playerVote = "yes";
         if (bill.stage === "waiting") { const h = Sim.bills.firstHouse(S, bill); if (h) Sim.bills.start(S, bill, h); }
+        else { const fx = Sim.stance.applySubmission(S, bill, ["player"]); if (fx.player) S.log.push({ type: "billSupportFx", name: bill.name, delta: fx.player }); } // 10.5 提出済みの法案に連名した分
         if (r) Sim.state.shiftFav(r, 3);
         makeDeal(S, o.from, { type: "cosponsor", billId: bill.id }, null, S.t + 6);
       } else if (bill && bill.stage === "waiting") { S.bills = S.bills.filter(b => b !== bill); S.log.push({ type: "billNotSubmitted", party: o.from, name: bill.name }); }
