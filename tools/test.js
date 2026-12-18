@@ -819,6 +819,43 @@ ok("公示段階の選挙協力（28.5）", () => {
   const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
   assert.ok(tabs.includes('s.electionTurn.phase === 0 && s.electionTurn.kinds.includes("lower")'), "公示段階で選挙協力のボタンを出す");
 });
+ok("参院選の選挙協力（28.5）", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  for (const id of Sim.state.rivals(S)) S.player.ties[id] = 100;
+  const party = Sim.state.rivals(S).find(id => Sim.deals.evaluate(S, id, { type: "pact" }).accept);
+  assert.ok(party, "受けてくれる相手がいる");
+  Sim.campaign.autoPlaceUpper(S);
+  S.electionTurn = { kinds: ["upper"], phase: 0, cp: 0, used: {}, noise: {}, paid: {}, done: false, shifts: [] };
+  S.ap = 0;
+  // 参院選だけの公示段階でも、行動枠なしで参院選の選挙協力を持ちかけられる
+  const r = Sim.actions.execute(S, "negotiate", { party, items: [{ type: "pact", house: "upper", n: 3 }] });
+  assert.ok(r.ok, "参院選の公示段階で選挙協力を持ちかけられる");
+  assert.strictEqual(S.ap, 0, "行動枠を使わない");
+  const pc = S.player.pacts.find(x => x.party === party && x.house === "upper");
+  assert.ok(pc && pc.weDrop.length > 0 && pc.weDrop.length === pc.theyDrop.length, "互いに同じ数だけ降りる");
+  const fc = Sim.elections.forecastUpper(S).res;
+  for (const d of fc.districts) if (pc.weDrop.includes(d.id)) assert.ok(!d.candidates.some(c => c.party === "player"), `${d.id}に自党候補が残っていない`);
+  for (const d of fc.districts) if (pc.theyDrop.includes(d.id)) assert.ok(!d.candidates.some(c => c.party === party), `${d.id}に相手候補が残っていない`);
+  // 降りた区には新たに立てられない
+  const free = S.player.candidateList.find(c => !c.district && !c.upperDistrict && !c.upperPr && Sim.campaign.canPlaceUpper(S, c, pc.weDrop[0]));
+  if (free) assert.strictEqual(Sim.campaign.placeUpper(S, free.id, pc.weDrop[0]), false, "降りた区には立てられない");
+  // 衆院選の協定とは別に持てる（古い保存データの house なしは衆院選）
+  S.player.pacts.push({ party, weDrop: [], theyDrop: [], until: S.t + 24 });
+  assert.strictEqual(Sim.campaign.activePacts(S, false, "lower").length, 1, "衆院選の協定は別に残る");
+  assert.strictEqual(Sim.campaign.activePacts(S, false, "upper").length, 1, "参院選の協定も残る");
+  // 公示後は持ちかけられない。今回行われない衆院選の協定も持ちかけられない
+  S.electionTurn.phase = 1;
+  assert.strictEqual(Sim.deals.negotiate(S, { type: "pact", party, house: "upper", n: 3 }).ok, false, "公示後は持ちかけられない");
+  S.electionTurn.phase = 0;
+  assert.strictEqual(Sim.deals.negotiate(S, { type: "pact", party, house: "lower", n: 5 }).ok, false, "参院選だけのときは衆院選の協定を持ちかけられない");
+  // 画面：参院選タブにボタンがあり、交渉画面で対象の選挙を選べる
+  const fs = require("fs"), path = require("path");
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
+  assert.ok(tabs.includes('data-k="negotiate" data-h="upper"'), "参院選タブに選挙協力のボタンを出す");
+  assert.ok(sheets.includes('"対象の選挙"') && sheets.includes('f.pactHouse'), "交渉画面で対象の選挙を選べる");
+  assert.ok(!sheets.includes('s.electionTurn.kinds.includes("lower")'), "公示段階の交渉を衆院選だけに限らない");
+});
 ok("申し入れと採決のセット表示（23.2）", () => {
   const fs = require("fs"), path = require("path");
   const game = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "game.js"), "utf8");

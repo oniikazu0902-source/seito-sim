@@ -219,7 +219,7 @@
     const mineHere = list.some(c => c.party === "player");
     const canAdd = house === "upper" ? true : !mineHere;
     const freeHere = free.filter(c => house === "upper" ? Sim.campaign.canPlaceUpper(s, c, d.id) : Sim.campaign.canPlaceDistrict(s, c, d.id));
-    if (canAdd && freeHere.length && !(house === "lower" && s.player.pacts.some(pc => pc.weDrop.includes(d.id))))
+    if (canAdd && freeHere.length && !Sim.campaign.activePacts(s, false, house).some(pc => pc.weDrop.includes(d.id)))
       out.push(`<button class="btn sm add" data-act="openPicker" data-k="${house}" data-d="${esc(d.id)}">＋候補を立てる</button>`);
     return out.join("");
   }
@@ -248,7 +248,7 @@
     const c = Sim.campaign.personById(s, pk.id); if (!c) return "";
     const pl = Sim.campaign.upperPlacement(s);
     const fc = Sim.elections.forecastUpper(s);
-    const ds = Sim.elections.upperDistricts(s).filter(d => Sim.campaign.canPlaceUpper(s, c, d.id)).map(d => ({ d, q: Sim.campaign.quality(s, c, d), mine: (pl[d.id] || []).filter(x => x.id !== c.id).length, f: fc.res.districts.find(x => x.id === d.id) }));
+    const ds = Sim.elections.upperDistricts(s).filter(d => Sim.campaign.canPlaceUpper(s, c, d.id) && !Sim.campaign.activePacts(s, false, "upper").some(pc => pc.weDrop.includes(d.id))).map(d => ({ d, q: Sim.campaign.quality(s, c, d), mine: (pl[d.id] || []).filter(x => x.id !== c.id).length, f: fc.res.districts.find(x => x.id === d.id) }));
     ds.sort((a, b) => b.q - a.q || b.d.seats - a.d.seats);
     const rows = ds.map(({ d, q, mine }) => `<button class="pick-card ${c.upperDistrict === d.id ? "on" : ""}" data-act="pickDist" data-d="${esc(d.id)}">
         <span class="pc-main"><b>${esc(d.id)}</b>${(d.prefs || [d.pref]).includes(c.home) ? `<em class="home">地元</em>` : ""}${mine ? `<em class="warn">自党の候補あり（票が割れる）</em>` : ""}</span>
@@ -271,17 +271,17 @@
     const prOf = c => Object.entries(P.prList).find(([, l]) => l.some(e => e.id === c.id))?.[0] || (c.seatType === "pr" ? c.prBlock : null) || (c.district ? Sim.campaign.blockOfDistrict(c.district) : null); // 重複立候補は選挙区のブロック
     const cands = [...P.legislators.filter(m => m.house === "lower"), ...P.candidateList].map(c => { const prB = prOf(c); return `<tr class="${V.pickC === c.id ? "me" : ""}"><td><button class="btn ghost" data-act="pickC" data-id="${c.id}">${esc(c.name)}</button>${seatBadge(c)}</td><td>${esc({ new: "新人", former: "元職", local: "地方議員", celebrity: "著名人", bureaucrat: "官僚" }[c.origin] || "現職")}</td><td>${esc(c.home || "")}</td><td>${Sim.people.shownAbility(c, "campaign")}</td><td>${c.popularity}</td><td>${esc(c.district || (c.upperDistrict ? `参院 ${c.upperDistrict}` : "—"))}${c.district ? lockBtn(c, "district", c.district, "選挙区") : ""}${c.district && (!c.house || c.seatType === "pr") && !Sim.campaign.locksOf(c).district ? ` <button class="btn ghost" data-act="unplace" data-id="${c.id}">外す</button>` : ""}</td><td>${prB ? `${esc(blockName(prB))}${lockBtn(c, "pr", prB, `比例（${blockName(prB)}）`)}` : c.upperPr ? "参院比例（全国）" : "—"}</td></tr>`; }).join("");
     const sel = V.pickD ? (() => { const r = res.districts.find(x => x.id === V.pickD); return r ? `<div class="info"><b class="k">${esc(r.id)}（${esc(r.pref)}、定数${r.seats}）</b>${r.candidates.map(c => `<div class="row"><span><span class="dot" style="background:${col(s, c.party)}"></span>${esc(sn(s, c.party))} ${esc(c.name)}${c.party === "player" && c.personId ? (() => { const p = Sim.campaign.personById(s, c.personId); const prB = p && (Object.entries(P.prList).find(([, l]) => l.some(e => e.id === p.id))?.[0] || (p.seatType === "pr" ? p.prBlock : null) || Sim.campaign.blockOfDistrict(r.id)); return p ? ` ${lockBtn(p, "district", r.id, "選挙区")}${prB ? lockBtn(p, "pr", prB, `比例（${blockName(prB)}）`) : ""}${!p.house ? ` <button class="btn ghost" data-act="unplace" data-id="${c.personId}">この選挙区から外す</button>` : ""}` : ""; })() : ""}</span><span>${fmt(c.votes)}票${c.won ? "（当選圏）" : ""}</span></div>`).join("")}${V.pickC ? `<button class="btn primary" data-act="place">${esc(Sim.campaign.personById(s, V.pickC)?.name)}をここに配置</button>` : (r.candidates.some(c => c.party === "player") ? "" : `<button class="btn primary" data-act="openPicker" data-k="lower" data-d="${esc(r.id)}">＋この区に候補を立てる</button>`)}</div>` : ""; })() : "";
-    const pacts = Sim.campaign.activePacts(s).map(pc => `<li>${esc(sn(s, pc.party))}：自党が${pc.weDrop.length}区、相手が${pc.theyDrop.length}区で降りる</li>`).join("");
+    const pacts = Sim.campaign.activePacts(s, false, "lower").map(pc => `<li>${esc(sn(s, pc.party))}：自党が${pc.weDrop.length}区、相手が${pc.theyDrop.length}区で降りる</li>`).join("");
     const deposit = (P.candidateList.filter(c => c.district).length + P.legislators.filter(m => m.house === "lower" && m.district).length) * (Data.TUNING.DEPOSIT_SMD + Data.TUNING.KOUNIN);
     return `<div class="sec"><div class="sec-h"><h2>選挙対策</h2><span class="meta">${s.schedule.pendingElection === "lower" ? "衆院選（解散）" : `衆院選 ${Sim.util.dateText(s.schedule.lowerElection)}（任期満了）`}</span></div>
       <dl class="kv">${kv("予想議席", `${fc.lo}〜${fc.hi}（選挙区${fc.smd}・比例${fc.pr}）`)}${kv("公認料と供託金の見込み", money(deposit) + "円")}${kv("配置していない候補者", unplaced.length + "人")}</dl><div class="ad-row">${adPicker(s)}</div>
-      <div class="go-row"><button class="btn" data-act="autoPlace">選挙対策委員長に任せる</button>${V.screen === "turn" ? (s.electionTurn && s.electionTurn.phase === 0 && s.electionTurn.kinds.includes("lower") ? `<button class="btn" data-act="sheet" data-k="negotiate">選挙協力を持ちかける →</button>` : "") : `<button class="btn" data-act="goto" data-id="candidates">候補者を増やす →</button><button class="btn" data-act="sheet" data-k="negotiate">選挙協力を持ちかける →</button>`}</div>
+      <div class="go-row"><button class="btn" data-act="autoPlace">選挙対策委員長に任せる</button>${V.screen === "turn" ? (s.electionTurn && s.electionTurn.phase === 0 && s.electionTurn.kinds.includes("lower") ? `<button class="btn" data-act="sheet" data-k="negotiate" data-h="lower">選挙協力を持ちかける →</button>` : "") : `<button class="btn" data-act="goto" data-id="candidates">候補者を増やす →</button><button class="btn" data-act="sheet" data-k="negotiate" data-h="lower">選挙協力を持ちかける →</button>`}</div>
       <div class="subs">${Object.entries(Data.blocks).map(([k, [n]]) => `<button class="sub" data-act="pickBlock" data-k="${k}" aria-pressed="${bk === k}">${n}</button>`).join("")}</div>
       <div class="dgrid">${grid}</div><p class="note">色の帯は現職の党。緑は優勢、黄は接戦、赤は劣勢（乱数を除いた見込み）。</p>${sel}</div>
      ${prBlock(s, bk, res)}
      <div class="sec"><div class="sec-h"><h2>候補者</h2><span class="meta">${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）</span></div><div class="tscroll"><table class="ptable wide"><thead><tr><th>名前</th><th>経歴</th><th>地元</th><th>選挙</th><th>人気</th><th>選挙区</th><th>比例ブロック</th></tr></thead><tbody>${cands}</tbody></table></div>
       <p class="note">選挙区に配置した候補は、そのブロックの比例名簿に重複立候補（1位）として載る。配置しない候補は比例単独で載る。鍵マークで選挙区と比例ブロックをそれぞれ固定でき、固定と両立しない場所の候補には出ない（例：東北ブロック比例に固定した人は福島の選挙区の候補には出るが、福井の選挙区の候補には出ない）。</p></div>
-     ${pacts ? `<div class="sec"><div class="sec-h"><h2>選挙協力</h2></div><ul>${pacts}</ul></div>` : ""}
+     ${pacts ? `<div class="sec"><div class="sec-h"><h2>選挙協力（衆院選）</h2></div><ul>${pacts}</ul></div>` : ""}
 `;
   }
   // 28.4 衆院の比例名簿（選んでいるブロック）
@@ -351,9 +351,10 @@
     const inc = P.legislators.filter(m => m.house === "upper" && m.upperCohort === Sim.elections.upperCohort({ ...s, t: nu }));
     return `<div class="sec"><div class="sec-h"><h2>参院選（${Sim.util.dateText(nu)}）</h2><span class="meta">改選の組：${Sim.elections.upperCohort({ ...s, t: nu }) === "A" ? "2028年改選" : "2031年改選"}</span></div>
       <dl class="kv">${kv("比例の予想議席", `${prSeats}（名簿 ${prRank.length}人）`)}${kv("選挙区の候補", `${Object.values(pl).flat().length}人`)}${kv("改選を迎える自党の現職", inc.length ? inc.map(m => esc(m.name)).join("・") : "なし")}</dl>
-      <div class="go-row"><button class="btn" data-act="autoPlaceUpper">選挙対策委員長に任せる</button><button class="btn" data-act="upAuto">人気の上位を比例に載せる</button><button class="btn ghost" data-act="upClear">比例名簿を空にする</button></div>
+      <div class="go-row"><button class="btn" data-act="autoPlaceUpper">選挙対策委員長に任せる</button><button class="btn" data-act="upAuto">人気の上位を比例に載せる</button><button class="btn ghost" data-act="upClear">比例名簿を空にする</button>${V.screen !== "turn" || (s.electionTurn && s.electionTurn.phase === 0 && s.electionTurn.kinds.includes("upper")) ? `<button class="btn" data-act="sheet" data-k="negotiate" data-h="upper">選挙協力を持ちかける →</button>` : ""}</div>
       <p class="note">候補者ごとに、比例名簿に載せるか、選挙区に立てるかを選ぶ（どちらか一方）。改選を迎える区選出現職も表に出て、自分の選挙区に立つか、比例名簿へ移せる（比例から戻れるのは自分の選挙区だけ。選挙区が未設定なら選べる）。非改選の現職も表に出るが、次の参院選の候補ではないので「非改選」と出す。改選を迎える比例現職も選挙区へ移せ、移すと比例名簿から外れる。選挙区を外すか「載せる」を押すと比例名簿に戻る。比例は非拘束名簿で、人気の高い順に当選する。人気50を超える候補が名簿にいると、比例得票が増える（いま+${(Sim.campaign.prPopularityBonus(Sim.campaign.upperPrList(s)) * 100).toFixed(1)}%）。改選数2以上の選挙区には複数を立てられるが、票が割れる。衆院の選挙区に配置した候補者は、ここには出ない。</p>
-      ${free.length || incRows || incDistrictRows || nonRows ? `<div class="tscroll"><table class="ptable wide"><thead><tr><th>候補者</th><th>地元</th><th>人気</th><th>比例</th><th>選挙区</th><th>見込み</th></tr></thead><tbody>${incDistrictRows}${incRows}${rows}${nonRows}</tbody></table></div>` : `<p class="note">参院選に回せる候補者がいない。</p>`}</div>`;
+      ${free.length || incRows || incDistrictRows || nonRows ? `<div class="tscroll"><table class="ptable wide"><thead><tr><th>候補者</th><th>地元</th><th>人気</th><th>比例</th><th>選挙区</th><th>見込み</th></tr></thead><tbody>${incDistrictRows}${incRows}${rows}${nonRows}</tbody></table></div>` : `<p class="note">参院選に回せる候補者がいない。</p>`}</div>
+      ${(() => { const up = Sim.campaign.activePacts(s, false, "upper"); return up.length ? `<div class="sec"><div class="sec-h"><h2>選挙協力（参院選）</h2></div><ul>${up.map(pc => `<li>${esc(sn(s, pc.party))}：自党が${pc.weDrop.length}区（${pc.weDrop.map(esc).join("・") || "なし"}）、相手が${pc.theyDrop.length}区（${pc.theyDrop.map(esc).join("・") || "なし"}）で降りる</li>`).join("")}</ul></div>` : ""; })()}`;
   }
   // 選挙制度
   function system() {

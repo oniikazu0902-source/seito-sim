@@ -236,7 +236,7 @@
     const cand = rivalCandidacy(S, districts);
     const me = S.parties.player;
     const placement = Sim.campaign.lowerPlacement(S, districts);
-    const pacts = Sim.campaign.activePacts(S);
+    const pacts = Sim.campaign.activePacts(S, false, "lower");
     const gov = S.government;
     const res = { districts: [], blocks: [], parties: {} };
     for (const id of Sim.state.alive(S)) res.parties[id] = { smd: 0, pr: 0, votesSmd: 0, votesPr: 0 };
@@ -382,7 +382,7 @@
   }
   // 28.7 選対委員長の配置用：選挙区ごとに、相手候補の得票の比（raw）を強い順に返す。状態は変えない
   function lowerOpponentRaws(S, districts) {
-    const cand = rivalCandidacy(S, districts), pacts = Sim.campaign.activePacts(S), out = {};
+    const cand = rivalCandidacy(S, districts), pacts = Sim.campaign.activePacts(S, false, "lower"), out = {};
     for (const d of districts) {
       const raws = [];
       for (const id of Sim.state.rivals(S)) {
@@ -397,10 +397,11 @@
     return out;
   }
   function upperOpponentRaws(S, districts) {
-    const big = bigTwo(S), out = {};
+    const big = bigTwo(S), pacts = Sim.campaign.activePacts(S, false, "upper"), out = {};
     for (const d of districts) {
       const raws = [];
       for (const id of Sim.state.rivals(S)) {
+        if (pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))) continue; // 選挙協力で相手が降りる区
         const n = upperRivalCount(S, d, id, big);
         for (let k = 0; k < n; k++) raws.push(strength(S, S.parties[id], d) / n);
       }
@@ -423,15 +424,22 @@
       const keys = Object.keys(shares), alloc = allocate(keys.map(k => shares[k]), U.system === "stateGov" ? 94 : U.districtSeats || 74, "dhondt");
       keys.forEach((k, i) => res.parties[k].smd += alloc[i]);
     } else {
-      const big = bigTwo(S);
+      const big = bigTwo(S), pacts = Sim.campaign.activePacts(S, false, "upper");
       for (const d of upperDistricts(S)) {
         const cands = [];
         for (const id of Sim.state.rivals(S)) {
+          if (pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))) continue; // 選挙協力で相手が降りる区
           const n = upperRivalCount(S, d, id, big);
           for (let k = 0; k < n; k++) cands.push({ party: id, name: fakeName(`u${d.id}:${id}:${k}:${S.t}`), split: n, quality: 1 });
         }
         const mine = placement[d.id] || [];
-        for (const c of mine) cands.push({ party: "player", name: c.name, personId: c.id, quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), split: mine.length });
+        mine.forEach((c, i) => {
+          // 票の移りは一本化した候補1人だけに付ける（複数立てても二重に移らない）
+          const partners = i === 0 ? pacts.filter(pc => pc.theyDrop.includes(d.id)).map(pc => pc.party) : [];
+          cands.push({ party: "player", name: c.name, personId: c.id, quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), split: mine.length, partners, partnerRate: .3 + (S.player.ties[partners[0]] || 0) / 100 });
+        });
+        // 協定で自党が降りた選挙区：協定の相手の候補1人に自党の支持者が移る
+        for (const pc of pacts) if (pc.weDrop.includes(d.id)) { const c = cands.find(x => x.party === pc.party); if (c) { c.partners = [...(c.partners || []), "player"]; c.partnerRate = .3 + (S.player.ties[pc.party] || 0) / 100; } }
         if (!cands.length) continue;
         if (U.system === "stv") for (const c of cands) c.bonus = (c.bonus || 0) + (c.party === "player" ? (avgFav(S) - 50) / 500 : 0);
         const r = runDistrict(S, { ...d, seats: d.seats }, cands, { noise });

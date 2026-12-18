@@ -248,7 +248,7 @@
     P(S).legislators = keep;
     P(S).prList = {}; P(S).prExclude = []; P(S).campaignBoost = {}; P(S).pacts = P(S).pacts.filter(pc => pc.until > S.t); P(S).mobilizedFor = null;
     // 協定の履行（28.5）
-    for (const pc of Sim.campaign.activePacts(S, true)) { Sim.state.addTies(S, pc.party, 20); pc.done = true; }
+    for (const pc of Sim.campaign.activePacts(S, true, "lower")) { Sim.state.addTies(S, pc.party, 20); pc.done = true; }
     Sim.people.syncCount(S);
   }
   // 落選した議員を元職の候補者にする。議員の印（house など）を消さないと、配置を外せない候補者になる
@@ -281,36 +281,48 @@
     }
     for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => !won.has(e.id));
     P(S).legislators = keep; P(S).campaignBoost = {}; P(S).mobilizedFor = null;
+    P(S).pacts = (P(S).pacts || []).filter(pc => pc.until > S.t);
+    // 協定の履行（28.5）。参院選の協定だけを果たしたことにする
+    for (const pc of Sim.campaign.activePacts(S, true, "upper")) { Sim.state.addTies(S, pc.party, 20); pc.done = true; }
     Sim.people.syncCount(S);
   }
 
-  // 28.5 選挙協力
-  function makePact(S, party, n) { Sim.cache.touch(S);
-    const fc = Sim.elections.forecastLower(S).res;
+  // 28.5 選挙協力。衆院選と参院選で別々に結ぶ（house で分ける。古い保存データは衆院選）
+  const pactHouse = pc => pc.house === "upper" ? "upper" : "lower";
+  function makePact(S, party, n, house = "lower") { Sim.cache.touch(S);
+    house = house === "upper" ? "upper" : "lower";
+    const fc = house === "upper" ? Sim.elections.forecastUpper(S).res : Sim.elections.forecastLower(S).res;
     const mine = [], theirs = [];
-    const incumbents = new Set(P(S).legislators.filter(m => m.house === "lower").map(m => m.id));
+    const incumbents = new Set(P(S).legislators.filter(m => house === "upper" ? isUpperDistrictIncumbent(S, m) : m.house === "lower").map(m => m.id));
     for (const d of fc.districts) {
-      const me = d.candidates.find(c => c.party === "player"), th = d.candidates.find(c => c.party === party);
-      // 現職の選挙区は降ろせない（自党が降りる区には選ばない）
-      if (me && th) (me.votes < th.votes && !incumbents.has(me.personId) ? mine : theirs).push({ id: d.id, gap: Math.abs(me.votes - th.votes) });
+      const mes = d.candidates.filter(c => c.party === "player"), ths = d.candidates.filter(c => c.party === party);
+      if (!mes.length || !ths.length) continue;
+      const me = mes.reduce((a, b) => b.votes > a.votes ? b : a), th = ths.reduce((a, b) => b.votes > a.votes ? b : a);
+      // 現職の選挙区と、選挙区に固定した候補の区は降ろせない（自党が降りる区には選ばない）
+      const cannotDrop = mes.some(c => incumbents.has(c.personId) || (house === "upper" ? locksOf(personById(S, c.personId)).upperDistrict : locksOf(personById(S, c.personId)).district));
+      (me.votes < th.votes && !cannotDrop ? mine : theirs).push({ id: d.id, gap: Math.abs(me.votes - th.votes) });
     }
     mine.sort((a, b) => b.gap - a.gap); theirs.sort((a, b) => b.gap - a.gap);
     const k = Math.min(n, mine.length, theirs.length);
-    const pc = { party, weDrop: mine.slice(0, k).map(x => x.id), theyDrop: theirs.slice(0, k).map(x => x.id), until: Math.max(S.schedule.lowerElection, S.t) + 1, madeAt: S.t };
-    P(S).pacts = P(S).pacts.filter(x => x.party !== party); P(S).pacts.push(pc);
-    // 自党が降りる選挙区の候補を外す
-    for (const c of P(S).candidateList) if (pc.weDrop.includes(c.district)) c.district = null;
-    S.log.push({ type: "pact", party, n: k });
+    const until = house === "upper" ? (Sim.schedule.nextUpper(S, S.t) ?? S.t + 36) + 1 : Math.max(S.schedule.lowerElection, S.t) + 1;
+    const pc = { party, house, weDrop: mine.slice(0, k).map(x => x.id), theyDrop: theirs.slice(0, k).map(x => x.id), until, madeAt: S.t };
+    P(S).pacts = (P(S).pacts || []).filter(x => !(x.party === party && pactHouse(x) === house)); P(S).pacts.push(pc);
+    // 自党が降りる選挙区の候補を外す。参院の比例現職は比例名簿に戻る
+    if (house === "upper") {
+      for (const c of P(S).candidateList) if (pc.weDrop.includes(c.upperDistrict)) c.upperDistrict = null;
+      for (const m of P(S).legislators) if (isUpperPrIncumbent(S, m) && pc.weDrop.includes(m.upperDistrict)) m.upperDistrict = null;
+    } else for (const c of P(S).candidateList) if (pc.weDrop.includes(c.district)) c.district = null;
+    S.log.push({ type: "pact", party, house, n: k });
     Sim.cache.touch(S); // 降りた区の候補を外したあとの見込みに変える
     return pc;
   }
-  function activePacts(S, all = false) { return (P(S).pacts || []).filter(pc => all || (pc.until >= S.t && !pc.done)); }
+  function activePacts(S, all = false, house = null) { return (P(S).pacts || []).filter(pc => (!house || pactHouse(pc) === house) && (all || (pc.until >= S.t && !pc.done))); }
 
   // 28.3 配置
   function place(S, personId, districtId) { Sim.cache.touch(S);
     const c = personById(S, personId); if (!c) return false;
     if (!canPlaceDistrict(S, c, districtId)) return false; // ロックと両立しない選挙区には立てられない
-    if (P(S).pacts.some(pc => pc.weDrop.includes(districtId))) return false;
+    if (activePacts(S, false, "lower").some(pc => pc.weDrop.includes(districtId))) return false;
     if (c.house === "upper") return false;
     c.district = districtId; c.upperDistrict = null; c.upperPr = false; c.placedAt = S.t;
     // 重複立候補の名簿は、立てる選挙区のブロックへ移す。古いブロックに記載が残ると
@@ -338,6 +350,7 @@
     Sim.cache.touch(S); const c = personById(S, personId);
     if (!c) return false;
     if (isUpperDistrictSeat(c) && districtId && districtId === c.upperDistrict) return true; // 自分の選挙区への固定は、配置を変えずにできる（非改選も同じ）
+    if (districtId && activePacts(S, false, "upper").some(pc => pc.weDrop.includes(districtId))) return false; // 選挙協力で降りた区には立てられない
     if (c.house && !isUpperPrIncumbent(S, c) && !isUpperDistrictIncumbent(S, c)) return false;
     if (isUpperDistrictIncumbent(S, c) && !districtId) return false; // 区選出現職は、比例へ移すか自分の選挙区に立つかのどちらか
     if (districtId ? !canPlaceUpper(S, c, districtId) : !canPlaceUpperDistrict(S, c, districtId)) return false;
@@ -404,7 +417,7 @@
   // 選対委員長の campaign が7以上なら地元・後援会・名簿の人気まで見て、4〜6なら地元と後援会を見ず、
   // 3以下なら候補者ごとの相性を見ず、強い候補者から勝ち目のある選挙区へ順に当てる
   function districtScores(S, free, districts, opp, skill, revival) {
-    const me = S.parties.player, pacts = activePacts(S);
+    const me = S.parties.player, pacts = activePacts(S, false, revival ? "lower" : "upper");
     const base = districts.map(d => {
       let add = 0;
       for (const pc of pacts) if (pc.theyDrop.includes(d.id)) add += Sim.elections.strength(S, S.parties[pc.party], d) * Data.TUNING.PARTNER_TRANSFER * (.3 + (P(S).ties[pc.party] || 0) / 100) / 3;
@@ -443,7 +456,7 @@
     const districts = Sim.elections.buildDistricts(S), taken = new Set();
     for (const m of P(S).legislators) if (m.house === "lower" && m.district) taken.add(m.district);
     for (const c of P(S).candidateList) if (c.district) taken.add(c.district);
-    const drop = new Set(P(S).pacts.flatMap(pc => pc.weDrop));
+    const drop = new Set(activePacts(S, false, "lower").flatMap(pc => pc.weDrop));
     // 比例単独で名簿に載せた候補者は、その決定を尊重して動かさない
     const inList = new Set(Object.values(P(S).prList).flat().map(e => e.id));
     const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr && !inList.has(c.id)).sort(byStrength);
@@ -484,7 +497,8 @@
     const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr).sort(byStrength);
     const districts = Sim.elections.upperDistricts(S);
     const taken = new Set(Object.keys(upperPlacement(S)));
-    const avail = districts.filter(d => !taken.has(d.id));
+    const drop = new Set(activePacts(S, false, "upper").flatMap(pc => pc.weDrop));
+    const avail = districts.filter(d => !taken.has(d.id) && !drop.has(d.id));
     if (!free.length) return { ok: true, placed: 0, expected: 0 };
     // 比例の枠と選挙区を合わせて、合計の当選見込みが最大になる組み合わせで決める。
     // 人気のある候補者は比例で得票を稼ぐ（28.4）ため、比例の枠の点数は人気で上がる

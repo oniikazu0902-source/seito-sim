@@ -38,7 +38,7 @@
       local: () => `統一地方選で県議${e.pref}人、市町村議${e.muni}人が当選した（改選前 県議${e.before.pref}・市町村議${e.before.muni}）${e.focus?.length ? `。重点地域は${e.focus.join("・")}` : ""}。`,
     })[e.kind](),
     electionCost: (S, e) => `選挙の費用（供託金・公認料・広報費）として${UI.money(e.amount)}円を払った。`,
-    pact: (S, e) => `${ps(S, e.party)}と選挙協力で合意した。互いに${e.n}の選挙区で候補を降ろす。`,
+    pact: (S, e) => `${ps(S, e.party)}と${e.house === "upper" ? "参院選" : "衆院選"}の選挙協力で合意した。互いに${e.n}の選挙区で候補を降ろす。`,
     defection: (S, e) => `「${e.name}」の採決で、自党の${e.n}人が造反した。結束が下がった。`,
     partySplit: (S, e) => `結束が崩れ、自党の議員${e.n}人が離党した。`,
     scandalHandled: (S, e) => ({ minister: e.accept ? `不祥事の${e.name}を更迭した。` : `不祥事の${e.name}を続投させた。`, partnerMinister: e.accept ? "連立相手の閣僚を更迭した。" : "連立相手の閣僚を続投させた。", officer: e.accept ? `党役員の${e.name}を交代させた。` : `党役員の${e.name}を続投させた。`, member: e.accept ? `不祥事の${e.name}に離党を求めた。` : `不祥事の${e.name}をかばった。` })[e.role],

@@ -69,6 +69,7 @@
     if (S.electionTurn && !S.electionTurn.done) {
       if (S.electionTurn.phase === 0 && o.type !== "pact") return { ok: false, reason: "公示段階では選挙協力だけ持ちかけられる" };
       if (S.electionTurn.phase > 0 && o.type === "pact") return { ok: false, reason: "公示後は候補が確定しているので選挙協力は持ちかけられない" };
+      if (o.type === "pact" && o.house && !S.electionTurn.kinds.includes(o.house)) return { ok: false, reason: "その選挙は今回行われないので、選挙協力は持ちかけられない" };
     }
     // 議席0では賛否の表明だけ（0章）。票・会派・予算を動かす交渉はできない。
     // 連名の誘い（提出要件を満たす協力）と選挙協力は行える
@@ -96,7 +97,10 @@
         S.log.push({ type: "billAmended", name: bill.name }); break;
       case "budgetChange": { const bud = S.budget.bill; bud.draft[o.cat] = clamp((bud.draft[o.cat] || 0) + o.pct, -5, 5); bud.playerVote = "yes";
         makeDeal(S, S.government.pm, { type: "voteYes", billId: bud.id }, null, S.t + 4); break; }
-      case "pact": Sim.campaign.makePact(S, o.party, o.n || 10); break;
+      case "pact": {
+        const house = o.house === "upper" || o.house === "lower" ? o.house : (S.electionTurn?.kinds?.includes("upper") && !S.electionTurn.kinds.includes("lower") ? "upper" : "lower");
+        Sim.campaign.makePact(S, o.party, o.n || (house === "upper" ? 3 : 10), house); break;
+      }
       case "bloc": Sim.realign.playerBloc(S, o.party); break;
       case "merge": Sim.realign.playerMerge(S, o.party); break;
     }
