@@ -372,6 +372,37 @@ ok("比例の配分方式（12.2）", () => {
   const prTotal = Object.values(res.parties).reduce((a, x) => a + x.pr, 0);
   assert.strictEqual(prTotal, S.lowerSystem.prSeats, "阻止条項でも比例の議席は定数どおり");
 });
+ok("参院比例の配分方式（19.2、19.4）", () => {
+  const keys = { upperAllocDhondt: "dhondt", upperSainte: "sainte", upperAllocSainteP: "sainteP", upperAllocDanish: "danish", upperAllocAdams: "adams", upperAllocHare: "hare", upperAllocDroop: "droop", upperAllocImperiali: "imperiali" };
+  const S = Sim.state.newGame("center", { seed: 7 });
+  assert.strictEqual(S.upperSystem.allocation, "dhondt", "初期はドント式");
+  assert.ok(Sim.systems.lockReason(S, "upperAllocDhondt"), "すでにドント式なら戻す法案は出せない");
+  for (const [k, m] of Object.entries(keys)) {
+    assert.strictEqual(Data.systemBills[k].house, "upper", `${k} は参院の制度の法案`);
+    if (m !== "dhondt") assert.strictEqual(Sim.systems.lockReason(S, k), null, `${k} は出せる`);
+    Sim.systems.apply(S, k);
+    assert.strictEqual(S.upperSystem.allocation, m, `${k} で参院比例が${m}になる`);
+    assert.strictEqual(S.lowerSystem.allocation, "dhondt", "衆院の配分方式は変わらない");
+    assert.ok(Sim.systems.lockReason(S, k), "同じ方式の法案は重ねて出せない");
+    const b = Sim.elections.forecastUpper(S).res.blocks[0];
+    assert.strictEqual(b.method, Data.allocMethods[m].name, "結果の配分の計算表に方式名が出る");
+    assert.strictEqual(Object.values(b.parties).reduce((a, x) => a + x.seats, 0), S.upperSystem.prSeats, "どの方式でも比例の議席は定数どおり");
+    if (Data.allocMethods[m].kind === "div") { assert.ok(b.quotients && b.cutoff > 0, "除数方式は商と当選ラインを持つ"); }
+    else assert.strictEqual(b.quotients, null, "最大剰余法は商を持たない");
+  }
+  Sim.systems.apply(S, "upperSainte");
+  assert.deepStrictEqual(Sim.elections.forecastUpper(S).res.blocks[0].divisors.slice(0, 3), [1.4, 3, 5], "修正サンラグの除数で計算する");
+  // 衆院の法案は参院を変えない。比例がない制度では参院の配分方式の法案を出せない
+  Sim.systems.apply(S, "allocImperiali");
+  assert.strictEqual(S.lowerSystem.allocation, "imperiali"); assert.strictEqual(S.upperSystem.allocation, "sainte", "衆院の法案で参院は変わらない");
+  S.upperSystem.prSeats = 0;
+  assert.ok(Sim.systems.lockReason(S, "upperAllocDhondt"), "比例がない制度では出せない");
+  const genre = Data.systemBillGenres.find(g => g.id === "upperAlloc");
+  assert.deepStrictEqual([...genre.keys].sort(), Object.keys(keys).sort(), "参院比例の配分方式の分類に全法案が入る");
+  const fs = require("fs"), path = require("path");
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  assert.ok(tabs.includes("Data.allocMethods[U.allocation]"), "参院の選挙制度の画面にいまの配分方式を出す");
+});
 ok("他党の擁立（12.4）：比較第一党と野党第一党は全区に立て、選挙協力で降りる", () => {
   for (const ks of [[], ["mid"], ["abolishPR"], ["upperPref"], ["upperBlock"]]) {
     const S = Sim.state.newGame("center", { seed: 7 });

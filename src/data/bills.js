@@ -52,6 +52,15 @@ Data.systemBills = {
   upperStateGov:   b("参院の自治体政府代表制", 50, 50, 50, .5, "upper", "知事が改選ごとに2人を送る。比例は廃止", { needs: "upperSystem" }),
   upperAppointed:  b("参院の任命制", 50, 50, 50, .8, "upper", "改選ごとの124人を内閣が任命する", { needs: "upperSystem" }),
   upperFix:        b("参院の定数の是正", 50, 50, 50, .1, "upper", "合区を広げ、人口比で定数を配り直す"),
+  // 19.2 参院比例の配分方式（衆院とは別に切り替える。方式と制度効果は12.2の表と同じ）
+  upperSainte:          b("参院比例の修正サンラグ方式", 35, 40, 70, -.6, "upper", "参院比例の配分を修正サンラグ式（÷1.4, 3, 5…）にする"),
+  upperAllocDhondt:     b("参院比例をドント式に戻す", 55, 55, 45, .4, "upper", "参院比例の配分をドント式（÷1, 2, 3…）に戻す"),
+  upperAllocSainteP:    b("参院比例のサンラグ方式", 35, 40, 70, -.7, "upper", "参院比例の配分をサンラグ式（÷1, 3, 5…）にする。小党に1議席目が届きやすい"),
+  upperAllocDanish:     b("参院比例のデンマーク方式", 35, 40, 72, -.8, "upper", "参院比例の配分をデンマーク式（÷1, 4, 7…）にする。小党にさらに有利"),
+  upperAllocAdams:      b("参院比例のアダムズ方式", 30, 40, 75, -.9, "upper", "参院比例の配分をアダムズ式（÷0, 1, 2…）にする。得票のある党にまず1議席ずつ配る"),
+  upperAllocHare:       b("参院比例のヘア式最大剰余法", 38, 42, 68, -.7, "upper", "参院比例で、得票÷（総得票÷定数）の整数部を配り、残りを剰余の大きい順に配る"),
+  upperAllocDroop:      b("参院比例のドループ式最大剰余法", 45, 48, 58, -.3, "upper", "参院比例で、ヘア式の基数を（総得票÷（定数＋1））＋1にする。ドント式に近い"),
+  upperAllocImperiali:  b("参院比例のインペリアリ方式", 60, 58, 40, .6, "upper", "参院比例の配分をインペリアリ式（÷2, 3, 4…）にする。大党に有利"),
 };
 // 20.3 憲法改正
 Data.amendments = {
@@ -65,8 +74,9 @@ Data.systemBillGenres = [
   { id: "lowerSystem", name: "衆院の選挙制度", note: "選挙区と比例の組み合わせ方", keys: ["parallel", "pr", "mid", "renyo", "heiyo", "prRatioUp", "prRatioDown", "abolishSMD", "abolishPR", "restoreParallel", "restoreRenyo", "restoreHeiyo"] },
   { id: "lowerQuota", name: "衆院の定数・区割り", note: "議席の数と、選挙区の配り方", keys: ["quotaUp", "quotaDown", "quotaDown10", "quotaDownSMD", "quotaDownPR", "quotaPop", "adams"] },
   { id: "voting", name: "投票の方法", note: "票の数え方と、比例の名簿・ブロック", keys: ["runoff", "unified", "nationwide"] },
-  { id: "alloc", name: "比例の配分方式", note: "比例の議席を党に分ける計算。小党に有利な順：アダムズ＞デンマーク＞サンラグ＞修正サンラグ≒ヘア＞ドループ＞ドント＞インペリアリ", keys: ["allocDhondt", "sainte", "allocSainteP", "allocDanish", "allocAdams", "allocHare", "allocDroop", "allocImperiali", "threshold3", "thresholdOff"] },
+  { id: "alloc", name: "衆院比例の配分方式", note: "比例の議席を党に分ける計算。小党に有利な順：アダムズ＞デンマーク＞サンラグ＞修正サンラグ≒ヘア＞ドループ＞ドント＞インペリアリ", keys: ["allocDhondt", "sainte", "allocSainteP", "allocDanish", "allocAdams", "allocHare", "allocDroop", "allocImperiali", "threshold3", "thresholdOff"] },
   { id: "upperSystem", name: "参院の選挙制度", note: "選挙区と比例の形", keys: ["upperPRUp", "upperPRonly", "upperBlock", "upperSTV", "upperPref", "upperGoku", "upperFrame"] },
+  { id: "upperAlloc", name: "参院比例の配分方式", note: "参院の全国比例の議席を党に分ける計算。衆院とは別に切り替える。小党に有利な順：アダムズ＞デンマーク＞サンラグ＞修正サンラグ≒ヘア＞ドループ＞ドント＞インペリアリ", keys: ["upperAllocDhondt", "upperSainte", "upperAllocSainteP", "upperAllocDanish", "upperAllocAdams", "upperAllocHare", "upperAllocDroop", "upperAllocImperiali"] },
   { id: "upperQuota", name: "参院の定数", note: "議席の数と、一票の格差", keys: ["upperQuotaDown", "upperFix"] },
   { id: "upperSelect", name: "参院の選び方（改憲が要る）", note: "選挙によらずに議員を選ぶ。憲法43条の改正が要る", keys: ["upperIndirect", "upperStateGov", "upperAppointed"] },
   { id: "rules", name: "国会のルール", note: "法案の提出要件", keys: ["submitRelax", "submitStrict"] },

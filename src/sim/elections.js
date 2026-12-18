@@ -455,6 +455,7 @@
       pids.forEach((id, i) => { b.parties[id] = { votes: v2[i], seats: alloc[i], elected: id === "player" ? names.map(c => c.name) : [] }; res.parties[id].pr += alloc[i]; res.parties[id].votesPr += v2[i]; });
       // 23.15 配分の計算表。商は一番多く取った党の当選分と、その次の1つまで出す
       Object.assign(b, allocTable(pids, v2, U.allocation, Math.max(4, Math.max(0, ...alloc) + 1)));
+      b.cutoff = cutoffOf(v2, alloc, U.allocation);
       res.blocks.push(b);
       res.playerPrUpper = names;
     }

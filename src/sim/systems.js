@@ -47,9 +47,14 @@
     upperStateGov: S => { Object.assign(U(S), { system: "stateGov", districtSeats: 94, prSeats: 0 }); },
     upperAppointed: S => { Object.assign(U(S), { system: "appointed", districtSeats: 0, prSeats: 124 }); },
     upperFix: S => { U(S).fixed = true; },
+    upperSainte: S => { U(S).allocation = "sainte"; },
+    upperAllocDhondt: S => { U(S).allocation = "dhondt"; }, upperAllocSainteP: S => { U(S).allocation = "sainteP"; }, upperAllocDanish: S => { U(S).allocation = "danish"; },
+    upperAllocAdams: S => { U(S).allocation = "adams"; }, upperAllocHare: S => { U(S).allocation = "hare"; }, upperAllocDroop: S => { U(S).allocation = "droop"; },
+    upperAllocImperiali: S => { U(S).allocation = "imperiali"; },
   };
   function apply(S, key) {
     const f = lower[key] || upper[key]; if (!f) return;
+    Sim.cache.touch(S); // 制度が変わったら選挙の見込みを作り直す
     const before = lower[key] ? Sim.elections.buildDistricts(S) : null;
     f(S);
     if (before) remapDistricts(S, before);
@@ -89,6 +94,10 @@
       submitRelax: S.submitReqScale < 1, submitStrict: S.submitReqScale >= 1,
       upperGoku: !u.goku, upperFrame: !u.specialFrame, upperPRonly: u.districtSeats === 0, upperPref: u.system === "pref", upperBlock: u.system === "block",
       upperSTV: u.system === "stv", upperIndirect: u.system === "indirect", upperStateGov: u.system === "stateGov", upperAppointed: u.system === "appointed", upperPRUp: u.districtSeats < 10,
+      upperSainte: u.allocation === "sainte" || u.prSeats === 0,
+      upperAllocDhondt: u.allocation === "dhondt" || u.prSeats === 0, upperAllocSainteP: u.allocation === "sainteP" || u.prSeats === 0, upperAllocDanish: u.allocation === "danish" || u.prSeats === 0,
+      upperAllocAdams: u.allocation === "adams" || u.prSeats === 0, upperAllocHare: u.allocation === "hare" || u.prSeats === 0, upperAllocDroop: u.allocation === "droop" || u.prSeats === 0,
+      upperAllocImperiali: u.allocation === "imperiali" || u.prSeats === 0,
       quotaDown: q <= 300, quotaDown10: q <= 300 || l.prSeats < q * .1, quotaUp: q >= 600, quotaDownSMD: l.smdSeats < 10, quotaDownPR: l.prSeats < 10,
     };
     if (same[key]) return "すでにその制度か、これ以上動かせない";

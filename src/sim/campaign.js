@@ -437,7 +437,7 @@
     // 名簿が足りないと予想議席は名簿の人数で頭打ちになるため、支持率の割合から比例議席を見積もる
     const pids = Sim.state.alive(S).filter(id => !S.parties[id].independent);
     const voteOf = id => Math.max(.01, S.parties[id].support) * (id === "player" ? 1 + upperPrBonus(S) : 1);
-    const expectedPr = Math.round((S.upperSystem.prSeats || 0) * voteOf("player") / Math.max(.01, sum(pids.map(voteOf))));
+    const expectedPr = Sim.elections.allocate(pids.map(voteOf), S.upperSystem.prSeats || 0, S.upperSystem.allocation)[Math.max(0, pids.indexOf("player"))] || 0; // 19.2 いまの配分方式で見積もる
     const existingPr = upperPrList(S).length;
     const prSlots = Math.max(0, Math.min(free.length, Math.max(2, expectedPr + 2 - existingPr)));
     const opp = Sim.elections.upperOpponentRaws(S, districts);
