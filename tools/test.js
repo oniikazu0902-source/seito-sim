@@ -291,6 +291,24 @@ ok("借入の猶予（29.6）と広報費（28.10）", () => {
   Sim.campaign.setAdBudget(S, 0); const c0 = Sim.campaign.electionCost(S, "lower").cost;
   Sim.campaign.setAdBudget(S, 10000); assert.strictEqual(Sim.campaign.electionCost(S, "lower").cost - c0, 10000);
 });
+ok("政党交付金の分母（29.2）：要件を満たす党だけで割り、配分合計は総額と一致する", () => {
+  const S = Sim.state.newGame("center", { seed: 5 });
+  const total = () => S.order.reduce((a, id) => a + Sim.partyFinance.subsidyYear(S, id), 0);
+  assert.ok(Math.abs(total() - Data.TUNING.SUBSIDY_TOTAL) < 1e-6, `選挙記録がない開始直後も配分合計は総額315億円（${total()}万円）`);
+  assert.strictEqual(Sim.partyFinance.subsidyYear(S, "ind"), 0, "無所属・その他は受け取らない");
+  assert.strictEqual(Sim.partyFinance.subsidyYear(S, "mirai"), 0, "政党要件を満たさない党は受け取らない");
+  // 無所属・その他と要件を満たさない党の議員が増えても、自党の交付金は減らない（分母に入らない）
+  const before = Sim.partyFinance.subsidyYear(S);
+  S.parties.ind.lower += 100; S.parties.mirai.lower += 3; // mirai は4人・直近の比例得票率0.6%で、まだ要件を満たさない
+  assert.strictEqual(Sim.partyFinance.subsidyYear(S), before, "要件を満たさない党の議員数は分母に入らない");
+  // 選挙記録があるときも、無所属・その他と要件を満たさない党の得票は分母に入らない
+  const rec = kind => ({ kind, parties: Object.fromEntries(S.order.map(id => [id, { votesPr: 100, votesSmd: 50 }])) });
+  S.electionLog.push(rec("lower"), rec("upper"));
+  const withRec = Sim.partyFinance.subsidyYear(S);
+  for (const e of S.electionLog) for (const id of ["ind", "mirai", "okinawa"]) { e.parties[id].votesPr *= 100; e.parties[id].votesSmd *= 100; }
+  assert.strictEqual(Sim.partyFinance.subsidyYear(S), withRec, "要件を満たさない党の得票は分母に入らない");
+  assert.ok(Math.abs(total() - Data.TUNING.SUBSIDY_TOTAL) < 1e-6, `選挙記録があるときも配分合計は総額315億円（${total()}万円）`);
+});
 ok("制度の変更と選挙区（12.1）：選挙区の議席は定数どおり、配置は新しい区に付け替わる", () => {
   for (const k of Object.keys(Data.systemBills)) {
     const S = Sim.state.newGame("center", { seed: 7 });

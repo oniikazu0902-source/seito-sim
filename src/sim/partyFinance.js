@@ -21,13 +21,23 @@
   }
   const canPay = (S, amount) => P(S).funds + Math.max(0, limit(S) - P(S).loan) >= amount;
   function repay(S, amount) { const a = Math.min(amount ?? P(S).loan, P(S).loan, Math.max(0, P(S).funds)); P(S).loan -= a; P(S).funds -= a; return a; }
-  // 29.2 政党交付金（年額）
-  function subsidyYear(S) {
-    const me = S.parties.player; if (!meetsRequirement(S, me)) return 0;
-    const total = T().SUBSIDY_TOTAL, allMp = sum(Sim.state.alive(S).map(id => Sim.state.mpCount(S.parties[id]))) || 713;
-    const shareSeats = mps(S) / allMp;
+  // 29.2 政党交付金（年額）。分母は議員数割・得票数割とも、政党要件を満たす党だけの合計にし、
+  // 無所属・その他と要件を満たさない党の分を配り残さない（配分合計は総額と一致する）
+  function subsidyYear(S, id = "player") {
+    const eligible = Sim.state.alive(S).filter(x => !S.parties[x].independent && meetsRequirement(S, S.parties[x]));
+    if (!eligible.includes(id)) return 0;
+    const total = T().SUBSIDY_TOTAL, allMp = sum(eligible.map(x => Sim.state.mpCount(S.parties[x])));
+    const shareSeats = Sim.state.mpCount(S.parties[id]) / allMp;
     const lowerRec = [...S.electionLog].reverse().find(e => e.kind === "lower"), upperRec = [...S.electionLog].reverse().find(e => e.kind === "upper");
-    const share = rec => { if (!rec) return (me.lastPrShare || me.support) / 100; const tv = sum(Object.values(rec.parties).map(x => x.votesPr + x.votesSmd)) || 1; const r = rec.parties.player; return r ? (r.votesPr + r.votesSmd) / tv : 0; };
+    const share = rec => {
+      const votes = x => { const r = rec?.parties[x]; return r ? (r.votesPr || 0) + (r.votesSmd || 0) : 0; };
+      const tv = rec ? sum(eligible.map(votes)) : 0;
+      if (tv > 0) return votes(id) / tv;
+      // 選挙記録がない（または要件を満たす党の得票が記録にない）ときは、直近の比例得票率か支持率を
+      // 要件を満たす党の中で割合に直して代用する。それもなければ議員数の割合で分ける
+      const fallback = x => S.parties[x].lastPrShare || S.parties[x].support || 0, tf = sum(eligible.map(fallback));
+      return tf > 0 ? fallback(id) / tf : shareSeats;
+    };
     return total / 2 * shareSeats + total / 2 * (share(lowerRec) + share(upperRec)) / 2;
   }
   // 29.4 支部の段階：支部あたりの党員数で決まる。支部を増やすと1支部あたりの党員は減り、段階が下がることもある
