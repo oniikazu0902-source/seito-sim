@@ -44,8 +44,13 @@
   function round(s, et) {
     const polls = Sim.electionTurn.pollDistricts(s), range = Sim.electionTurn.seatRange(s);
     const count = l => polls.filter(p => p.status === l).length;
-    const shifts = (et.shifts || []).map(x => `${esc(x.id)}${x.v > 0 ? "（追い上げ）" : "（失速）"}`).join("、");
-    const rows = polls.slice(0, 30).map(p => `<tr><td>${esc(p.id)}</td><td>${esc(p.name)}</td><td><span class="fx ${TONE[p.status]}">${p.status}</span></td></tr>`).join("");
+    const nOf = f => polls.filter(f).length;
+    const arrow = { "追い上げ": "↑", "失速": "↓", "横ばい": "→" };
+    const rows = polls.slice(0, 30).map(p => `<tr><td><b>${esc(p.id)}</b><span class="sub">${esc(p.name)}</span></td>
+      <td class="rank">${p.rank}位／${p.seats}人区<span class="sub">${p.rank <= p.seats ? "当選圏" : "当選圏外"}</span></td>
+      <td><span class="fx ${p.certain ? "up" : TONE[p.status]}">${p.certain ? "確実視" : p.status}</span></td>
+      <td>${p.support}</td>
+      <td class="trend"><span class="fx ${p.trend === "追い上げ" ? "up" : p.trend === "失速" ? "down" : ""}">${p.trend} ${arrow[p.trend]}</span>${Math.abs(p.delta) >= .01 ? `<span class="sub">前局面比 ${p.delta > 0 ? "+" : ""}${Math.round(p.delta * 100)}%</span>` : ""}</td></tr>`).join("");
     const dOpts = UI.sheets.campaignDistricts().map(d => `<option value="${esc(d.id)}">${esc(d.id)}（${esc(d.label)}）</option>`).join("");
     const acts = ACTS.map(id => {
       const a = Sim.actions.byId(id), why = Sim.actions.lock(s, a, {});
@@ -55,9 +60,9 @@
     const next = et.phase < 3 ? `${Sim.electionTurn.PHASES[et.phase]}を終える →` : "投票日へ →";
     return `<div class="grid2 turn-grid">
       <div class="sec"><div class="sec-h"><h2>情勢調査（${Sim.electionTurn.PHASES[et.phase]}）</h2><span class="meta">予想 ${range.lo}〜${range.hi}議席</span></div>
-        <p class="note">優勢${count("優勢") + count("やや優勢")}・接戦${count("接戦")}・劣勢${count("やや劣勢") + count("劣勢")}。調査には誤差があり、終盤ほど小さくなる。</p>
-        ${shifts ? `<p>前の局面から情勢が動いた：${shifts}</p>` : ""}
-        <table class="ptable"><thead><tr><th>選挙区</th><th>候補</th><th>情勢</th></tr></thead><tbody>${rows || `<tr><td colspan="3">自党の候補がいない</td></tr>`}</tbody></table>
+        <p class="note"><b>確実視 ${nOf(p => p.certain)}人</b>・支持を固められていない ${nOf(p => p.support === "支持を固められていない")}人・追い上げ ${nOf(p => p.trend === "追い上げ")}人・失速 ${nOf(p => p.trend === "失速")}人（全${polls.length}人）。</p>
+        <p class="note">優勢${count("優勢") + count("やや優勢")}・接戦${count("接戦")}・劣勢${count("やや劣勢") + count("劣勢")}。確実視は当選ラインを2割以上上回る候補。調査には誤差があり、終盤ほど小さくなる。</p>
+        <table class="ptable poll"><thead><tr><th>選挙区・候補</th><th>何位／何人区</th><th>情勢</th><th>支持の広がり</th><th>動き</th></tr></thead><tbody>${rows || `<tr><td colspan="5">自党の候補がいない</td></tr>`}</tbody></table>
         ${polls.length > 30 ? `<p class="note">接戦に近い順に30区まで表示している。</p>` : ""}</div>
       <div class="sec"><div class="sec-h"><h2>選挙戦の行動</h2><span class="meta">選挙戦の点<span class="cp-pips">${[...Array(Sim.electionTurn.points(s))].map((_, i) => `<i class="${i < et.cp ? "on" : ""}"></i>`).join("")}</span></span></div>
         <p class="note">1つの行動に1点を使う。党首の遊説と応援演説は、1つの局面に1回まで。</p>${acts}</div></div>
