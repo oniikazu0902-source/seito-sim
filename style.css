@@ -654,3 +654,7 @@ details.dres summary{cursor:pointer}
 .focus-cost{text-align:right;white-space:nowrap}.focus-cost span{display:block;font-size:12px;color:var(--ink-2)}.focus-cost b{font-size:20px}
 .gtypes{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:8px 0}
 .subs .sub small{margin-left:6px;font-size:10.5px;opacity:.7}
+/* 23.15 配分の計算表：党の列を固定し、名簿不足で他党に回った商を示す */
+.ptable.alloc th:first-child,.ptable.alloc td:first-child{position:sticky;left:0;background:var(--paper-hi);z-index:1;box-shadow:1px 0 0 var(--paper-3)}
+.ptable.alloc tr.me td:first-child{background:#f3e3dc}
+.ptable.alloc td.short{color:var(--mute);text-decoration:line-through;background:repeating-linear-gradient(135deg,transparent 0 4px,rgba(29,27,23,.07) 4px 8px)}
