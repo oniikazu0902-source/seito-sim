@@ -52,6 +52,7 @@
     } },
     { id: "members", spec: "22.3", run: S => { P(S).members += Math.round(me(S).support * Sim.rng.range(S, 20, 70) * (1 + me(S).local.localPower / 200) * Sim.state.orgK(S, "OPEN_GROWTH")); } },
     { id: "partyFinance", spec: "29章", run: S => Sim.partyFinance.monthly(S) },
+    { id: "stronghold", spec: "22.7", run: S => Sim.stronghold.monthly(S) },
     { id: "playerSupport", spec: "5章", run: S => playerSupport(S) },
     { id: "bills", spec: "7.6, 9章", run: S => Sim.bills.advance(S) },
     { id: "indicators", spec: "15章", run: S => Sim.indicators.monthly(S) },
@@ -95,8 +96,9 @@
     if (m === 7 && y >= 2028 && (y - 2028) % 3 === 0) kinds.push("upper");
     if (Sim.local.isUnified(S)) kinds.push("local");
     if (S.schedule.nextBye === S.t) { kinds.push("bye"); S.schedule.nextBye = null; }
+    if (S.schedule.byeUpper?.at === S.t) kinds.push("byeUpper");
     if (!S.schedule.nextBye && [1, 7].includes(m) && S.t > tOf(2027, 10) && Sim.rng.chance(S, .3)) S.schedule.nextBye = S.t + 3;
-    S.lastResults = kinds.map(k => k === "lower" ? Sim.elections.lowerElection(S) : k === "upper" ? Sim.elections.upperElection(S) : k === "bye" ? Sim.elections.byeElection(S) : (Sim.local.unifiedElection(S), S.electionLog[S.electionLog.length - 1]));
+    S.lastResults = kinds.map(k => k === "lower" ? Sim.elections.lowerElection(S) : k === "upper" ? Sim.elections.upperElection(S) : k === "bye" ? Sim.elections.byeElection(S) : k === "byeUpper" ? Sim.elections.upperByeElection(S) : (Sim.local.unifiedElection(S), S.electionLog[S.electionLog.length - 1]));
   }
   // interactive のとき、国政選挙の投票の手前で止めて選挙ターン（28.9）を開く。止めたら false を返す。
   // interactive でない（自動で進める道具）ときは止めずに最後まで進める

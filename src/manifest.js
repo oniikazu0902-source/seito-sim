@@ -2,10 +2,10 @@
 const MANIFEST = [
   "core/namespace.js", "core/util.js", "core/rng.js", "core/cache.js",
   "data/tuning.js", "data/parties.js", "data/levers.js", "data/bills.js", "data/fiscal.js", "data/schedule.js", "data/districts.js", "data/names.js", "data/scenarios.js",
-  "sim/supporters.js", "sim/state.js", "sim/votes.js", "sim/bills.js", "sim/systems.js", "sim/stance.js", "sim/deals.js", "sim/elections.js", "sim/campaign.js",
+  "sim/supporters.js", "sim/state.js", "sim/votes.js", "sim/bills.js", "sim/systems.js", "sim/stance.js", "sim/deals.js", "sim/elections.js", "sim/campaign.js", "sim/stronghold.js",
   "sim/people.js", "sim/cabinet.js", "sim/budget.js", "sim/indicators.js", "sim/local.js", "sim/partyFinance.js", "sim/realign.js",
   "sim/constitution.js", "sim/schedule.js", "sim/review.js", "sim/events.js", "sim/actions.js", "sim/electionTurn.js", "sim/month.js",
 ];
 // 画面（ブラウザだけ）
-const UI_FILES = ["ui/text.js", "ui/common.js", "ui/setup.js", "ui/game.js", "ui/sheets.js", "ui/tabs.js", "ui/election.js", "ui/campaignTurn.js", "ui/app.js"];
+const UI_FILES = ["ui/text.js", "ui/common.js", "ui/setup.js", "ui/game.js", "ui/sheets.js", "ui/tabs.js", "ui/election.js", "ui/campaignTurn.js", "ui/stronghold.js", "ui/app.js"];
 if (typeof module !== "undefined") module.exports = MANIFEST;

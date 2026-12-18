@@ -36,6 +36,7 @@
       local: () => `統一地方選で県議${e.pref}人、市町村議${e.muni}人が当選した（改選前 県議${e.before.pref}・市町村議${e.before.muni}）。`,
     })[e.kind](),
     electionCost: (S, e) => `選挙の費用（供託金・公認料・広報費）として${UI.money(e.amount)}円を払った。`,
+    houseTransfer: (S, e) => `${e.name}が${e.from === "lower" ? "衆院" : "参院"}議員を辞職し、${e.to === "lower" ? "衆院" : "参院"}選の候補者になった。空席は${e.vacancy}で埋める。`,
     pact: (S, e) => `${ps(S, e.party)}と選挙協力で合意した。互いに${e.n}の選挙区で候補を降ろす。`,
     defection: (S, e) => `「${e.name}」の採決で、自党の${e.n}人が造反した。結束が下がった。`,
     partySplit: (S, e) => `結束が崩れ、自党の議員${e.n}人が離党した。`,

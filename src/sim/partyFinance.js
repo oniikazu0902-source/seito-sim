@@ -44,6 +44,7 @@
       branches: p.branches * branchTier(S).cost * Sim.state.orgK(S, "OPEN_BRANCH_COST"),
       candidates: p.candidateList.length * t.CANDIDATE_UPKEEP,
       thinkTank: p.thinkTank ? 300 : 0,
+      focus: Sim.stronghold.focusCost(S), // 22.7 重点地域の活動費
       interest: grace(S) ? 0 : p.loan * .01,
     };
   }
@@ -74,7 +75,7 @@
   // 29.6 資金が足りないとき：accept=支部を減らす、false=候補者を減らす
   function respondShortfall(S, o, accept) {
     const p = P(S);
-    if (accept && p.branches > 1) p.branches--;
+    if (accept && p.branches > 1) Sim.stronghold.removeBranch(S);
     else if (p.candidateList.length) p.candidateList.pop();
     if (p.funds < 0) { p.funds = 0; }
     return true;
