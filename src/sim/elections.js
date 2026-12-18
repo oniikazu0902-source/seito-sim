@@ -77,6 +77,13 @@
   const strength = (S, p, d) => Math.max(.01, p.support) * regional(p.id, d) * localMult(p) * base(p, d) * smdFactor(p.id);
 
   // 12.4 各党が候補者を立てる選挙区（他党）。同じ連立・統一会派の党は同じ選挙区に立てない
+  // 比較第一党（衆院の議席が最も多い党）と野党第一党（与党を除いて最も多い党）。自党は含めない
+  function bigTwo(S) {
+    const all = Sim.state.alive(S).filter(id => !S.parties[id].independent), gov = S.government?.coalition || [];
+    const by = list => [...list].sort((a, b) => S.parties[b].lower - S.parties[a].lower)[0];
+    const first = by(all), opp = by(all.filter(id => !gov.includes(id) && id !== first));
+    return [first, opp].filter(id => id && id !== "player");
+  }
   function rivalCandidacy(S, districts) {
     const out = {}, gov = S.government, L = S.lowerSystem;
     const ids = Sim.state.rivals(S);
@@ -91,9 +98,12 @@
     };
     const taken = {}; // districtId -> [party] の重複を避ける
     const sorted = [...ids].sort((a, b) => S.parties[a].smdCandidates - S.parties[b].smdCandidates); // 小さい党から地盤を取る
+    // 12.4 比較第一党と野党第一党は、ほぼすべての区に立てる（連立・会派の仲間が立てた区は除く）。
+    // ほかの党は、党ごとの擁立数だけ、自党が強い区から立てる。小さい党から先に地盤を取る
+    const big = bigTwo(S);
     for (const id of sorted) {
       const p = S.parties[id];
-      let n = Math.round(p.smdCandidates * scale * (S.schedule.wind > 0 ? 1.05 : 1));
+      let n = big.includes(id) ? districts.length : Math.round(p.smdCandidates * scale * (S.schedule.wind > 0 ? 1.05 : 1));
       const al = allies(id);
       const ranked = districts.map(d => ({ d, s: strength(S, p, d) })).sort((a, b) => b.s - a.s);
       out[id] = new Set();
@@ -102,21 +112,6 @@
         if ((taken[d.id] || []).some(x => al.has(x)) && d.seats === 1) continue;
         out[id].add(d.id); (taken[d.id] = taken[d.id] || []).push(id); n--;
       }
-    }
-    // 12.4 どの選挙区にも、他党の候補を少なくとも（定数＋1）人立てる。足りない区には、その区で強い党から、
-    // すでに立てている党の連立・会派の仲間を除いて足す（無投票や、自党だけが立つ区をなくす）
-    for (const d of districts) {
-      const need = (d.seats || 1) + 1;
-      let list = taken[d.id] || [];
-      if (list.length >= need) continue;
-      const ranked = ids.map(id => ({ id, s: strength(S, S.parties[id], d) })).sort((a, b) => b.s - a.s);
-      for (const { id } of ranked) {
-        if (list.length >= need) break;
-        if (list.includes(id) || list.some(x => allies(id).has(x))) continue;
-        out[id].add(d.id); list = taken[d.id] = [...list, id];
-      }
-      // 仲間を除くと足りないときは、仲間でも立てる
-      for (const { id } of ranked) { if (list.length >= need) break; if (!list.includes(id)) { out[id].add(d.id); list = taken[d.id] = [...list, id]; } }
     }
     return out;
   }
@@ -365,19 +360,15 @@
       const keys = Object.keys(shares), alloc = allocate(keys.map(k => shares[k]), U.system === "stateGov" ? 94 : U.districtSeats || 74, "dhondt");
       keys.forEach((k, i) => res.parties[k].smd += alloc[i]);
     } else {
+      const big = bigTwo(S);
       for (const d of upperDistricts(S)) {
         const cands = [];
         for (const id of Sim.state.rivals(S)) {
           const p = S.parties[id];
           const share = strength(S, p, d) / sum(ids.map(x => strength(S, S.parties[x], d)));
-          const n = Math.min(d.seats, Math.max(share * d.seats * 1.3 >= .35 ? 1 : 0, Math.round(share * d.seats * 1.2)));
+          // 比較第一党と野党第一党は、どの区にも1人以上立てる
+          const n = Math.min(d.seats, Math.max(share * d.seats * 1.3 >= .35 || big.includes(id) ? 1 : 0, Math.round(share * d.seats * 1.2)));
           for (let k = 0; k < n; k++) cands.push({ party: id, name: fakeName(`u${d.id}:${id}:${k}:${S.t}`), split: n, quality: 1 });
-        }
-        // 19章 他党の候補が（改選数＋1）人に足りない区は、その区で強い党から足す
-        if (cands.length < d.seats + 1) {
-          const have = new Set(cands.map(c => c.party));
-          const ranked = Sim.state.rivals(S).filter(id => !have.has(id)).sort((a, b) => strength(S, S.parties[b], d) - strength(S, S.parties[a], d));
-          for (const id of ranked) { if (cands.length >= d.seats + 1) break; cands.push({ party: id, name: fakeName(`u${d.id}:${id}:0:${S.t}`), split: 1, quality: 1 }); }
         }
         const mine = placement[d.id] || [];
         for (const c of mine) cands.push({ party: "player", name: c.name, personId: c.id, quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), split: mine.length });
@@ -514,5 +505,5 @@
   }
   function forecastUpper(S) { return Sim.cache.get(S, "forecastUpper", () => { const res = computeUpper(S, { dry: true }); return { seats: res.parties.player.smd + res.parties.player.pr, res }; }); }
 
-  Sim.elections = { buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, byePlan, initDistricts, forecastLower, forecastUpper, allocate, record, fakeName, strength, regional };
+  Sim.elections = { bigTwo, buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, byePlan, initDistricts, forecastLower, forecastUpper, allocate, record, fakeName, strength, regional };
 })();
