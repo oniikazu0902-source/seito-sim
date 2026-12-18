@@ -52,6 +52,9 @@
     const m = makePerson(S, { avg: o.avg ?? 5, ...o });
     m.house = o.house; m.seatType = o.seatType || "smd"; m.upperCohort = o.upperCohort || null; m.terms = o.terms ?? 1;
     if (o.district) m.district = o.district;
+    // 比例議員はブロックを持つ。持たないと次の衆院選で名簿に載らず消える
+    if (o.prBlock) m.prBlock = o.prBlock;
+    else if (m.house === "lower" && m.seatType === "pr") m.prBlock = (Data.prefTable.find(([name]) => name === m.home) || [])[2] || null;
     P(S).legislators.push(m); return m;
   }
   // 26.2 開始時の議員（新党結成モード）
@@ -81,6 +84,13 @@
       if (list.length > want) {
         const drop = [...list].sort((a, b) => a.loyalty - b.loyalty).slice(0, list.length - want);
         P(S).legislators = P(S).legislators.filter(m => !drop.includes(m));
+        // 議席より議員が多い分は、消さずに元職の候補者にする
+        for (const m of drop) if (!P(S).candidateList.some(c => c.id === m.id)) {
+          m.post = null; m.origin = "former";
+          delete m.house; delete m.seatType; delete m.upperCohort;
+          m.district = null; m.prBlock = null; m.upperDistrict = null; m.upperPr = false;
+          P(S).candidateList.push(m);
+        }
       }
     };
     fix("lower", null, me.lower); fix("upper", "A", me.upperA); fix("upper", "B", me.upperB);

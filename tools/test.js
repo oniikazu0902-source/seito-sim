@@ -389,6 +389,43 @@ ok("落選した議員は元職の候補者になり、配置を外せる（28.2
   const st = Sim.state.migrate(old).state;
   assert.ok(!st.player.candidateList[0].house, "前の版の保存データの候補者から議員の印を消す");
 });
+ok("比例現職が名簿から消えない（28.4、28.8）", () => {
+  const listedIn = (S, id) => Object.keys(Data.blocks).flatMap(b => Sim.campaign.prListView(S, b, []).filter(e => e.id === id).map(e => b));
+  // 重複立候補で比例復活した現職は、当選したブロックを持ち、選挙区を外しても単独で名簿に残る
+  const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 25;
+  Sim.campaign.autoPlace(S); Sim.elections.lowerElection(S);
+  const dual = S.player.legislators.find(m => m.house === "lower" && m.seatType === "pr" && m.district);
+  assert.ok(dual && dual.prBlock, "重複で復活した比例現職がブロックを持つ");
+  assert.ok(Sim.campaign.unplace(S, dual.id));
+  assert.strictEqual(JSON.stringify(listedIn(S, dual.id)), JSON.stringify([dual.prBlock]), "選挙区を外しても比例名簿に残る");
+  // 古い保存データの、ブロックを持たない比例現職も地元のブロックの名簿に入る
+  dual.prBlock = null;
+  assert.strictEqual(listedIn(S, dual.id).length, 1, "ブロックを持たない比例現職も1つの名簿に入る");
+  // 別のブロックに残った古い名簿の記載では二重に載らない（選挙区と比例の二重当選を防ぐ）
+  const S2 = Sim.state.newGame("center", { seed: 1 }); S2.parties.player.support = 25;
+  const cand = S2.player.candidateList[0];
+  Sim.campaign.setPr(S2, "kitakanto", cand.id, 1);
+  Sim.campaign.place(S2, cand.id, "広島6");
+  const fc = Sim.elections.forecastLower(S2).res;
+  const lists = fc.blocks.flatMap(b => Sim.campaign.prListView(S2, b.id, fc.districts).filter(e => e.id === cand.id).map(e => b.id));
+  assert.strictEqual(JSON.stringify(lists), JSON.stringify(["chugoku"]), "名簿は立てる選挙区のブロックだけに載る");
+  const distWon = fc.districts.flatMap(d => d.candidates.filter(c => c.party === "player" && c.won).map(c => c.personId));
+  const prWon = fc.blocks.flatMap(b => b.parties.player.electedIds);
+  assert.ok(!prWon.some(id => distWon.includes(id)), "選挙区の当選者が比例でも当選しない");
+  assert.strictEqual(new Set(prWon).size, prWon.length, "比例の当選者が重ならない");
+  // 議席に合わせて補われた比例議員もブロックを持つ
+  const S3 = Sim.state.newGame("center", { seed: 1 });
+  S3.parties.player.lower += 2; Sim.people.syncCount(S3);
+  const fill = S3.player.legislators.filter(m => m.house === "lower" && m.seatType === "pr" && !m.district);
+  assert.ok(fill.every(m => listedIn(S3, m.id).length === 1), "補われた比例議員も名簿に入る");
+  // 参院の比例現職は名簿に入り、選挙のあとも比例・選挙区の別が残る
+  const S4 = Sim.state.newGame("center", { seed: 1 }); S4.parties.player.support = 25;
+  const up = S4.player.legislators.find(m => m.house === "upper" && m.seatType === "pr");
+  assert.ok(Sim.campaign.upperPrList(S4).some(c => c.id === up.id), "参院の比例現職が名簿に入る");
+  Sim.elections.upperElection(S4);
+  const upAfter = S4.player.legislators.find(m => m.id === up.id);
+  assert.ok(upAfter && upAfter.seatType === "pr" && !upAfter.upperDistrict, "参院選のあとも比例現職として残る");
+});
 ok("比例名簿の人気が比例得票に効く（28.4）", () => {
   const B = Sim.campaign.prPopularityBonus;
   assert.ok(Math.abs(B([{ popularity: 90 }]) - .064) < 1e-9, "人気90が1人で+6.4%");
