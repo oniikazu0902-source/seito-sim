@@ -940,3 +940,18 @@ ok("リスト選択は自前のドロップダウンで出す（23章）", () =>
   const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
   assert.ok(css.includes(".csel-list") && !/(?<![-\w])select(?![-\w])/.test(css), "ドロップダウンの見た目があり、select の指定が残っていない");
 });
+
+ok("選挙の名前は衆院選・参院選・補欠選挙で出す（23章）", () => {
+  const fs = require("fs"), path = require("path");
+  const read = p => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
+  const game = read("src/ui/game.js");
+  assert.ok(game.includes('lower: "衆院選", upper: "参院選"') && game.includes('bye: "補欠選挙"'), "年表の旗は衆院選・参院選・補欠選挙");
+  const election = read("src/ui/election.js");
+  assert.ok(election.includes('lower: "衆院選", upper: "参院選"') && election.includes('bye: "補欠選挙"'), "結果画面も同じ形");
+  for (const dir of ["src/ui", "src/sim", "src/data"]) {
+    for (const f of fs.readdirSync(path.join(__dirname, "..", dir)).filter(f => f.endsWith(".js"))) {
+      const src = read(path.join(dir, f)).replace(/\/\/.*$/gm, "");
+      assert.ok(!src.includes('"補選"') && !src.includes("総選挙") && !src.includes("通常選挙"), `${dir}/${f} に短い形や別の名前が残っていない`);
+    }
+  }
+});

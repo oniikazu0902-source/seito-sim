@@ -18,7 +18,7 @@
   function timeline() {
     const s = S(), N = 36, list = Sim.schedule.upcoming(s, N - 1);
     const cells = [...Array(N)].map((_, i) => `<i class="${i === 0 ? "now" : ""} ${s.schedule.wind && s.schedule.lowerElection - s.t >= i ? "dissolve" : ""}" title="${Sim.util.dateText(s.t + i)}"></i>`).join("");
-    const tag = { lower: "衆院選", upper: "参院選", local: "統一地方選", bye: "補選", governor: "知事選", referendum: "国民投票", court: "判決" };
+    const tag = { lower: "衆院選", upper: "参院選", local: "統一地方選", bye: "補欠選挙", governor: "知事選", referendum: "国民投票", court: "判決" };
     let lastX = -99, lane = 0;
     const big = list.filter(e => ["lower", "upper", "local", "bye", "referendum"].includes(e.kind));
     const flags = big.map(e => {
