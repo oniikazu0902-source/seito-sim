@@ -507,23 +507,40 @@ details.dres summary{cursor:pointer}
 /* 23.13 擁立状況 */
 .view-sw{margin-top:14px}
 .slate-sum td:nth-child(2){white-space:nowrap}
-.slate-bar{display:inline-block;width:120px;height:8px;background:var(--paper-2);margin-right:8px;vertical-align:middle}
+.slate-sum th,.slate-sum td{vertical-align:middle}
+.slate-bar{display:inline-block;width:min(120px,32vw);height:8px;background:var(--paper-2);margin-right:8px;vertical-align:middle}
 .slate-bar i{display:block;height:100%}
 .slate-filter{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:8px 0;font-size:13px}
-.slate th{text-align:left;white-space:nowrap;width:86px;font-weight:800}
+/* 列幅を固定し、全セルを上揃えにする。候補の札が何行に折り返しても、選挙区名・人数・操作ボタンの行がずれない */
+.slate{table-layout:fixed}
+.slate .slate-c-district{width:92px}
+.slate .slate-c-count{width:44px}
+.slate .slate-c-op{width:138px}
+.slate th,.slate td{vertical-align:top;box-sizing:border-box}
+.slate th{text-align:left;white-space:nowrap;font-weight:800}
 .slate th small{display:block;font-size:11px;color:var(--mute);font-weight:600}
-.slate td:nth-child(2){width:40px;color:var(--mute);font-size:12px}
+.slate td.slate-ncell{color:var(--mute);font-size:12px;white-space:nowrap}
 .slate tr.me th{color:var(--accent,#c8392b)}
-.slate .cands{display:flex;flex-wrap:wrap;gap:6px;text-align:left}
-.cand{display:inline-flex;align-items:baseline;gap:6px;border:1.5px solid var(--pc);border-left-width:6px;background:var(--paper-hi);padding:2px 8px 2px 6px;font-size:12.5px;line-height:1.5}
+/* 札の並びはセルの中の div で flex にする。td 自体を flex にすると表の行の高さ・縦位置が崩れる */
+.slate .cands{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start;text-align:left}
+.cand{display:inline-flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;border:1.5px solid var(--pc);border-left-width:6px;background:var(--paper-hi);padding:2px 8px 2px 6px;font-size:12.5px;line-height:1.5}
 .cand b{font-size:11px;color:var(--pc);filter:brightness(.8)}
 .cand em{font-style:normal;font-size:10.5px;background:var(--ink);color:var(--paper);padding:0 4px}
 .cand i{font-style:normal;font-size:10.5px;border:1px solid currentColor;padding:0 3px}
 .cand.mine{box-shadow:inset 0 0 0 1px var(--pc);font-weight:700}
 .cand.hit{outline:2px solid var(--ink)}
 .slate-sum td:nth-child(2){text-align:left}.slate-n{display:inline-block;min-width:34px;text-align:right;margin-right:8px}
-.slate-op{white-space:nowrap;text-align:right;width:1%}
+.slate-op{text-align:right}
+.slate-op .btn.sm{display:block;margin:0 0 4px auto;white-space:nowrap}
 .slate-op select{max-width:190px;font-size:12px}
+@media (max-width:760px){
+  .slate .slate-c-district{width:68px}
+  .slate .slate-c-count{width:36px}
+  .slate .slate-c-op{width:104px}
+  .slate th{font-size:12.5px}
+  .cand{font-size:12px;padding:1px 6px 1px 4px;gap:4px}
+  .slate-op .btn.sm{font-size:11px;padding:3px 5px}
+}
 .btn.sm{padding:3px 8px;font-size:12px;margin:0 0 3px 4px}
 .ad-row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:10px 0;font-size:13px}
 .ad-pick{font-weight:700}

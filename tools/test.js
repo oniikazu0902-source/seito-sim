@@ -420,3 +420,12 @@ ok("選対委員長の配置は乱数を使わず、当選見込みの合計が�
   Sim.cache.touch(S2);
   assert.ok(Sim.elections.forecastUpper(S2).res.parties.player.pr >= 4, "名簿不足で比例議席を失わない");
 });
+ok("擁立状況の行がずれない（23.13）", () => {
+  const fs = require("fs"), path = require("path");
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  assert.ok(!tabs.includes('<td class="cands">'), "候補の札の flex は td 自体ではなくセルの中の div に付ける");
+  assert.ok(tabs.includes('<div class="cands">'), "札の並びはセルの中の div");
+  assert.ok(/\.slate\{table-layout:fixed\}/.test(css), "列幅を固定する");
+  assert.ok(/\.slate th,\.slate td\{vertical-align:top/.test(css), "全セルを上揃えにする");
+});

@@ -170,7 +170,7 @@
       const list = [...d.candidates].sort((a, b) => b.votes - a.votes);
       const chips = list.map(c => `<span class="cand ${c.party === "player" ? "mine" : ""} ${pf && c.party === pf ? "hit" : ""}" style="--pc:${col(s, c.party)}"><b>${esc(sn(s, c.party))}</b>${esc(c.name)}${inc === c.party ? `<em>現</em>` : ""}${c.won ? `<i>優勢</i>` : ""}</span>`).join("");
       const mine = list.some(c => c.party === "player");
-      return `<tr class="${mine ? "me" : ""}"><th>${esc(d.id)}${d.seats > 1 ? `<small>定数${d.seats}</small>` : ""}</th><td>${list.length}人</td><td class="cands">${chips}</td><td class="slate-op">${slateOp(s, house, d, list, free)}</td></tr>`;
+      return `<tr class="${mine ? "me" : ""}"><th>${esc(d.id)}${d.seats > 1 ? `<small>定数${d.seats}</small>` : ""}</th><td class="slate-ncell">${list.length}人</td><td><div class="cands">${chips}</div></td><td class="slate-op">${slateOp(s, house, d, list, free)}</td></tr>`;
     }).join("");
     const parties = order.map(id => `<option value="${id}" ${pf === id ? "selected" : ""}>${esc(sn(s, id))}</option>`).join("");
     return `<div class="sec"><div class="sec-h"><h2>擁立状況</h2><span class="meta">${house === "lower" ? "衆院の選挙区" : "参院の選挙区（次の改選）"}・${total}区</span></div>
@@ -181,7 +181,7 @@
       ${house === "lower" ? `<div class="subs">${Object.entries(Data.blocks).map(([k, [n]]) => `<button class="sub" data-act="pickBlock" data-k="${k}" aria-pressed="${bk === k}">${n}</button>`).join("")}</div>` : ""}
       <div class="slate-filter"><label>党で絞る <select data-in="slateParty"><option value="">すべて</option>${parties}</select></label>
         <label><input type="checkbox" data-in="slateMine" ${onlyMe ? "checked" : ""}> 自党が立てている区だけ</label></div>
-      <table class="ptable slate"><tbody>${rows || `<tr><td>該当する選挙区がない</td></tr>`}</tbody></table>
+      <table class="ptable slate"><colgroup><col class="slate-c-district"><col class="slate-c-count"><col><col class="slate-c-op"></colgroup><tbody>${rows || `<tr><td colspan="4">該当する選挙区がない</td></tr>`}</tbody></table>
       <p class="note">候補は予想の得票の順に並べている。「現」は現職の党、「優勢」は乱数を除いた見込みで当選圏。</p></div>`;
   }
   // 28.10 広報費を選ぶ
