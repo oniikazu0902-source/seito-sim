@@ -259,16 +259,23 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   }
   // 23.10 地方
   function local() {
-    const s = S(), f = F(), c = Sim.local.caps(s), r = Sim.local.rates(s), me = s.parties.player;
+    const s = S(), f = F(), c = Sim.local.caps(s), me = s.parties.player;
     f.pref = f.pref ?? Math.min(c.pref, me.local.prefAssembly || Math.round(c.pref / 2)); f.muni = f.muni ?? Math.min(c.muni, me.local.muniAssembly || Math.round(c.muni / 2));
+    f.localFocus = f.localFocus ?? [...(s.player.localPlan?.focus || [])];
+    const ex = Sim.local.expected(s, +f.pref || 0, +f.muni || 0, f.localFocus), r = ex.rates;
+    // 重点地域の候補：地盤と支部のある県を先に並べる
+    const focusOpts = [...Data.prefTable].map(([x]) => x).sort((a, b) => ((s.player.prefBase?.[b] || 0) - (s.player.prefBase?.[a] || 0)) || ((s.player.branchPrefs?.[b] || 0) - (s.player.branchPrefs?.[a] || 0)) || (Data.prefPop[b] - Data.prefPop[a]));
     const nextU = Sim.schedule.nextUnified(s);
     const gov = []; for (let t = s.t; t <= s.t + 2; t++) for (const p of Sim.local.governorsAt(s, t)) gov.push({ p, t });
     const govRows = gov.map(({ p, t }) => `<tr><td>${esc(p)}（${Sim.util.dateText(t)}）</td><td>${(s.governors[p] || []).map(id => esc(sn(s, id))).join("・") || "無所属"}</td><td>${s.player.governorPlans[p] ? (s.player.governorPlans[p].mode === "own" ? "独自候補" : "相乗り") : `<button class="btn" data-act="govPlan" data-k="own" data-id="${esc(p)}">独自候補（${Math.round(Sim.local.ownChance(s, p) * 100)}%・3,000万円）</button> <button class="btn" data-act="govPlan" data-k="ride" data-id="${esc(p)}">相乗り（${Math.round(Sim.local.rideChance(s, p) * 100)}%・500万円）</button>`}</td></tr>`).join("");
     const body = `<div class="sec"><div class="sec-h"><h3>統一地方選（${Sim.util.dateText(nextU)}）</h3></div>
       ${nextU - s.t <= 2 ? `<div class="fields"><div class="field"><label>県議の擁立（上限${c.pref}、当選率${Math.round(r.pref * 100)}%）</label><input type="number" min="0" max="${c.pref}" value="${f.pref}" data-f="pref"></div>
       <div class="field"><label>市町村議の擁立（上限${c.muni}、当選率${Math.round(r.muni * 100)}%）</label><input type="number" min="0" max="${c.muni}" value="${f.muni}" data-f="muni"></div></div>
-      <p>見込み：県議約${Math.round(f.pref * r.pref)}人、市町村議約${Math.round(f.muni * r.muni)}人。費用 ${money(Math.max(0, f.pref - (s.player.localPlan?.pref || 0)) * 100 + Math.max(0, f.muni - (s.player.localPlan?.muni || 0)) * 30)}円。</p>
-      <button class="btn primary" data-act="localGo">擁立数を決める（行動枠1）</button>` : `<p class="note">2か月前から擁立数を決められる。</p>`}</div>
+      <div class="field"><label>重点地域（最大${Sim.local.LOCAL_FOCUS_MAX}県、選ばなければ全国に薄く立てる）</label>
+      <p class="note">候補者を重点県へ集中させると、地盤の高い県ほど当選率が上がり、当選した地方議員がその県の地盤を押し上げる。重点県の定数の目安（県議約${ex.list.length ? ex.capPref : "—"}人・市町村議約${ex.list.length ? ex.capMuni : "—"}人）を超えて立てた分は薄まる。</p>
+      <div class="optlist">${focusOpts.map(x => `<label class="opt"><input type="checkbox" data-f="localFocus" value="${esc(x)}" ${f.localFocus.includes(x) ? "checked" : ""}> ${esc(x)}<small>地盤${Math.round(s.player.prefBase?.[x] || 0)}・支部${s.player.branchPrefs?.[x] || 0}</small></label>`).join("")}</div></div>
+      <p>見込み：県議約${Math.round(ex.prefWin)}人、市町村議約${Math.round(ex.muniWin)}人${ex.list.length ? `（重点：${ex.list.map(esc).join("・")}、当選率 県議${Math.round(r.pref * 100)}%・市町村議${Math.round(r.muni * 100)}%）` : ""}。費用 ${money(Math.max(0, f.pref - (s.player.localPlan?.pref || 0)) * 100 + Math.max(0, f.muni - (s.player.localPlan?.muni || 0)) * 30)}円。</p>
+      <button class="btn primary" data-act="localGo">擁立数と重点地域を決める（行動枠1）</button>` : `<p class="note">2か月前から擁立数を決められる。</p>`}</div>
      <div class="sec"><div class="sec-h"><h3>2か月以内の知事選</h3></div>${govRows ? `<table class="ptable"><thead><tr><th>都道府県</th><th>現職の推薦</th><th>自党</th></tr></thead><tbody>${govRows}</tbody></table>` : `<p class="note">ない。</p>`}</div>`;
     return shell("地方選挙", body, "", true);
   }
@@ -307,7 +314,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   function onInput(t) {
     const k = t.dataset.f; if (!k || !V.sheet) return false;
     const f = F();
-    if (k === "inv" || k === "members" || k === "negTypes") { const set = new Set(f[k] || []); if (t.checked) set.add(t.value); else set.delete(t.value); f[k] = [...set]; }
+    if (k === "inv" || k === "members" || k === "negTypes" || k === "localFocus") { const set = new Set(f[k] || []); if (t.checked) set.add(t.value); else set.delete(t.value); f[k] = [...set].slice(0, k === "localFocus" ? Sim.local.LOCAL_FOCUS_MAX : undefined); }
     else if (k === "want" || k === "ag") f[k] = [...t.selectedOptions].map(o => o.value).slice(0, k === "ag" ? 3 : 18);
     else if (k === "outside" || k === "threat") f[k] = t.checked;
     else if (k.startsWith("b-")) { f.d[k.slice(2)] = +t.value; }
@@ -341,7 +348,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     manifestoGo() { UI.game.exec("reviseManifesto", { _fromSheet: true, axes: [...F().mf] }); V.sheet = null; UI.c.draw(); },
     budgetGo() { UI.game.exec("budget", { _fromSheet: true, draft: F().d }); V.sheet = null; UI.c.draw(); },
     offGo() { UI.game.exec("officers", { _fromSheet: true, plan: F().plan }); V.sheet = null; UI.c.draw(); },
-    localGo() { const f = F(); UI.game.exec("localPlan", { _fromSheet: true, pref: +(document.querySelector('[data-f="pref"]')?.value ?? f.pref), muni: +(document.querySelector('[data-f="muni"]')?.value ?? f.muni) }); V.sheet = null; UI.c.draw(); },
+    localGo() { const f = F(); UI.game.exec("localPlan", { _fromSheet: true, pref: +(document.querySelector('[data-f="pref"]')?.value ?? f.pref), muni: +(document.querySelector('[data-f="muni"]')?.value ?? f.muni), focus: f.localFocus || [] }); V.sheet = null; UI.c.draw(); },
     govPlan(d) { UI.game.exec("governor", { _fromSheet: true, pref: d.id, mode: d.k }); V.sheet = { kind: "local" }; UI.c.draw(); },
     demandGo() { const f = F(); UI.game.exec("demand", { _fromSheet: true, kind: f.kind, lever: f.lever, target: +f.target, cat: f.cat, pct: 2, threat: !!f.threat, value: "no" }); V.sheet = null; UI.c.draw(); },
     talksAccept() { const s = S(); const n = s.log.length; Sim.cabinet.acceptOffer(s); done(UI.text.lines(s, s.log.slice(n)), "連立交渉"); if (s.cabinetDraft) { V.sheet = { kind: "cabinet" }; UI.c.draw(); } },

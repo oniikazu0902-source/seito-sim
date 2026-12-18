@@ -201,34 +201,6 @@
     const l = P(S).prList; for (const k of Object.keys(l)) l[k] = l[k].filter(e => e.id !== personId);
     if (block) (l[block] = l[block] || []).push({ id: personId, rank: rank || 1 });
   }
-
-  // 28.11 衆参の鞍替え：現職が辞職して相手の院の候補者になる
-  function transferHouse(S, personId) { Sim.cache.touch(S);
-    const m = P(S).legislators.find(x => x.id === personId); if (!m) return { ok: false, reason: "現職ではない" };
-    const from = m.house, to = from === "lower" ? "upper" : "lower", me = S.parties.player;
-    P(S).legislators = P(S).legislators.filter(x => x !== m);
-    for (const [k, id] of Object.entries(P(S).officers)) if (id === m.id) delete P(S).officers[k];
-    let vacancy = "繰り上げ";
-    if (m.seatType === "pr") {
-      // 比例は繰り上げで議席を保つ
-      const fill = Sim.people.addLegislator(S, { house: from, seatType: "pr", upperCohort: m.upperCohort, terms: 1 });
-      if (from === "lower") fill.prBlock = m.prBlock;
-    } else if (from === "lower") {
-      me.lower--; me.lowerSmd = Math.max(0, me.lowerSmd - 1);
-      if (m.district) { delete S.districtState[m.district]; S.schedule.byeDistrict = m.district; }
-      if (!S.schedule.nextBye || S.schedule.nextBye > S.t + 3) S.schedule.nextBye = S.t + 3;
-      vacancy = "補欠選挙";
-    } else {
-      const key = m.upperCohort === "A" ? "upperA" : "upperB"; me[key]--;
-      S.schedule.byeUpper = { district: m.upperDistrict, cohort: m.upperCohort, at: S.t + 3 };
-      vacancy = "補欠選挙";
-    }
-    Object.assign(m, { house: null, seatType: null, upperCohort: null, district: null, upperDistrict: null, upperPr: false, prBlock: null, post: null, origin: "former", transferTo: to });
-    P(S).candidateList.push(m);
-    S.log.push({ type: "houseTransfer", name: m.name, from, to, vacancy });
-    Sim.people.syncCount(S);
-    return { ok: true, from, to, vacancy };
-  }
   // 28.7 選挙対策委員長に任せる
   function autoPlace(S) { Sim.cache.touch(S);
     const ec = Sim.people.officer(S, "ec"); if (!ec) return { ok: false, reason: "選挙対策委員長がいない" };
@@ -317,5 +289,5 @@
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
     for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
   }
-  Sim.campaign = { readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, transferHouse, boost, personById, cap };
+  Sim.campaign = { readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, boost, personById, cap };
 })();

@@ -66,28 +66,49 @@
   // 22.4 統一地方選
   const isUnified = S => { const d = ym(S.t); return d.m === 4 && (d.y - 2027) % 4 === 0 && d.y >= 2027; };
   function caps(S) { return { pref: S.player.branches * 8, muni: Math.floor(S.player.branches * 30 + S.player.members / (Sim.state.isOpen(S) ? Data.TUNING.OPEN_LOCAL_CAP : 300)) }; }
-  function rates(S) {
+  // 22.4 擁立の重点地域：統一地方選で候補者を集中させる都道府県（最大3県）。
+  // 全国に薄く立てる代わりに重点県へ寄せるので、当選率は重点県の地盤（22.7）に応じて上がり、
+  // 当選した地方議員はその県の地盤を押し上げる。重点県の定数を超えて立てた分は薄まる。
+  const LOCAL_FOCUS_MAX = 3;
+  const cleanFocus = list => [...new Set((list || []).filter(x => Data.prefTable.some(r => r[0] === x)))].slice(0, LOCAL_FOCUS_MAX);
+  function focusInfo(S, focus) {
+    const list = cleanFocus(focus);
+    const avgBase = list.length ? sum(list.map(x => S.player.prefBase?.[x] || 0)) / list.length : 0;
+    const pop = sum(list.map(x => Data.prefPop[x] || 0)), totalPop = sum(Object.values(Data.prefPop));
+    // 重点県で受け止められる擁立数の目安（県議・市町村議の定数の人口比の6割）
+    const capPref = list.length ? sum(list.map(x => Math.max(8, Math.round(Data.LOCAL_TOTAL.pref * (Data.prefPop[x] || 0) / totalPop * .6)))) : Infinity;
+    const capMuni = list.length ? sum(list.map(x => Math.max(30, Math.round(Data.LOCAL_TOTAL.muni * (Data.prefPop[x] || 0) / totalPop * .6)))) : Infinity;
+    return { list, avgBase, pop, capPref, capMuni, mult: list.length ? 1 + .18 / Math.sqrt(list.length) * (.6 + avgBase / 125) : 1 };
+  }
+  function rates(S, focus) {
     const me = S.parties.player, P = S.player, lp = me.local.localPower;
     const perBranch = P.members / Math.max(1, P.branches);
     const weak = (perBranch < 500 ? .8 : 1) * Sim.state.orgK(S, "OPEN_LOCAL_RATE"); // 22.6、5章 組織の形
     const add = Sim.supporters.mobilization(S) * .0005; // 4.8 基盤の動員力
+    const mult = focusInfo(S, focus === undefined ? P.localPlan?.focus : focus).mult;
     return {
-      pref: clamp(.15 + me.support * .04 + lp / 250 + perBranch / 20000 + add, .05, .85) * weak,
-      muni: clamp(.30 + me.support * .03 + lp / 300 + add, .10, .90) * weak,
+      pref: clamp(clamp(.15 + me.support * .04 + lp / 250 + perBranch / 20000 + add, .05, .85) * mult, .05, .90) * weak,
+      muni: clamp(clamp(.30 + me.support * .03 + lp / 300 + add, .10, .90) * mult, .10, .95) * weak,
     };
   }
-  function planLocal(S, pref, muni) {
+  // 擁立数と重点地域から、当選の見込みを求める。重点県の定数の目安を超えた分は当選率が3割に薄まる
+  function expected(S, pref, muni, focus) {
+    const info = focusInfo(S, focus), r = rates(S, info.list);
+    const win = (n, cap, rate) => Math.min(n, cap) * rate + Math.max(0, n - cap) * rate * .3;
+    return { ...info, rates: r, prefWin: win(pref, info.capPref, r.pref), muniWin: win(muni, info.capMuni, r.muni) };
+  }
+  function planLocal(S, pref, muni, focus) {
     const c = caps(S); pref = clamp(Math.round(pref), 0, c.pref); muni = clamp(Math.round(muni), 0, c.muni);
     const prev = S.player.localPlan || { pref: 0, muni: 0 };
     const cost = Math.max(0, pref - prev.pref) * 100 + Math.max(0, muni - prev.muni) * 30;
     if (!Sim.partyFinance.canPay(S, cost)) return { ok: false, reason: "資金が足りない" };
     Sim.partyFinance.spend(S, cost, "local");
-    S.player.localPlan = { pref, muni };
+    S.player.localPlan = { pref, muni, focus: cleanFocus(focus === undefined ? prev.focus : focus) };
     return { ok: true, cost };
   }
   function unifiedElection(S) {
-    const me = S.parties.player, plan = S.player.localPlan || { pref: 0, muni: 0 }, r = rates(S);
-    const pref = Math.round(plan.pref * r.pref * Sim.rng.range(S, .85, 1.1)), muni = Math.round(plan.muni * r.muni * Sim.rng.range(S, .85, 1.1));
+    const me = S.parties.player, plan = S.player.localPlan || { pref: 0, muni: 0, focus: [] }, ex = expected(S, plan.pref, plan.muni, plan.focus);
+    const pref = Math.round(ex.prefWin * Sim.rng.range(S, .85, 1.1)), muni = Math.round(ex.muniWin * Sim.rng.range(S, .85, 1.1));
     const before = { pref: me.local.prefAssembly, muni: me.local.muniAssembly };
     me.local.prefAssembly = pref; me.local.muniAssembly = muni;
     // 他党：改選分（約3割）を支持率と地方組織で配り直す
@@ -101,15 +122,22 @@
       ids.forEach((id, i) => { const p = S.parties[id]; p.local[key] = Math.max(0, Math.round((p.local[key] / cur * rest) * .7 + rest * .3 * w[i] / tw)); });
     }
     S.player.localPlan = null;
+    // 重点県で当選した地方議員は、その県の地盤（22.7）を押し上げる
+    if (ex.list.length && (pref || muni)) {
+      const gain = clamp((pref + muni / 8) / ex.list.length * .25, 0, 12);
+      S.player.prefBase = S.player.prefBase || {};
+      for (const x of ex.list) S.player.prefBase[x] = clamp((S.player.prefBase[x] || 0) + gain, 0, 100);
+      Sim.cache.touch(S);
+    }
     me.support += .3;
     S.electionLog.push({ kind: "local", t: S.t, pref, muni, before, plan, parties: Object.fromEntries(Sim.state.alive(S).map(id => [id, { pref: S.parties[id].local.prefAssembly, muni: S.parties[id].local.muniAssembly }])) });
-    S.log.push({ type: "election", kind: "local", pref, muni, before });
+    S.log.push({ type: "election", kind: "local", pref, muni, before, focus: ex.list });
   }
   function monthly(S) {
     for (const id of Sim.state.alive(S)) S.parties[id].local.localPower = powerOf(S, S.parties[id]);
     mayorsMonthly(S);
     governorElections(S);
   }
-  Sim.local = { powerOf, initGovernors, syncGovernorCounts, governorsAt, ownChance, rideChance, planGovernor, upcomingGovernorT, isUnified, caps, rates, planLocal, unifiedElection, monthly };
+  Sim.local = { powerOf, initGovernors, syncGovernorCounts, governorsAt, ownChance, rideChance, planGovernor, upcomingGovernorT, isUnified, caps, rates, expected, focusInfo, cleanFocus, LOCAL_FOCUS_MAX, planLocal, unifiedElection, monthly };
   void tOf;
 })();

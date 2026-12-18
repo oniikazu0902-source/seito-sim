@@ -154,6 +154,27 @@ ok("基盤の近さと反発、動員力（4.8）", () => {
   const youth = Sim.state.newGame("africa", { seed: 1 });
   assert.ok(Sim.supporters.segmentBonus(youth, "18〜29歳") > 0 && Sim.supporters.segmentBonus(youth, "75歳以上") === 0, "若年ネットは若い年代に上乗せ");
 });
+ok("統一地方選の擁立の重点地域（22.4）", () => {
+  const S = Sim.state.newGame("minsha", { seed: 1 });
+  S.player.prefBase = { "大阪府": 60, "鳥取県": 0 };
+  // 重点県を選ぶと当選率が上がり、地盤の高い県ほど上がる。県を増やすと集中の効果は薄まる
+  assert.ok(Sim.local.rates(S, ["大阪府"]).pref > Sim.local.rates(S, []).pref, "重点地域で当選率が上がる");
+  assert.ok(Sim.local.rates(S, ["大阪府"]).pref > Sim.local.rates(S, ["鳥取県"]).pref, "地盤の高い県ほど効く");
+  assert.ok(Sim.local.rates(S, ["大阪府"]).pref > Sim.local.rates(S, ["大阪府", "兵庫県", "京都府"]).pref, "重点県が多いほど集中は薄まる");
+  // 最大3県まで、実在しない県は落とす
+  assert.strictEqual(JSON.stringify(Sim.local.cleanFocus(["大阪府", "兵庫県", "京都府", "奈良県", "存在しない県", "大阪府"])), JSON.stringify(["大阪府", "兵庫県", "京都府"]));
+  // 小さい県の定数の目安を超えて立てた分は薄まる
+  const ex = Sim.local.expected(S, 100, 0, ["鳥取県"]);
+  assert.ok(ex.prefWin < 100 * ex.rates.pref, "定数の目安を超えた分は薄まる");
+  // 擁立計画に重点地域が入り、選挙のあと重点県の地盤が上がる
+  S.player.funds = 100000;
+  assert.ok(Sim.local.planLocal(S, 20, 60, ["大阪府"]).ok);
+  assert.strictEqual(JSON.stringify(S.player.localPlan.focus), JSON.stringify(["大阪府"]));
+  const before = S.player.prefBase["大阪府"];
+  Sim.local.unifiedElection(S);
+  assert.ok(S.player.prefBase["大阪府"] > before, "重点県の地盤が上がる");
+  assert.strictEqual(S.player.localPlan, null);
+});
 ok("保存の移行（4.8）：労組20以上は労組の基盤、それ以外は基盤なし", () => {
   const S = Sim.state.newGame("center", { seed: 4 });
   const mk = union => { const d = JSON.parse(Sim.state.serialize(S)); d.version = 5; d.state.version = 5; delete d.state.player.bases; d.state.player.union = union; d.state.player.youth = 50; d.state.player.elder = 50; return Sim.state.deserialize(JSON.stringify(d)); };
@@ -336,21 +357,4 @@ ok("地盤（22.7）と後援会（28.2）", () => {
   const old = JSON.parse(Sim.state.serialize(Sim.state.newGame("center", { seed: 2 }))); old.version = 6; old.state.version = 6; delete old.state.player.branchPrefs;
   const st = Sim.state.migrate ? Sim.state.migrate(old).state : Sim.state.deserialize(JSON.stringify(old));
   assert.ok(st.player.branchPrefs && Object.keys(st.player.branchPrefs).length > 0, "前の版の保存データに支部の都道府県を付ける");
-});
-ok("衆参の鞍替え（28.11）", () => {
-  const S = Sim.state.newGame("minsha", { seed: 7 });
-  const pr = S.player.legislators.find(m => m.house === "lower" && m.seatType === "pr");
-  const lower0 = S.parties.player.lower;
-  assert.ok(Sim.campaign.transferHouse(S, pr.id).ok);
-  assert.strictEqual(S.parties.player.lower, lower0, "比例は繰り上げで議席が保たれる");
-  assert.ok(S.player.candidateList.some(c => c.id === pr.id && c.transferTo === "upper"));
-  const smd = S.player.legislators.find(m => m.house === "lower" && m.seatType === "smd");
-  assert.ok(Sim.campaign.transferHouse(S, smd.id).ok);
-  assert.strictEqual(S.parties.player.lower, lower0 - 1, "選挙区は空席になる");
-  assert.ok(S.schedule.nextBye && S.schedule.byeDistrict, "補欠選挙が予定される");
-  const up = S.player.legislators.find(m => m.house === "upper" && m.seatType === "smd");
-  const up0 = S.parties.player.upperA + S.parties.player.upperB;
-  assert.ok(Sim.campaign.transferHouse(S, up.id).ok);
-  assert.strictEqual(S.parties.player.upperA + S.parties.player.upperB, up0 - 1);
-  assert.ok(S.schedule.byeUpper, "参院の補欠選挙が予定される");
 });
