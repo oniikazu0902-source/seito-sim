@@ -52,13 +52,45 @@
     upperAllocAdams: S => { U(S).allocation = "adams"; }, upperAllocHare: S => { U(S).allocation = "hare"; }, upperAllocDroop: S => { U(S).allocation = "droop"; },
     upperAllocImperiali: S => { U(S).allocation = "imperiali"; },
   };
-  function apply(S, key) {
-    const f = lower[key] || upper[key]; if (!f) return;
+  // 12.2 比例の配分方式の法案。衆院と参院で別々に、後から決めた（審議を始めた）方を優先する。
+  // 同じ院で配分方式の法案が同時に審議され、先に決めた方が後から成立しても、
+  // 後から決めた方式に戻さない。後から決めた方が廃案になれば、先の方はそのまま効く。
+  const allocKeys = {
+    lower: new Set(["allocDhondt", "sainte", "allocSainteP", "allocDanish", "allocAdams", "allocHare", "allocDroop", "allocImperiali"]),
+    upper: new Set(["upperAllocDhondt", "upperSainte", "upperAllocSainteP", "upperAllocDanish", "upperAllocAdams", "upperAllocHare", "upperAllocDroop", "upperAllocImperiali"]),
+  };
+  const allocHouse = key => allocKeys.lower.has(key) ? "lower" : allocKeys.upper.has(key) ? "upper" : null;
+  // 旧版の保存で審議中の法案には allocSeq がないので、法案の番号の順を決めた順として使う
+  const billSeq = bill => {
+    if (!bill) return null;
+    if (bill.allocSeq != null) return bill.allocSeq;
+    const n = parseInt(String(bill.id).slice(1), 10);
+    return Number.isFinite(n) ? n : null;
+  };
+  const pendingAllocSeq = (S, house) => Math.max(0, ...(S.bills || []).filter(b => allocHouse(b.systemKey) === house).map(b => billSeq(b) || 0));
+  function stampAllocation(S, bill) {
+    const house = bill && allocHouse(bill.systemKey);
+    if (!house || bill.allocSeq != null) return;
+    const sys = house === "lower" ? L(S) : U(S);
+    sys.allocSeq = Math.max(sys.allocSeq || 0, sys.allocAppliedSeq || 0, pendingAllocSeq(S, house)) + 1;
+    bill.allocSeq = sys.allocSeq;
+  }
+  function apply(S, key, bill) {
+    const f = lower[key] || upper[key]; if (!f) return false;
+    const house = allocHouse(key), sys = house === "lower" ? L(S) : house === "upper" ? U(S) : null;
+    let seq = house ? billSeq(bill) : null;
+    if (house && seq != null && seq <= (sys.allocAppliedSeq || 0)) return false; // 後から決めた方式を優先し、先の方式には戻さない
     Sim.cache.touch(S); // 制度が変わったら選挙の見込みを作り直す
     const before = lower[key] ? Sim.elections.buildDistricts(S) : null;
     f(S);
     if (before) remapDistricts(S, before);
     if (upper[key]) U(S).transitionUntil = Sim.schedule.nextUpper(S) + 36; // 19.3 移行期間
+    if (house) {
+      if (seq == null) seq = Math.max(sys.allocSeq || 0, sys.allocAppliedSeq || 0, pendingAllocSeq(S, house)) + 1;
+      sys.allocSeq = Math.max(sys.allocSeq || 0, seq);
+      sys.allocAppliedSeq = seq;
+    }
+    return true;
   }
   // 12.1 区割りが変わったら、自党の候補と議員の選挙区を新しい区に付け替える（元の区を含む新しい区へ）。
   // 新しい区がない（選挙区を廃止した）ときは、配置を外す
@@ -104,5 +136,5 @@
     if (S.bills.some(b => b.systemKey === key)) return "同じ法案が審議中";
     return null;
   }
-  Sim.systems = { apply, lockReason, quota };
+  Sim.systems = { apply, lockReason, quota, allocHouse, stampAllocation };
 })();

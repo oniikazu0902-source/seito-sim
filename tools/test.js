@@ -403,6 +403,32 @@ ok("参院比例の配分方式（19.2、19.4）", () => {
   const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
   assert.ok(tabs.includes("Data.allocMethods[U.allocation]"), "参院の選挙制度の画面にいまの配分方式を出す");
 });
+ok("比例の配分方式は後から決めた方に切り替わる（12.2、19.2）", () => {
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const start = (key, house) => { const b = Sim.bills.makeSystemBill(S, "player", key); Sim.bills.start(S, b, house); return b; };
+  // 衆院：デンマーク方式を先に、修正サンラグ方式を後から決める。後から決めた方が先に成立しても、先の方が後から成立して戻さない
+  const lowerDanish = start("allocDanish", "lower"), lowerSainte = start("sainte", "lower");
+  assert.ok(lowerSainte.allocSeq > lowerDanish.allocSeq, "後から審議を始めた法案が優先される");
+  Sim.bills.enact(S, lowerSainte);
+  assert.strictEqual(S.lowerSystem.allocation, "sainte", "後から決めた修正サンラグ方式になる");
+  assert.strictEqual(Sim.bills.enact(S, lowerDanish), false, "先に決めたデンマーク方式は後から成立しても効かない");
+  assert.strictEqual(S.lowerSystem.allocation, "sainte", "デンマーク方式には戻らない");
+  // 参院は衆院と切り分ける：参院では修正サンラグ方式を先に、デンマーク方式を後から決める
+  const upperSainte = start("upperSainte", "upper"), upperDanish = start("upperAllocDanish", "upper");
+  Sim.bills.enact(S, upperDanish);
+  assert.strictEqual(S.upperSystem.allocation, "danish", "参院は後から決めたデンマーク方式になる");
+  assert.strictEqual(Sim.bills.enact(S, upperSainte), false, "参院でも先に決めた方は後から成立しても効かない");
+  assert.strictEqual(S.upperSystem.allocation, "danish");
+  assert.strictEqual(S.lowerSystem.allocation, "sainte", "参院の配分方式で衆院は変わらない");
+  // 後から決めた方が廃案になれば、先の方がそのまま効く。そのあと後から決めた方が成立すれば切り替わる
+  const S2 = Sim.state.newGame("center", { seed: 7 });
+  const start2 = key => { const b = Sim.bills.makeSystemBill(S2, "player", key); Sim.bills.start(S2, b, "lower"); return b; };
+  const first = start2("allocDanish"), later = start2("sainte");
+  Sim.bills.enact(S2, first); // later が廃案になった場合に当たる（成立させない）
+  assert.strictEqual(S2.lowerSystem.allocation, "danish", "後から決めた方が成立しなければ先の方が効く");
+  Sim.bills.enact(S2, later);
+  assert.strictEqual(S2.lowerSystem.allocation, "sainte", "後から決めた方が成立すれば切り替わる");
+});
 ok("参院の選挙制度のバー（23章）", () => {
   const fs = require("fs"), path = require("path");
   const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");

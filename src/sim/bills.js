@@ -127,6 +127,7 @@
     return { ok: true, bill };
   }
   function start(S, bill, house) {
+    Sim.systems.stampAllocation(S, bill); // 12.2 配分方式は、後から審議を始めた方を優先する
     bill.firstHouse = house; bill.stage = "committee"; bill.voteAt = S.t + (bill.kind === "amendment" ? 3 : bill.kind === "supplementary" ? 1 : 2);
     if (bill.sponsor === "player" || bill.cosponsors.includes("player")) bill.playerVote = "yes";
     if (!S.bills.includes(bill)) S.bills.push(bill);
@@ -192,9 +193,10 @@
   function slim(b, passed, why) { return { id: b.id, name: b.name, kind: b.kind, sponsor: b.sponsor, cosponsors: b.cosponsors, passed, why: why || null, t: null, salience: b.salience ?? .5, playerVote: b.playerVote, changes: b.changes, systemKey: b.systemKey }; }
   function finish(S, b, passed, why) {
     S.bills = S.bills.filter(x => x !== b);
-    const h = slim(b, passed, why); h.t = S.t; S.billHistory.push(h);
+    const h = slim(b, passed, why); h.t = S.t;
+    if (passed && enact(S, b) === false) { why = "後から決めた配分方式を優先"; h.why = why; } // 12.2 先に決めた配分方式が後から成立しても戻さない
+    S.billHistory.push(h);
     if (S.billHistory.length > 200) S.billHistory.shift();
-    if (passed) enact(S, b);
     S.log.push({ type: passed ? "billPassed" : "billFailed", name: b.name, why: why || null, sponsor: b.sponsor, brokenBy: b.brokenBy || null });
     Sim.deals.onBillDone(S, b, passed);
     Sim.cabinet.onBillDone(S, b, passed);
@@ -207,10 +209,12 @@
       Sim.indicators.scheduleFx(S, c.lever, (l.value - before) / Data.levers[c.lever].step);
       Sim.budget.applyLeverChange(S, c.lever, (l.value - before) / Data.levers[c.lever].step, S.t);
     }
-    if (b.kind === "system") Sim.systems.apply(S, b.systemKey);
+    let applied = true;
+    if (b.kind === "system") applied = Sim.systems.apply(S, b.systemKey, b);
     if (b.kind === "budget") Sim.budget.enactBudget(S, b);
     if (b.kind === "supplementary") Sim.budget.enactSupplementary(S, b);
     for (const id of b.cosponsors) if (b.sponsor === "player" || id === "player") Sim.state.addTies(S, id === "player" ? b.sponsor : id, 6);
+    return applied;
   }
 
   // 7.6 他党の法案と閣法
