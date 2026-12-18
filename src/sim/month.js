@@ -8,6 +8,7 @@
   function blocker(S) {
     if (S.talks) return "連立交渉が終わっていない";
     if (S.cabinetDraft) return "組閣が終わっていない";
+    if (S.offers.some(o => o.type === "windStance" && o.decided)) return "解散への賛否が未定";
     const mine = Sim.state.mpCount(me(S));
     const pending = S.bills.filter(b => b.stage !== "waiting" && b.voteAt <= S.t + 1 && (b.playerVote === null || b.playerVote === undefined));
     if (pending.length && (mine > 0 || pending.some(b => b.stage === "committee"))) return "未定の採決がある";

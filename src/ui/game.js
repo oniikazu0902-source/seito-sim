@@ -108,7 +108,7 @@
     else if (o.type === "bloc" || o.type === "merge") t = `${who}から${o.type === "bloc" ? "統一会派" : "合流（自党が吸収する）"}の申し入れ。`;
     else if (o.type === "debt") t = "資金と借入の上限が尽きた。支部か候補者を減らす。";
     else if (o.type === "noConfidence") { t = o.role === "vote" ? "野党が内閣不信任案を出した。自党は連立相手として賛否を決める（賛成すると連立を離脱する）。" : "内閣不信任案が可決された。解散するか、総辞職するかを決める。"; return `<div class="decide urgent"><b>内閣不信任案</b><p>${t}</p>${o.role === "vote" ? btns("賛成する", "反対する") : btns("解散する", "総辞職する")}</div>`; }
-    else if (o.type === "windStance") { t = `解散風が吹いている。首相の党（${who}）に、解散への賛否を伝える。反対すると首相の解散の意欲が下がり、首相の党の好感度が下がる。`; return `<div class="decide"><b>解散風</b><p>${t}</p>${btns("解散に賛成", "解散に反対")}</div>`; }
+    else if (o.type === "windStance") { t = `首相の党（${who}）が衆院を解散することを決めた。解散への賛否を伝える。反対しても解散は行われ、首相の党の好感度が下がる。`; return `<div class="decide"><b>解散</b><p>${t}</p>${btns("解散に賛成", "解散に反対")}</div>`; }
     else if (o.type === "supplementary") { t = `${esc(o.reason)}のための補正予算（${o.amount}兆円、公共事業・地方）を出すか決める。出さないと内閣支持率が下がる。`; return `<div class="decide"><b>補正予算</b><p>${t}</p>${btns("出す", "出さない")}</div>`; }
     if (o.type === "debt") return `<div class="decide urgent"><b>資金不足</b><p>${t}</p>${btns("支部を減らす", "候補者を減らす")}</div>`;
     return embedded ? `<div class="decide-embed"><b>申し入れ（この法案について）</b><p>${t}</p>${btns()}</div>` : `<div class="decide"><b>申し入れ</b><p>${t}</p>${btns()}</div>`;

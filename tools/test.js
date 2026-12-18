@@ -523,37 +523,54 @@ ok("組閣の候補のプール（26.5）：他党が首相のときは自党議
   assert.strictEqual(Sim.cabinet.checkCabinet(T, { region: { party: "ldp", profileId: noms[0].id }, rec: { party: "ldp", profileId: noms[1].id } }), null, "連立相手のポストには相手の候補を入れられる");
   assert.ok(Sim.cabinet.checkCabinet(T, { region: { party: "ldp", profileId: noms[0].id }, rec: { party: "ldp", profileId: noms[0].id } }), "同じ候補を2つの役職には入れられない");
 });
-ok("情勢調査の表（28.9）：何位／何人区、確実視、支持の広がり、追い上げ・失速", () => {
+ok("解散の賛否（13.1）：解散風では聞かず、解散が決まったときだけ聞く", () => {
+  const mk = approval => {
+    const S = Sim.state.newGame("center", { seed: 1 });
+    S.t = 30; S.schedule.lastLowerAt = S.t - 24; S.government.approval = approval;
+    if (!S.government.coalition.includes("player")) S.government.coalition.push("player");
+    Sim.cache.touch(S); return S;
+  };
+  const asks = S => S.offers.filter(o => o.type === "windStance");
+  // 解散風（意欲0.25超・0.35以下）が何か月続いても、賛否は聞かれない
+  const windy = mk(55);
+  assert.ok(Sim.cabinet.desire(windy) > .25 && Sim.cabinet.desire(windy) <= .35, `意欲=${Sim.cabinet.desire(windy)}`);
+  for (let i = 0; i < 6; i++) { Sim.cabinet.monthlyDissolution(windy); windy.t++; }
+  assert.strictEqual(asks(windy).length, 0, "解散しないのに聞かれない");
+  assert.strictEqual(windy.schedule.pendingElection, null);
+  // 意欲が0.35を超えても、解散の判定に外れた月は聞かれない
+  const S = mk(61);
+  assert.ok(Sim.cabinet.desire(S) > .35, `意欲=${Sim.cabinet.desire(S)}`);
+  S.rng = 1; // 次の乱数は0.5以上で、解散しない
+  Sim.cabinet.monthlyDissolution(S);
+  assert.strictEqual(asks(S).length, 0, "判定に外れたら聞かれない");
+  assert.strictEqual(S.schedule.pendingElection, null);
+  // 解散が決まったときだけ聞かれ、答えるまで月を締められない
+  S.rng = 7; // 次の乱数は0.5未満で、解散が決まる
+  Sim.cabinet.monthlyDissolution(S);
+  assert.strictEqual(asks(S).length, 1, "解散が決まったら聞かれる");
+  assert.strictEqual(asks(S)[0].decided, true);
+  assert.strictEqual(S.schedule.pendingElection, null, "答える前はまだ解散していない");
+  assert.strictEqual(Sim.month.blocker(S), "解散への賛否が未定");
+  Sim.cabinet.monthlyDissolution(S);
+  assert.strictEqual(asks(S).length, 1, "答え待ちのあいだ聞き直さない");
+  // 反対しても解散は行われ、好感度だけ下がる
+  const fav = S.parties[S.government.pm].favDelta;
+  assert.ok(Sim.deals.respond(S, asks(S)[0].id, false));
+  assert.strictEqual(S.schedule.pendingElection, "lower", "反対でも解散する");
+  assert.strictEqual(S.parties[S.government.pm].favDelta, fav - 3);
+  assert.strictEqual(asks(S).length, 0);
+  // 自党が連立相手でないときは、聞かずにそのまま解散する
+  const T = mk(61); T.government.coalition = T.government.coalition.filter(id => id !== "player"); T.rng = 7;
+  Sim.cabinet.monthlyDissolution(T);
+  assert.strictEqual(asks(T).length, 0);
+  assert.strictEqual(T.schedule.pendingElection, "lower");
+  // 旧版の保存に残った、解散風だけの賛否カードは読み込みで消える
+  const old = JSON.parse(Sim.state.serialize(mk(55)));
+  old.state.offers.push({ id: "o-old", type: "windStance", from: old.state.government.pm, dueAt: old.state.t + 2 });
+  assert.strictEqual(Sim.state.deserialize(JSON.stringify(old)).offers.filter(o => o.type === "windStance").length, 0);
+  // 画面の文も、解散風ではなく解散が決まったことを伝える
   const fs = require("fs"), path = require("path");
-  const ui = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "campaignTurn.js"), "utf8");
-  for (const w of ["何位／何人区", "確実視", "支持を固められていない", "追い上げ", "失速"]) assert.ok(ui.includes(w), `表に「${w}」がある`);
-  const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 25;
-  Sim.campaign.autoPlace(S); Sim.cache.touch(S);
-  Sim.electionTurn.open(S, 0, ["lower"]); Sim.electionTurn.kokuji(S);
-  const polls = Sim.electionTurn.pollDistricts(S);
-  assert.ok(polls.length > 0);
-  for (const p of polls) {
-    assert.ok(p.rank >= 1 && p.seats >= 1, "何位／何人区が入る");
-    assert.strictEqual(p.certain, p.ratio >= 1.2, "確実視は当選ラインの2割以上");
-    assert.ok(["支持を固めている", "支持が広がっている", "支持を固められていない", "支持が広がっていない"].includes(p.support));
-    assert.ok(["追い上げ", "失速", "横ばい"].includes(p.trend));
-  }
-  // 前の局面より上がれば追い上げ・支持が広がっている、下がれば失速
-  const raw = Sim.electionTurn.pollDistricts(S, true), k = raw[0].key;
-  S.electionTurn.prevPoll[k] = raw[0].ratio - .05;
-  let p = Sim.electionTurn.pollDistricts(S).find(x => x.key === k);
-  assert.strictEqual(p.trend, "追い上げ");
-  if (!p.certain) assert.strictEqual(p.support, "支持が広がっている");
-  S.electionTurn.prevPoll[k] = raw[0].ratio + .05;
-  p = Sim.electionTurn.pollDistricts(S).find(x => x.key === k);
-  assert.strictEqual(p.trend, "失速");
-  // 接戦圏で動きがなければ、支持を固められていない
-  S.electionTurn.prevPoll[k] = raw[0].ratio;
-  S.electionTurn.noise[k] = 0;
-  p = Sim.electionTurn.pollDistricts(S).find(x => x.key === k);
-  if (p.ratio >= .97 && !p.certain) assert.strictEqual(p.support, "支持を固められていない");
-  // 局面が進むと、前の局面の情勢が比べる相手になる
-  Sim.electionTurn.endRound(S);
-  assert.ok(Object.keys(S.electionTurn.prevPoll).length > 0);
-  assert.ok(Sim.electionTurn.pollDistricts(S).every(x => x.rank >= 1 && x.seats >= 1));
+  const game = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "game.js"), "utf8");
+  assert.ok(game.includes("が衆院を解散することを決めた"), "解散が決まったと出す");
+  assert.ok(!game.includes("解散風が吹いている。首相の党"), "解散風の文で聞かない");
 });

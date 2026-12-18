@@ -350,12 +350,18 @@
   function monthlyDissolution(S) {
     const g = S.government, T = Data.TUNING;
     if (S.schedule.pendingElection) return;
+    // 解散が決まって賛否を聞いているあいだは、聞き直したり判定をやり直したりしない（13.1）
+    if (S.offers.some(o => o.type === "windStance" && o.decided)) return;
     if (g.pm !== "player") {
       const d = desire(S); S.schedule.mood = d;
       if (d > T.DISSOLVE_WIND) {
         S.schedule.wind = 1; S.schedule.windMonths++;
-        if (S.schedule.windMonths === 1) { S.log.push({ type: "wind" }); if (g.coalition.includes("player")) Sim.deals.offer(S, { type: "windStance", from: g.pm }); }
-        if (d > T.DISSOLVE_GO && Sim.rng.chance(S, .5)) { dissolve(S, g.pm); return; }
+        if (S.schedule.windMonths === 1) S.log.push({ type: "wind" });
+        // 賛否を聞くのは解散風のときではなく、解散が決まったときだけ（13.1）
+        if (d > T.DISSOLVE_GO && Sim.rng.chance(S, .5)) {
+          if (g.coalition.includes("player")) { Sim.deals.offer(S, { type: "windStance", from: g.pm, decided: true, dueAt: S.t }); return; }
+          dissolve(S, g.pm); return;
+        }
         if (S.schedule.windMonths >= 2 && d <= T.DISSOLVE_GO) { S.schedule.wind = 0; S.schedule.windMonths = 0; S.log.push({ type: "windStop" }); }
       } else if (S.schedule.wind) { S.schedule.wind = 0; S.schedule.windMonths = 0; S.log.push({ type: "windStop" }); }
     } else if (S.schedule.trialBalloonAt === S.t - 1) {
@@ -367,7 +373,13 @@
     // 13.4 不信任案
     if (Sim.bills.inSession(S) && g.approval < 30 && Sim.rng.chance(S, .2) && S.t - S.schedule.lastLowerAt >= 1) noConfidence(S);
   }
-  function respondWind(S, o, accept) { const g = S.government; g.playerWind = accept ? "yes" : "no"; if (!accept) Sim.state.shiftFav(S.parties[g.pm], -3); return true; }
+  function respondWind(S, o, accept) {
+    const g = S.government; g.playerWind = accept ? "yes" : "no";
+    if (!accept && S.parties[o.from]) Sim.state.shiftFav(S.parties[o.from], -3);
+    // 解散が決まったうえで聞いているので、反対でも解散は行われる（13.1）
+    if (o.decided && !S.schedule.pendingElection) dissolve(S, o.from);
+    return true;
+  }
   // 13.2 自党が首相のときの解散
   function dissolve(S, by) {
     const g = S.government;
@@ -376,7 +388,7 @@
       if (snap) { S.schedule.snap = true; for (const id of g.coalition) if (id !== "player") { Sim.state.shiftFav(S.parties[id], -10); g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 15, 0, 100); } }
       if (!hasCause(S)) { S.parties.player.support = Math.max(.2, S.parties.player.support - 1); g.approval = clamp(g.approval - 5, 0, 100); S.log.push({ type: "noCause" }); }
     }
-    S.schedule.pendingElection = "lower"; S.schedule.dissolvedAt = S.t; S.schedule.wind = 0; S.schedule.windMonths = 0;
+    S.schedule.pendingElection = "lower"; S.schedule.dissolvedAt = S.t; S.schedule.wind = 0; S.schedule.windMonths = 0; g.playerWind = null;
     S.log.push({ type: "dissolved", by });
   }
   // 13.2 大義のない解散の判定

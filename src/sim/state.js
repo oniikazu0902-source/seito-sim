@@ -144,6 +144,8 @@
     if (!data || !data.state || !data.state.parties || !(data.version >= 2)) throw new Error("以前の版の保存データは読み込めません");
     let st = data.state, v = data.version;
     while (v < SCHEMA) { if (!MIGRATIONS[v]) throw new Error("以前の版の保存データは読み込めません"); st = MIGRATIONS[v](st); v++; }
+    // 旧版で解散風のたびに出ていた賛否のカードは、解散が決まっていないので残さない（13.1）
+    if (Array.isArray(st.offers)) st.offers = st.offers.filter(o => !(o.type === "windStance" && !o.decided));
     return { version: SCHEMA, state: st };
   }
   const deserialize = json => migrate(typeof json === "string" ? JSON.parse(json) : json).state;
