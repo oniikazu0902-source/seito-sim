@@ -133,6 +133,7 @@
       return true;
     }
     if (o.type === "partnerRequest") return Sim.cabinet.respondPartnerRequest(S, o, accept);
+    if (o.type === "localApplication") return Sim.local.respondApplication(S, o.appId, accept);
     if (o.type === "scandal") return Sim.people.respondScandal(S, o, accept);
     if (o.type === "bloc" || o.type === "merge") { if (accept) (o.type === "bloc" ? Sim.realign.playerBloc : Sim.realign.playerMerge)(S, o.from); else if (r) Sim.state.shiftFav(r, -2); return true; }
     if (o.type === "debt") return Sim.partyFinance.respondShortfall(S, o, accept);
@@ -145,7 +146,8 @@
   // 期限切れと、毎月の申し入れの発生
   function monthly(S) {
     for (const o of [...S.offers]) if (S.t > o.dueAt) {
-      if (o.type === "scandal") { respond(S, o.id, false); continue; }
+      if (o.type === "localApplication") return Sim.local.respondApplication(S, o.appId, accept);
+    if (o.type === "scandal") { respond(S, o.id, false); continue; }
       respond(S, o.id, false); const r = S.parties[o.from]; if (r) Sim.state.shiftFav(r, -2);
       S.log.push({ type: "offerExpired", from: o.from });
     }

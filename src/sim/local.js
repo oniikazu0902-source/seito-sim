@@ -133,11 +133,32 @@
     S.electionLog.push({ kind: "local", t: S.t, pref, muni, before, plan, parties: Object.fromEntries(Sim.state.alive(S).map(id => [id, { pref: S.parties[id].local.prefAssembly, muni: S.parties[id].local.muniAssembly }])) });
     S.log.push({ type: "election", kind: "local", pref, muni, before, focus: ex.list });
   }
-  function monthly(S) {
+  function applications(S) {
+    const P = S.player; P.localApplications = P.localApplications || [];
+    const unifiedIn = (() => { for (let t=S.t; t<=S.t+12; t++) { const d=ym(t); if (d.m===4 && d.y>=2027 && (d.y-2027)%4===0) return t-S.t; } return 99; })();
+    if (unifiedIn <= 2 && !P.localApplications.some(a=>a.kind==="unified" && a.t===S.t+unifiedIn)) {
+      P.localApplications.push({ id:"la"+S.t+"u", kind:"unified", t:S.t+unifiedIn, pref:Data.prefTable[Sim.rng.int(S,0,46)][0], role:"県議", name:"地方議員候補", status:"pending" });
+      Sim.deals.offer(S,{type:"localApplication",from:"player",appId:"la"+S.t+"u",dueAt:S.t+1});
+    }
+    for (let t=S.t; t<=S.t+2; t++) for (const pref of governorsAt(S,t)) {
+      const id="la"+t+pref; if (P.localApplications.some(a=>a.id===id)) continue;
+      P.localApplications.push({id,kind:"governor",t,pref,role:"知事",name:"知事候補",status:"pending"});
+      Sim.deals.offer(S,{type:"localApplication",from:"player",appId:id,dueAt:S.t+1});
+    }
+  }
+  function respondApplication(S, appId, accept) {
+    const P=S.player, a=(P.localApplications||[]).find(x=>x.id===appId); if(!a||a.status!=="pending") return true;
+    a.status=accept?"accepted":"rejected";
+    if (accept) { if(a.kind==="governor") planGovernor(S,a.pref,"ride"); else { const plan=P.localPlan||{pref:0,muni:0,focus:[]}; plan.pref=(plan.pref||0)+1; P.localPlan=plan; } P.gravity=clamp((P.gravity??55)+2,0,100); }
+    else { P.cohesion=clamp(P.cohesion-2,0,100); P.gravity=clamp((P.gravity??55)-2,0,100); }
+    S.log.push({type:"localApplication",pref:a.pref,role:a.role,accept});
+    return true;
+  }
+  function monthly(S) { applications(S);
     for (const id of Sim.state.alive(S)) S.parties[id].local.localPower = powerOf(S, S.parties[id]);
     mayorsMonthly(S);
     governorElections(S);
   }
-  Sim.local = { powerOf, initGovernors, syncGovernorCounts, governorsAt, ownChance, rideChance, planGovernor, upcomingGovernorT, isUnified, caps, rates, expected, focusInfo, cleanFocus, LOCAL_FOCUS_MAX, planLocal, unifiedElection, monthly };
+  Sim.local = { applications, respondApplication, powerOf, initGovernors, syncGovernorCounts, governorsAt, ownChance, rideChance, planGovernor, upcomingGovernorT, isUnified, caps, rates, expected, focusInfo, cleanFocus, LOCAL_FOCUS_MAX, planLocal, unifiedElection, monthly };
   void tOf;
 })();

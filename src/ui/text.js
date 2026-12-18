@@ -66,7 +66,7 @@
     scandalOther: (S, e) => `${pn(S, e.party)}で政治とカネの不祥事が報じられた。`,
     crisis: () => "外交・安全保障の危機が報じられた。防衛と防諜が争点になった。",
     recession: () => "世界的な景気後退が始まった。",
-    governor: (S, e) => `${e.pref}知事選：${({ won: e.mode === "own" ? "自党の候補が当選した" : "推薦した候補が当選した", lost: e.mode ? "自党の候補は敗れた" : "現職が敗れた", kept: "現職が当選した", changed: "新しい知事が誕生した" })[e.result]}。`,
+    localApplication: (S,e)=>`${e.pref}${e.role}選挙の公認・推薦申請を${e.accept?"認めた":"断った"}。`, gravity: ()=>"党内基盤を固め、求心力が高まった。", governor: (S, e) => `${e.pref}知事選：${({ won: e.mode === "own" ? "自党の候補が当選した" : "推薦した候補が当選した", lost: e.mode ? "自党の候補は敗れた" : "現職が敗れた", kept: "現職が当選した", changed: "新しい知事が誕生した" })[e.result]}。`,
     dissolvedParty: (S, e) => `${e.party}が解党した。議員の多くは${pn(S, e.to)}に移った。`,
     bloc: (S, e) => `${e.a}と${e.b}が統一会派を組んだ。`,
     blocEnd: (S, e) => `${e.a}と${e.b}の統一会派が解消された。`,

@@ -358,3 +358,16 @@ ok("地盤（22.7）と後援会（28.2）", () => {
   const st = Sim.state.migrate ? Sim.state.migrate(old).state : Sim.state.deserialize(JSON.stringify(old));
   assert.ok(st.player.branchPrefs && Object.keys(st.player.branchPrefs).length > 0, "前の版の保存データに支部の都道府県を付ける");
 });
+ok("落選した議員は元職の候補者になり、配置を外せる（28.2）", () => {
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const m = S.player.legislators.find(x => x.house === "lower");
+  Sim.campaign.afterLower(S, { districts: [], blocks: [], parties: {} });
+  const c = S.player.candidateList.find(x => x.id === m.id);
+  assert.ok(c && !c.house && c.origin === "former", "落選した議員は議員の印のない元職になる");
+  const d = Sim.elections.upperDistricts(S)[0].id;
+  assert.ok(Sim.campaign.placeUpper(S, c.id, d)); assert.strictEqual(c.upperDistrict, d);
+  assert.ok(Sim.campaign.placeUpper(S, c.id, null)); assert.strictEqual(c.upperDistrict, null, "参院の選挙区から外せる");
+  const old = JSON.parse(Sim.state.serialize(S)); old.version = 7; old.state.version = 7; old.state.player.candidateList[0].house = "upper";
+  const st = Sim.state.migrate(old).state;
+  assert.ok(!st.player.candidateList[0].house, "前の版の保存データの候補者から議員の印を消す");
+});

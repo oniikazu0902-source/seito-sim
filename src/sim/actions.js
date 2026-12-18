@@ -47,6 +47,7 @@
     { id: "training", cat: "org", name: "候補者の研修", desc: "全候補者の選挙の能力が+1。12か月に1回。", cost: () => 3000,
       avail: S => P(S).lastTrainingAt !== null && S.t - P(S).lastTrainingAt < 12 ? "12か月に1回まで" : !P(S).candidateList.length ? "候補者がいない" : null,
       run: S => { for (const c of P(S).candidateList) c.campaign = Math.min(10, c.campaign + 1); P(S).lastTrainingAt = S.t; } },
+    { id: "partyInternal", cat: "org", name: "党内基盤を固める", desc: "議員と地方組織を回り、党首の求心力を高める。結束も上がる。", cost: () => 300, style: 20, avail: S => !P(S).legislators.length ? "議員がいない" : null, run: S => { P(S).gravity = clamp((P(S).gravity ?? 55) + R(S, 4, 8), 0, 100); P(S).cohesion = clamp(P(S).cohesion + 3, 0, 100); S.log.push({ type: "gravity" }); } },
     { id: "officers", cat: "org", name: "党役員人事", desc: "幹事長などの党役員を決める（人事画面）。", cost: () => 0, screen: "personnel",
       avail: S => !P(S).legislators.length ? "議員がいない" : null, run: (S, a) => { Sim.people.setOfficers(S, a.plan || {}); } },
     { id: "mobilize", cat: "org", name: "後援会の動員", desc: "次の国政選挙の選挙区の得票を上乗せする（地方議員が多いほど効く）。選挙ごとに1回。", cost: () => 500, style: 10,

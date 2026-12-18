@@ -73,7 +73,7 @@
     const row = (l, v, show, max, cls = "") => `<div class="vit"><span>${l}</span><div class="meter ${cls}"><i style="width:${pct(v, max)}%"></i></div><b>${show}</b></div>`;
     const cost = Object.values(Sim.partyFinance.monthlyCost(s)).reduce((a, b) => a + b, 0);
     return `<section class="card"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:2px"><h3>党の数字</h3><span class="meta">毎月の支出 ${money(cost)}円</span></div>
-     <div class="vitals">${row("信頼", P.trust, Math.round(P.trust), 100, "me")}${row("注目", P.attention, Math.round(P.attention), 100)}${row("結束", P.cohesion, Math.round(P.cohesion), 100)}
+     <div class="vitals">${row("信頼", P.trust, Math.round(P.trust), 100, "me")}${row("注目", P.attention, Math.round(P.attention), 100)}${row("結束", P.cohesion, Math.round(P.cohesion), 100)}${row("求心力", P.gravity ?? 55, Math.round(P.gravity ?? 55), 100)}
      ${row(Sim.state.memberWord(s), P.members, fmt(P.members) + "人", Math.max(10000, P.members * 1.2))}${row("支部", P.branches, P.branches + "/47", 47)}${row("候補者", P.candidateList.length, P.candidateList.length + "人", Sim.campaign.cap(s))}
      ${Sim.supporters.held(s).map(b => row(`${Sim.supporters.defOf(b.id).name}基盤`, b.value, Math.round(b.value), 100)).join("")}
      ${row("地方組織", me.local.localPower, Math.round(me.local.localPower), 100)}${P.loan ? row("借入", P.loan, money(P.loan) + "円", Sim.partyFinance.limit(s)) : ""}</div></section>`;
@@ -97,6 +97,7 @@
     else if (o.type === "trade") t = `${who}から条件付き賛成の申し入れ：「${esc(bill(o.theirBillId)?.name)}」に賛成すれば、自党の「${esc(bill(o.billId)?.name)}」に賛成する。`;
     else if (o.type === "hold") t = `採決で態度を決めていない${who}から：${o.theirBillId ? `「${esc(bill(o.theirBillId)?.name)}」に賛成すれば` : `看板政策（${esc(Data.levers[o.flagshipLever].name)}）の法案に連名すれば`}、自党の「${esc(bill(o.billId)?.name)}」に賛成する。`;
     else if (o.type === "partnerRequest") t = o.kind === "policy" ? `連立相手の${who}から要望：「${esc(Data.levers[o.lever].name)}」を${o.steps > 0 ? "上げる" : "下げる"}閣法を出してほしい。` : `連立相手の${who}から要望：次の予算で${esc(Data.budgetCategories[o.cat].name)}を+${o.pct}%してほしい。`;
+    else if (o.type === "localApplication") { const a=(s.player.localApplications||[]).find(x=>x.id===o.appId); t = a ? `${a.pref}${a.role}選挙の公認・推薦申請が来た。認めると擁立・推薦に反映される。` : "公認・推薦申請が来た。"; return `<div class="decide"><b>公認・推薦申請</b><p>${t}</p>${btns("認める","断る")}</div>`; }
     else if (o.type === "scandal") { const m = [...s.player.legislators, ...s.player.candidateList].find(x => x.id === o.personId); const role = { minister: "閣僚", officer: "党役員", member: "議員", partnerMinister: "連立相手の閣僚" }[o.role]; t = `${role}${m ? "の" + esc(m.name) : ""}に不祥事が発覚した。`; return `<div class="decide"><b>不祥事</b><p>${t}</p>${btns(o.role === "member" ? "離党を求める" : o.role === "officer" ? "交代させる" : "更迭する", o.role === "member" ? "かばう" : "続投させる")}</div>`; }
     else if (o.type === "bloc" || o.type === "merge") t = `${who}から${o.type === "bloc" ? "統一会派" : "合流（自党が吸収する）"}の申し入れ。`;
     else if (o.type === "debt") t = "資金と借入の上限が尽きた。支部か候補者を減らす。";
