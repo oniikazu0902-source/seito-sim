@@ -481,6 +481,9 @@ details.dres summary{cursor:pointer}
 .vote-kv{margin:6px 0;display:grid;grid-template-columns:auto 1fr;gap:2px 12px}
 .vote-kv div{display:contents}.vote-kv dt{color:var(--mute);font-size:13px}.vote-kv dd{margin:0}
 .decide b.up{color:var(--up)}
+.ptable.poll{font-size:12.5px}.ptable.poll th,.ptable.poll td{text-align:left;padding:5px 4px;vertical-align:top}
+.ptable.poll .sub{display:block;color:var(--mute);font-size:11px;font-weight:400}
+.ptable.poll .rank,.ptable.poll .trend{white-space:nowrap}.ptable.poll .rank{font-weight:800}
 .ptable.prep td{text-align:left}.ptable.prep td:first-child{width:64px}.ptable.prep td:last-child{text-align:right;white-space:nowrap}
 /* 28.9 選挙ターン */
 .turn{max-width:1180px;margin:0 auto;padding:22px 24px 60px}

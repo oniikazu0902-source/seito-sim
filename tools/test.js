@@ -429,3 +429,37 @@ ok("擁立状況の行がずれない（23.13）", () => {
   assert.ok(/\.slate\{table-layout:fixed\}/.test(css), "列幅を固定する");
   assert.ok(/\.slate th,\.slate td\{vertical-align:top/.test(css), "全セルを上揃えにする");
 });
+ok("情勢調査の表（28.9）：何位／何人区、確実視、支持の広がり、追い上げ・失速", () => {
+  const fs = require("fs"), path = require("path");
+  const ui = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "campaignTurn.js"), "utf8");
+  for (const w of ["何位／何人区", "確実視", "支持を固められていない", "追い上げ", "失速"]) assert.ok(ui.includes(w), `表に「${w}」がある`);
+  const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 25;
+  Sim.campaign.autoPlace(S); Sim.cache.touch(S);
+  Sim.electionTurn.open(S, 0, ["lower"]); Sim.electionTurn.kokuji(S);
+  const polls = Sim.electionTurn.pollDistricts(S);
+  assert.ok(polls.length > 0);
+  for (const p of polls) {
+    assert.ok(p.rank >= 1 && p.seats >= 1, "何位／何人区が入る");
+    assert.strictEqual(p.certain, p.ratio >= 1.2, "確実視は当選ラインの2割以上");
+    assert.ok(["支持を固めている", "支持が広がっている", "支持を固められていない", "支持が広がっていない"].includes(p.support));
+    assert.ok(["追い上げ", "失速", "横ばい"].includes(p.trend));
+  }
+  // 前の局面より上がれば追い上げ・支持が広がっている、下がれば失速
+  const raw = Sim.electionTurn.pollDistricts(S, true), k = raw[0].key;
+  S.electionTurn.prevPoll[k] = raw[0].ratio - .05;
+  let p = Sim.electionTurn.pollDistricts(S).find(x => x.key === k);
+  assert.strictEqual(p.trend, "追い上げ");
+  if (!p.certain) assert.strictEqual(p.support, "支持が広がっている");
+  S.electionTurn.prevPoll[k] = raw[0].ratio + .05;
+  p = Sim.electionTurn.pollDistricts(S).find(x => x.key === k);
+  assert.strictEqual(p.trend, "失速");
+  // 接戦圏で動きがなければ、支持を固められていない
+  S.electionTurn.prevPoll[k] = raw[0].ratio;
+  S.electionTurn.noise[k] = 0;
+  p = Sim.electionTurn.pollDistricts(S).find(x => x.key === k);
+  if (p.ratio >= .97 && !p.certain) assert.strictEqual(p.support, "支持を固められていない");
+  // 局面が進むと、前の局面の情勢が比べる相手になる
+  Sim.electionTurn.endRound(S);
+  assert.ok(Object.keys(S.electionTurn.prevPoll).length > 0);
+  assert.ok(Sim.electionTurn.pollDistricts(S).every(x => x.rank >= 1 && x.seats >= 1));
+});
