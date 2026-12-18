@@ -145,12 +145,23 @@
   // 選挙タブで見せる院。選んでいなければ、次の国政選挙の院
   const campHouse = s => lowerOnly(s) ? "lower" : (V.campHouse || nextHouse(s));
   // 23.13 選挙対策
-  // 23.13 選挙タブ：「配置」と「擁立状況」を切り替える
+  // 23.13 選挙タブ：「衆院選」「参院選」「補欠選挙」を切り替える。衆院選と参院選では「配置」と「擁立状況」も切り替える
   function campaign() {
-    const s = S(), v = V.campView || "place", house = campHouse(s);
-    const sw = `<div class="camp-sw"><div class="subs view-sw" role="tablist" aria-label="表示">${[["place", "配置"], ["slate", "擁立状況"]].map(([k, n]) => `<button class="sub" data-act="campView" data-k="${k}" aria-pressed="${v === k}">${n}</button>`).join("")}</div>
-      ${lowerOnly(s) ? "" : `<div class="subs house-sw" role="tablist" aria-label="衆院・参院">${[["lower", "衆院選"], ["upper", "参院選"]].map(([k, n]) => `<button class="sub" data-act="campHouse" data-k="${k}" aria-pressed="${house === k}">${n}${nextHouse(s) === k ? "<small>次</small>" : ""}</button>`).join("")}</div>`}</div>`;
-    return sw + (v === "slate" ? slate() : house === "upper" ? `${upperBlock(s)}<div class="ad-row">${adPicker(s)}</div>` : placement());
+    const s = S(), v = V.campView || "place", house = campHouse(s), byeN = Sim.elections.byeVacancies(s).length;
+    const tabs = [["lower", "衆院選"], ["upper", "参院選"], ["bye", "補欠選挙"]];
+    const mark = k => k === "bye" ? (byeN ? `<small>${byeN}区</small>` : "") : nextHouse(s) === k ? "<small>次</small>" : "";
+    const sw = `<div class="camp-sw">${house === "bye" ? "" : `<div class="subs view-sw" role="tablist" aria-label="表示">${[["place", "配置"], ["slate", "擁立状況"]].map(([k, n]) => `<button class="sub" data-act="campView" data-k="${k}" aria-pressed="${v === k}">${n}</button>`).join("")}</div>`}
+      ${lowerOnly(s) ? "" : `<div class="subs house-sw" role="tablist" aria-label="衆院選・参院選・補欠選挙">${tabs.map(([k, n]) => `<button class="sub" data-act="campHouse" data-k="${k}" aria-pressed="${house === k}">${n}${mark(k)}</button>`).join("")}</div>`}</div>`;
+    return sw + (house === "bye" ? byeBlock(s) : v === "slate" ? slate() : house === "upper" ? `${upperBlock(s)}<div class="ad-row">${adPicker(s)}</div>` : placement());
+  }
+  // 23.13 補欠選挙のタブ：空席の区ごとに自党候補を選ぶ
+  function byeBlock(s) {
+    const P = s.player, plans = Sim.elections.byePlans(s);
+    if (!plans.length) return `<div class="sec"><div class="sec-h"><h2>補欠選挙</h2></div>
+      <p class="note">空席はない。議員が辞職して選挙区が空席になると、その区すべてで次の4月・10月に補欠選挙を行う。空席ができたら、ここで区ごとに自党候補を選べる。</p></div>`;
+    return `<div class="sec"><div class="sec-h"><h2>補欠選挙（${plans.length}区）</h2><span class="meta">${Sim.util.dateText(s.schedule.nextBye)}</span></div>
+      <p class="note">辞職で空席になった選挙区すべてで補欠選挙を行う。区ごとに自党候補を選べる（自動は質の高い候補。同じ人は複数区に出られない）。</p>
+      ${plans.map(plan => { const chosenElse = new Set(Object.entries(P.byeCandidates || {}).filter(([k]) => k !== plan.district.id).map(([, v]) => v)); return `<p>空席：<b>${esc(plan.district.id)}</b>（前職 ${esc(sn(s, plan.incumbent))}${plan.name ? ` ${esc(plan.name)}` : ""}・${Sim.util.dateText(plan.byeAt)}） <label>自党候補 ${csel(`data-in="byeCand" data-d="${esc(plan.district.id)}"`, [["", `自動（${plan.candidate?.name || "候補なし"}）`], ...P.candidateList.filter(c => Sim.campaign.canPlaceDistrict(s, c, plan.district.id) && !chosenElse.has(c.id)).map(c => [c.id, `${c.name}（${c.home}・人気${c.popularity}）`])], P.byeCandidates?.[plan.district.id] || "")}</label></p>`; }).join("")}</div>`;
   }
   // 擁立状況：選挙区ごとに、各党の候補を並べる（予想の得票順）
   function slate() {
@@ -267,9 +278,6 @@
       <div class="go-row"><button class="btn" data-act="autoPlace">選挙対策委員長に任せる</button>${V.screen === "turn" ? (s.electionTurn && s.electionTurn.phase === 0 && s.electionTurn.kinds.includes("lower") ? `<button class="btn" data-act="sheet" data-k="negotiate">選挙協力を持ちかける →</button>` : "") : `<button class="btn" data-act="goto" data-id="candidates">候補者を増やす →</button><button class="btn" data-act="sheet" data-k="negotiate">選挙協力を持ちかける →</button>`}</div>
       <div class="subs">${Object.entries(Data.blocks).map(([k, [n]]) => `<button class="sub" data-act="pickBlock" data-k="${k}" aria-pressed="${bk === k}">${n}</button>`).join("")}</div>
       <div class="dgrid">${grid}</div><p class="note">色の帯は現職の党。緑は優勢、黄は接戦、赤は劣勢（乱数を除いた見込み）。</p>${sel}</div>
-     ${Sim.elections.byeVacancies(s).length ? `<div class="sec"><div class="sec-h"><h2>補欠選挙（${Sim.elections.byeVacancies(s).length}区）</h2><span class="meta">${Sim.util.dateText(s.schedule.nextBye)}</span></div>
-      <p class="note">辞職で空席になった選挙区すべてで補欠選挙を行う。区ごとに自党候補を選べる（自動は質の高い候補。同じ人は複数区に出られない）。</p>
-      ${Sim.elections.byePlans(s).map(plan => { const chosenElse = new Set(Object.entries(P.byeCandidates || {}).filter(([k]) => k !== plan.district.id).map(([, v]) => v)); return `<p>空席：<b>${esc(plan.district.id)}</b>（前職 ${esc(sn(s, plan.incumbent))}${plan.name ? ` ${esc(plan.name)}` : ""}） <label>自党候補 ${csel(`data-in="byeCand" data-d="${esc(plan.district.id)}"`, [["", `自動（${plan.candidate?.name || "候補なし"}）`], ...P.candidateList.filter(c => Sim.campaign.canPlaceDistrict(s, c, plan.district.id) && !chosenElse.has(c.id)).map(c => [c.id, `${c.name}（${c.home}・人気${c.popularity}）`])], P.byeCandidates?.[plan.district.id] || "")}</label></p>`; }).join("")}</div>` : ""}
      ${prBlock(s, bk, res)}
      <div class="sec"><div class="sec-h"><h2>候補者</h2><span class="meta">${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）</span></div><table class="ptable"><thead><tr><th>名前</th><th>経歴</th><th>地元</th><th>選挙</th><th>人気</th><th>選挙区</th><th>比例ブロック</th></tr></thead><tbody>${cands}</tbody></table>
       <p class="note">選挙区に配置した候補は、そのブロックの比例名簿に重複立候補（1位）として載る。配置しない候補は比例単独で載る。鍵マークで選挙区と比例ブロックをそれぞれ固定でき、固定と両立しない場所の候補には出ない（例：東北ブロック比例に固定した人は福島の選挙区の候補には出るが、福井の選挙区の候補には出ない）。</p></div>

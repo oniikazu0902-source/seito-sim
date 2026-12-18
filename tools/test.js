@@ -955,3 +955,13 @@ ok("選挙の名前は衆院選・参院選・補欠選挙で出す（23章）",
     }
   }
 });
+
+ok("選挙タブは衆院選・参院選・補欠選挙の3つ（23.13）", () => {
+  const fs = require("fs"), path = require("path");
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src/ui/tabs.js"), "utf8");
+  assert.ok(tabs.includes('[["lower", "衆院選"], ["upper", "参院選"], ["bye", "補欠選挙"]]'), "切り替えは衆院選・参院選・補欠選挙の3つ");
+  assert.ok(tabs.includes('house === "bye" ? byeBlock(s)'), "補欠選挙は独立したタブで表示する");
+  const placement = tabs.slice(tabs.indexOf("function placement()"), tabs.indexOf("// 28.4 衆院の比例名簿"));
+  assert.ok(!placement.includes("byeVacancies") && !placement.includes("補欠選挙"), "衆院選の配置の中に補欠選挙を入れない");
+  assert.ok(tabs.includes("空席はない"), "空席がないときも補欠選挙タブで表示する");
+});
