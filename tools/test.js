@@ -689,4 +689,18 @@ ok("提出したときの支持率（7.6、10.5）", () => {
   theirs.cosponsors.push("player");
   Sim.stance.applySubmission(S3, theirs, ["player"]);
   assert.ok(S3.parties.player.support > m0, "提出済みの法案への連名でも支持率が動く");
+  // 行動で出すと上がった分に補正が掛かる。文の数字と取り下げの記録は補正後の数字にそろう
+  const S4 = Sim.state.newGame("center", { seed: 1, difficulty: "hard" });
+  S4.parties.player.lower = 60;
+  const n0 = S4.parties.player.support;
+  const r4 = Sim.actions.execute(S4, "leverBill", { changes: [{ lever: "childBen", steps: 2 }] });
+  assert.ok(r4.ok, "行動で法案を出せる");
+  const moved = S4.parties.player.support - n0;
+  assert.ok(moved > 0, "人気のある法案で支持率が上がる");
+  const bill4 = S4.bills.find(b => b.sponsor === "player");
+  assert.ok(Math.abs(bill4.supportFx.player - moved) < 1e-9, `記録は補正後の数字 (${bill4.supportFx.player} vs ${moved})`);
+  const log4 = S4.log.find(e => e.type === "billSubmitted");
+  assert.ok(Math.abs(log4.supportFx.player - moved) < 1e-9, "文に出る数字も補正後の数字");
+  Sim.bills.withdraw(S4, bill4.id);
+  assert.ok(Math.abs(S4.parties.player.support - n0) < 1e-9, "取り下げると補正後の分だけ戻り、差し引きゼロになる");
 });
