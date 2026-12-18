@@ -254,7 +254,9 @@
     const basesBefore = Object.fromEntries(Sim.supporters.held(S).map(b => [b.id, b.value]));
     const before = Object.fromEntries(keys.map(k => [k, P(S)[k]])); const sb = me(S).support;
     const logLen = S.log.length;
+    const fxBefore = new Map(S.bills.map(b => [b, b.supportFx?.player])); // 10.5 補正前の記録を後でそろえる
     a.run(S, args);
+    const rawSupport = me(S).support;
     if (recent >= 1 && !["fund", "negotiate", "leverBill", "systemBill", "officers", "budget", "reshuffle", "demand", "localPlan", "governor", "repay", "survey", "corporate"].includes(id)) {
       const k = recent === 1 ? .6 : .36;
       for (const key of keys) P(S)[key] = before[key] + (P(S)[key] - before[key]) * k;
@@ -263,6 +265,18 @@
     }
     if (me(S).support > sb) me(S).support = sb + (me(S).support - sb) * Data.TUNING.SUPPORT_GAIN_SCALE * clamp(1 - sb / 25, .15, 1);
     clampPlayer(S);
+    // 10.5 法案提出で上がった分は上の補正で薄まる。文に出る数字と取り下げで戻す記録を、
+    // 補正後に実際に動いた数字にそろえる（下がった分には補正が掛からないのでそのまま）
+    if (rawSupport > sb) {
+      const k = (me(S).support - sb) / (rawSupport - sb);
+      if (k !== 1) {
+        for (const b of S.bills) if (fxBefore.get(b) === undefined && b.supportFx?.player > 0) b.supportFx.player *= k;
+        for (const e of S.log.slice(logLen)) {
+          if (e.type === "billSubmitted" && e.supportFx?.player > 0) e.supportFx.player *= k;
+          if (e.type === "billSupportFx" && e.delta > 0) e.delta *= k;
+        }
+      }
+    }
     const fail = S.log.slice(logLen).find(x => x.type === "fail");
     if (fail) { if (a.cat === "campaign") { S.electionTurn.cp++; delete S.electionTurn.used[`${id}:${S.electionTurn.phase}`]; } else S.ap += apUsed; if (cost) Sim.partyFinance.earn(S, cost, "refund"); return { ok: false, reason: fail.reason }; }
     S.log.push({ type: "action", id, name: a.name, cost });
