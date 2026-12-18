@@ -116,9 +116,11 @@
   const lowerPrBonus = (S, block, districts = []) => prBonus(S) + prPopularityBonus(prListView(S, block, districts));
   // 改選を迎える参院の比例現職か。選挙区へ移したあとも seatType は "pr" のままなので、
   // 選挙区から外せば比例名簿に戻る。seatType のない古い保存データは、選挙区を持たなければ比例現職とみなす
-  const isUpperPrIncumbent = (S, c) => !!c && c.house === "upper" && c.upperCohort === Sim.elections.upperCohort(S) && (c.seatType === "pr" || (!c.seatType && !c.upperDistrict));
+  const isUpperPrSeat = c => !!c && c.house === "upper" && (c.seatType === "pr" || (!c.seatType && !c.upperDistrict));
+  const isUpperPrIncumbent = (S, c) => isUpperPrSeat(c) && c.upperCohort === Sim.elections.upperCohort(S);
   // 改選を迎える参院の区選出現職か。seatType のない古い保存データは、選挙区を持てば区選出とみなす
-  const isUpperDistrictIncumbent = (S, c) => !!c && c.house === "upper" && c.upperCohort === Sim.elections.upperCohort(S) && (c.seatType === "smd" || (!c.seatType && !!c.upperDistrict));
+  const isUpperDistrictSeat = c => !!c && c.house === "upper" && (c.seatType === "smd" || (!c.seatType && !!c.upperDistrict));
+  const isUpperDistrictIncumbent = (S, c) => isUpperDistrictSeat(c) && c.upperCohort === Sim.elections.upperCohort(S);
   // 参院の比例名簿に載っている人（候補者＋改選を迎える現職）。
   // 比例現職は選挙区へ移すと名簿から外れる。区選出現職は比例へ移したときだけ
   // （upperPr が立っているときだけ）名簿に入り、自分の選挙区に立つあいだは入らない
@@ -334,7 +336,9 @@
   // 改選を迎えない議員と衆院議員は移せない
   function placeUpper(S, personId, districtId) {
     Sim.cache.touch(S); const c = personById(S, personId);
-    if (!c || (c.house && !isUpperPrIncumbent(S, c) && !isUpperDistrictIncumbent(S, c))) return false;
+    if (!c) return false;
+    if (isUpperDistrictSeat(c) && districtId && districtId === c.upperDistrict) return true; // 自分の選挙区への固定は、配置を変えずにできる（非改選も同じ）
+    if (c.house && !isUpperPrIncumbent(S, c) && !isUpperDistrictIncumbent(S, c)) return false;
     if (isUpperDistrictIncumbent(S, c) && !districtId) return false; // 区選出現職は、比例へ移すか自分の選挙区に立つかのどちらか
     if (districtId ? !canPlaceUpper(S, c, districtId) : !canPlaceUpperDistrict(S, c, districtId)) return false;
     if (c.house && !c.seatType) c.seatType = isUpperDistrictIncumbent(S, c) ? "smd" : "pr";
@@ -556,5 +560,5 @@
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
     for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
   }
-  Sim.campaign = { blockOfDistrict, isUpperPrIncumbent, isUpperDistrictIncumbent, locksOf, canPlaceDistrict, canPlaceUpperDistrict, canPlaceUpper, upperDistrictHome, canPr, canUpperPr, setLock, readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap };
+  Sim.campaign = { blockOfDistrict, isUpperPrIncumbent, isUpperDistrictIncumbent, locksOf, canPlaceDistrict, canPlaceUpperDistrict, canPlaceUpper, upperDistrictHome, canPr, canUpperPr, setLock, readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap, isUpperPrSeat, isUpperDistrictSeat };
 })();
