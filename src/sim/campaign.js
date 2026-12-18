@@ -38,6 +38,23 @@
   const adBonus = S => adEffect(adBudget(S));
   function setAdBudget(S, amount) { Sim.cache.touch(S); P(S).adBudget = Math.max(0, Math.round(amount)); }
   const prBonus = S => (P(S).campaignBoost?.pr || 0) / 100 + adBonus(S);
+  // 28.4 比例名簿の人気：人気50を超えた候補が名簿にいると、そのブロック（参院は全国）の比例得票が増える。
+  // 人気の高い順に、2人目以降は効きが0.6倍ずつ減る。人気の低い候補を載せても得票は減らない
+  function prPopularityBonus(persons) {
+    const T = Data.TUNING;
+    const pops = persons.map(p => p.popularity || 0).filter(x => x > T.PR_POP_BASE).sort((a, b) => b - a);
+    let x = 0, w = 1;
+    for (const pop of pops) { x += w * (pop - T.PR_POP_BASE); w *= T.PR_POP_DECAY; }
+    return Math.min(T.PR_POP_MAX, T.PR_POP_K * x);
+  }
+  // 衆院の比例得票の上乗せ（選挙戦・広報費＋そのブロックの名簿の人気）
+  const lowerPrBonus = (S, block, districts = []) => prBonus(S) + prPopularityBonus(prListView(S, block, districts));
+  // 参院の比例名簿に載っている人（候補者＋改選を迎える比例の現職）
+  function upperPrList(S) {
+    const cohort = Sim.elections.upperCohort(S);
+    return [...P(S).candidateList.filter(c => c.upperPr), ...P(S).legislators.filter(m => m.house === "upper" && m.upperCohort === cohort && !m.upperDistrict)];
+  }
+  const upperPrBonus = S => prBonus(S) + prPopularityBonus(upperPrList(S));
 
   // 衆院の配置：選挙区ID → 候補者の配列。現職の衆院議員は自分の選挙区に自動で立つ
   function lowerPlacement(S, districts) {
@@ -66,7 +83,7 @@
     // 比例単独の現職も名簿に入る
     for (const m of P(S).legislators) if (m.house === "lower" && m.seatType === "pr" && m.prBlock === block && !m.district && !list.some(e => e.id === m.id) && !ex.includes(m.id)) list.push({ id: m.id, rank: 1, p: m, auto: true });
     // 名簿に載せていない候補者は自動で載せない（供託金を払っていない候補者が当選しないように）
-    const out = list.map(e => { const w = where[e.id]; return { id: e.id, name: e.p.name, rank: e.rank, kind: e.fill ? "fill" : w ? "dual" : e.p.house === "lower" ? "incumbent" : "single", district: w?.district || null, ratio: w ? (w.won ? null : w.ratio) : null, wonDistrict: !!(w && w.won), auto: !!e.auto }; });
+    const out = list.map(e => { const w = where[e.id]; return { id: e.id, name: e.p.name, popularity: e.p.popularity || 0, rank: e.rank, kind: e.fill ? "fill" : w ? "dual" : e.p.house === "lower" ? "incumbent" : "single", district: w?.district || null, ratio: w ? (w.won ? null : w.ratio) : null, wonDistrict: !!(w && w.won), auto: !!e.auto }; });
     // 同じ順位の重複立候補者は、惜敗率の高い順
     out.sort((a, b) => a.rank - b.rank || (b.ratio ?? (b.kind === "dual" ? 0 : 101)) - (a.ratio ?? (a.kind === "dual" ? 0 : 101)));
     return out;
@@ -87,9 +104,7 @@
     (P(S).prList[block] = P(S).prList[block] || []).push({ id, rank: Math.max(1, Math.round(rank || 1)) });
   }
   function upperPrWinners(S, n) {
-    const cohort = Sim.elections.upperCohort(S);
-    const list = [...P(S).candidateList.filter(c => c.upperPr), ...P(S).legislators.filter(m => m.house === "upper" && m.upperCohort === cohort && !m.upperDistrict)];
-    return list.sort((a, b) => b.popularity - a.popularity).slice(0, n).map(c => ({ id: c.id, name: c.name }));
+    return upperPrList(S).sort((a, b) => b.popularity - a.popularity).slice(0, n).map(c => ({ id: c.id, name: c.name }));
   }
 
   // 29.4 供託金と公認料
@@ -207,7 +222,70 @@
     const l = P(S).prList; for (const k of Object.keys(l)) l[k] = l[k].filter(e => e.id !== personId);
     if (block) (l[block] = l[block] || []).push({ id: personId, rank: rank || 1 });
   }
-  // 28.7 選挙対策委員長に任せる
+  // 28.7 選挙対策委員長に任せる。乱数は使わず、当選見込みの合計が最も大きくなる組み合わせで配置する
+  // 当選ライン（定数番目の相手候補の得票）との比から、当選の見込みを求める
+  const winProb = ratio => 1 / (1 + Math.exp(-7 * Math.log(Math.max(.01, ratio))));
+  // 候補者×配置先の点数の表から、合計が最大になる組み合わせを求める（ハンガリー法）。同点では表の前の候補者・配置先を優先する
+  function assignMax(scores) {
+    if (!scores.length || !scores[0].length) return [];
+    if (scores.length > scores[0].length) return assignMax(scores[0].map((_, j) => scores.map(r => r[j]))).map(([j, i]) => [i, j]);
+    const n = scores.length, m = scores[0].length, max = Math.max(...scores.flat());
+    const a = [null, ...scores.map(r => [0, ...r.map(x => max - x)])];
+    const u = Array(n + 1).fill(0), v = Array(m + 1).fill(0), p = Array(m + 1).fill(0), way = Array(m + 1).fill(0);
+    for (let i = 1; i <= n; i++) {
+      p[0] = i; let j0 = 0;
+      const minv = Array(m + 1).fill(Infinity), used = Array(m + 1).fill(false);
+      do {
+        used[j0] = true; const i0 = p[j0]; let delta = Infinity, j1 = -1;
+        for (let j = 1; j <= m; j++) if (!used[j]) {
+          const cur = a[i0][j] - u[i0] - v[j];
+          if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+          if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+        }
+        for (let j = 0; j <= m; j++) { if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta; }
+        j0 = j1;
+      } while (p[j0] !== 0);
+      do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+    }
+    const out = []; for (let j = 1; j <= m; j++) if (p[j]) out.push([p[j] - 1, j - 1]);
+    return out.sort((x, y) => x[0] - y[0]);
+  }
+  // 候補者を選挙区に立てたときの点数（当選見込み＋比例復活の見込み）と、当選見込みそのもの
+  // 選対委員長の campaign が7以上なら地元・後援会・名簿の人気まで見て、4〜6なら地元と後援会を見ず、
+  // 3以下なら候補者ごとの相性を見ず、強い候補者から勝ち目のある選挙区へ順に当てる
+  function districtScores(S, free, districts, opp, skill, revival) {
+    const me = S.parties.player, pacts = activePacts(S);
+    const base = districts.map(d => {
+      let add = 0;
+      for (const pc of pacts) if (pc.theyDrop.includes(d.id)) add += Sim.elections.strength(S, S.parties[pc.party], d) * Data.TUNING.PARTNER_TRANSFER * (.3 + (P(S).ties[pc.party] || 0) / 100) / 3;
+      const raws = opp[d.id] || [];
+      return { d, factor: Sim.elections.strength(S, me, d) * (1 + bonus(S, d.id)), add, threshold: raws.length ? raws[Math.min(d.seats, raws.length) - 1] : null };
+    });
+    // ブロックの名簿に既に人気のある候補がいるほど、重複立候補の人気の上乗せは小さくなる（28.4）
+    const blockFamous = {};
+    if (revival && skill >= 7) for (const d of districts) if (!(d.block in blockFamous)) blockFamous[d.block] = prListView(S, d.block, []).filter(e => e.popularity > Data.TUNING.PR_POP_BASE).length;
+    const scores = [], expected = [];
+    for (const c of free) {
+      const sRow = [], eRow = [];
+      for (const { d, factor, add, threshold } of base) {
+        let ratio;
+        if (skill <= 3) ratio = (factor + add) / (threshold ?? factor / 2);
+        else {
+          const q = skill >= 7 ? quality(S, c, d) : 1 + (Sim.people.ability(c, "campaign") - 5) * .03 + (c.popularity || 0) / 500;
+          ratio = (factor * q + add) / (threshold ?? factor * q / 2);
+        }
+        const p = winProb(ratio);
+        let score = p, exp = p;
+        if (revival && skill >= 4) { const rev = (1 - p) * (skill >= 7 ? .15 : .07) * Math.min(1, ratio) ** 2; score += rev; exp += rev; }
+        if (revival && skill >= 7) score += Math.min(.02, Math.max(0, (c.popularity || 0) - Data.TUNING.PR_POP_BASE) * .0005) * (Data.TUNING.PR_POP_DECAY ** (blockFamous[d.block] || 0));
+        if (skill <= 3) score += (Sim.people.ability(c, "campaign") + (c.popularity || 0) / 20) * .001;
+        sRow.push(score); eRow.push(exp);
+      }
+      scores.push(sRow); expected.push(eRow);
+    }
+    return { scores, expected };
+  }
+  const byStrength = (a, b) => Sim.people.ability(b, "campaign") - Sim.people.ability(a, "campaign") || (b.popularity || 0) - (a.popularity || 0) || (a.id < b.id ? -1 : 1);
   function autoPlace(S) { Sim.cache.touch(S);
     const ec = Sim.people.officer(S, "ec"); if (!ec) return { ok: false, reason: "選挙対策委員長がいない" };
     const skill = Sim.people.ability(ec, "campaign");
@@ -215,41 +293,72 @@
     for (const m of P(S).legislators) if (m.house === "lower" && m.district) taken.add(m.district);
     for (const c of P(S).candidateList) if (c.district) taken.add(c.district);
     const drop = new Set(P(S).pacts.flatMap(pc => pc.weDrop));
-    const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr);
-    const me = S.parties.player;
-    const ranked = districts.filter(d => !taken.has(d.id) && !drop.has(d.id)).map(d => ({ d, s: Sim.elections.strength(S, me, d) })).sort((a, b) => b.s - a.s);
-    let placed = 0;
-    for (const c of free) {
-      if (!ranked.length) break;
-      let idx = 0;
-      if (skill >= 7) { const j = ranked.findIndex(x => x.d.pref === c.home); idx = j >= 0 && j < 10 ? j : 0; }
-      else if (skill >= 4) idx = Math.min(ranked.length - 1, Sim.rng.int(S, 0, 2));
-      const { d } = ranked.splice(idx, 1)[0];
-      c.district = d.id; c.placedAt = S.t; placed++;
-      // 重複立候補（比例名簿の1位）
-      setPr(S, d.block, c.id, 1);
+    // 比例単独で名簿に載せた候補者は、その決定を尊重して動かさない
+    const inList = new Set(Object.values(P(S).prList).flat().map(e => e.id));
+    const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr && !inList.has(c.id)).sort(byStrength);
+    const avail = districts.filter(d => !taken.has(d.id) && !drop.has(d.id));
+    let placed = 0, expected = 0;
+    const assigned = new Set();
+    if (free.length && avail.length) {
+      const opp = Sim.elections.lowerOpponentRaws(S, districts);
+      // 勝ち目のある選挙区を前に置く（同点のときに優先する）
+      const generic = d => { const raws = opp[d.id] || []; return Sim.elections.strength(S, S.parties.player, d) / (raws.length ? raws[Math.min(d.seats, raws.length) - 1] : 1); };
+      avail.sort((a, b) => generic(b) - generic(a) || (a.id < b.id ? -1 : 1));
+      const { scores, expected: exp } = districtScores(S, free, avail, opp, skill, true);
+      for (const [i, j] of assignMax(scores)) {
+        const c = free[i], d = avail[j];
+        c.district = d.id; c.placedAt = S.t; placed++; expected += exp[i][j]; assigned.add(c.id);
+        setPr(S, d.block, c.id, 1); // 重複立候補（比例名簿の1位）
+      }
     }
-    return { ok: true, placed };
+    // 選挙区に立てられなかった候補者は、名簿の足りないブロックに比例単独で載せる
+    const leftover = free.filter(c => !assigned.has(c.id)).sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+    if (leftover.length) {
+      const fc = Sim.elections.forecastLower(S).res;
+      // 名簿が足りないと予想議席は名簿の人数で頭打ちになるため、得票の割合から議席を見積もる
+      const needs = fc.blocks.map(b => { const tv = sum(Object.values(b.parties).map(x => x.votes)) || 1, est = Math.round(b.seats * (b.parties.player?.votes || 0) / tv); return { block: b.id, need: Math.max(0, est + 2 - prListView(S, b.id, fc.districts).length), seats: b.seats }; }).filter(x => x.need > 0).sort((a, b) => b.need - a.need || b.seats - a.seats);
+      for (const { block, need } of needs) for (let k = 0; k < need && leftover.length; k++) {
+        const c = leftover.shift();
+        setPr(S, block, c.id, prListView(S, block, fc.districts).length + 1);
+        placed++; expected += .5;
+      }
+    }
+    return { ok: true, placed, expected: Math.round(expected * 10) / 10 };
   }
   function autoPlaceUpper(S) { Sim.cache.touch(S);
     const ec = Sim.people.officer(S, "ec"); if (!ec) return { ok: false, reason: "選挙対策委員長がいない" };
     const skill = Sim.people.ability(ec, "campaign");
-    const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr).sort((a,b)=>b.popularity-a.popularity);
-    const districts = Sim.elections.upperDistricts(S), me = S.parties.player;
+    const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr).sort(byStrength);
+    const districts = Sim.elections.upperDistricts(S);
     const taken = new Set(Object.keys(upperPlacement(S)));
-    const ranked = districts.filter(d => !taken.has(d.id)).map(d => ({ d, s: Sim.elections.strength(S, me, d) })).sort((a,b)=>b.s-a.s);
-    const prN = Math.max(3, (Sim.elections.forecastUpper(S).res.blocks[0]?.parties.player?.seats || 0) + 2);
-    let placed = 0, pr = 0;
-    for (const c of free) {
-      // 選挙区を先に埋める。比例は残りの候補者で載せる
-      if (!ranked.length || (pr < prN && free.length - placed <= prN - pr)) { c.upperPr = true; pr++; placed++; continue; }
-      let idx = 0;
-      if (skill >= 7) { const j = ranked.findIndex(x => x.d.id === c.home || x.d.pref === c.home); idx = j >= 0 && j < 10 ? j : 0; }
-      else if (skill >= 4) idx = Math.min(ranked.length - 1, Sim.rng.int(S, 0, 2));
-      const { d } = ranked.splice(idx, 1)[0];
-      c.upperDistrict = d.id; placed++;
+    const avail = districts.filter(d => !taken.has(d.id));
+    if (!free.length) return { ok: true, placed: 0, expected: 0 };
+    // 比例の枠と選挙区を合わせて、合計の当選見込みが最大になる組み合わせで決める。
+    // 人気のある候補者は比例で得票を稼ぐ（28.4）ため、比例の枠の点数は人気で上がる
+    // 名簿が足りないと予想議席は名簿の人数で頭打ちになるため、支持率の割合から比例議席を見積もる
+    const pids = Sim.state.alive(S).filter(id => !S.parties[id].independent);
+    const voteOf = id => Math.max(.01, S.parties[id].support) * (id === "player" ? 1 + upperPrBonus(S) : 1);
+    const expectedPr = Math.round((S.upperSystem.prSeats || 0) * voteOf("player") / Math.max(.01, sum(pids.map(voteOf))));
+    const existingPr = upperPrList(S).length;
+    const prSlots = Math.max(0, Math.min(free.length, Math.max(2, expectedPr + 2 - existingPr)));
+    const opp = Sim.elections.upperOpponentRaws(S, districts);
+    const generic = d => { const raws = opp[d.id] || []; return Sim.elections.strength(S, S.parties.player, d) / (raws.length ? raws[Math.min(d.seats, raws.length) - 1] : 1); };
+    avail.sort((a, b) => generic(b) - generic(a) || (a.id < b.id ? -1 : 1));
+    const { scores, expected: exp } = districtScores(S, free, avail, opp, skill, false);
+    const prBase = j => existingPr + j < expectedPr ? .88 : existingPr + j < expectedPr + 2 ? .35 : .15;
+    free.forEach((c, i) => {
+      for (let j = 0; j < prSlots; j++) {
+        scores[i].push(prBase(j) + (c.popularity || 0) / 1000 + Math.min(.02, Math.max(0, (c.popularity || 0) - Data.TUNING.PR_POP_BASE) * .0005));
+        exp[i].push(prBase(j));
+      }
+    });
+    let placed = 0, expected = 0;
+    for (const [i, j] of assignMax(scores)) {
+      const c = free[i];
+      if (j < avail.length) c.upperDistrict = avail[j].id; else c.upperPr = true;
+      placed++; expected += exp[i][j];
     }
-    return { ok: true, placed };
+    return { ok: true, placed, expected: Math.round(expected * 10) / 10 };
   }
   // 28.9 選挙前の点検。月を締める前に画面で見せる。状態は変えない
   // 返り値：{ kind, seats, cost, items: [{ level: "ok"|"warn"|"bad", text, fix }] }
@@ -295,5 +404,5 @@
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
     for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
   }
-  Sim.campaign = { readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, boost, personById, cap };
+  Sim.campaign = { readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap };
 })();

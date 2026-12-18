@@ -371,3 +371,52 @@ ok("落選した議員は元職の候補者になり、配置を外せる（28.2
   const st = Sim.state.migrate(old).state;
   assert.ok(!st.player.candidateList[0].house, "前の版の保存データの候補者から議員の印を消す");
 });
+ok("比例名簿の人気が比例得票に効く（28.4）", () => {
+  const B = Sim.campaign.prPopularityBonus;
+  assert.ok(Math.abs(B([{ popularity: 90 }]) - .064) < 1e-9, "人気90が1人で+6.4%");
+  assert.strictEqual(B([{ popularity: 50 }]), 0);
+  assert.strictEqual(B([{ popularity: 30 }]), 0, "人気の低い候補では減らない");
+  assert.ok(B([{ popularity: 90 }, { popularity: 30 }]) === B([{ popularity: 90 }]), "人気の低い候補を足しても減らない");
+  assert.ok(B([{ popularity: 90 }, { popularity: 90 }]) > B([{ popularity: 90 }]), "人気のある候補が多いほど増える");
+  assert.strictEqual(B([{ popularity: 100 }, { popularity: 100 }, { popularity: 100 }, { popularity: 100 }]), Data.TUNING.PR_POP_MAX, "上限10%");
+  const lowerVotes = pop => {
+    const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 15;
+    S.player.candidateList[0].popularity = pop; Sim.campaign.setPr(S, "tokyo", S.player.candidateList[0].id, 1); Sim.cache.touch(S);
+    const res = Sim.elections.forecastLower(S).res;
+    return { tokyo: res.blocks.find(b => b.id === "tokyo").parties.player.votes, kinki: res.blocks.find(b => b.id === "kinki").parties.player.votes };
+  };
+  const hi = lowerVotes(90), lo = lowerVotes(30);
+  assert.ok(hi.tokyo > lo.tokyo * 1.03, `衆院比例：人気のある名簿のブロックで得票が増える ${hi.tokyo} / ${lo.tokyo}`);
+  assert.strictEqual(hi.kinki, lo.kinki, "ほかのブロックの得票は変わらない");
+  const upperVotes = pop => {
+    const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 15;
+    S.player.candidateList[0].popularity = pop; Sim.campaign.setUpperPr(S, S.player.candidateList[0].id, true); Sim.cache.touch(S);
+    return Sim.elections.forecastUpper(S).res.blocks[0].parties.player.votes;
+  };
+  assert.ok(upperVotes(90) > upperVotes(30) * 1.03, "参院比例：人気のある名簿で得票が増える");
+});
+ok("選対委員長の配置は乱数を使わず、当選見込みの合計が最大の組み合わせにする（28.7）", () => {
+  assert.strictEqual(JSON.stringify(Sim.campaign.assignMax([[.95, .8], [.7, .3]])), JSON.stringify([[0, 1], [1, 0]]), "強い候補を安全な区に置かず、合計が大きい組み合わせを選ぶ");
+  const place = () => {
+    const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 12;
+    const rng = S.rng, r = Sim.campaign.autoPlace(S);
+    assert.strictEqual(S.rng, rng, "配置で乱数を使わない");
+    Sim.cache.touch(S); const f = Sim.elections.forecastLower(S);
+    return { r, seats: f.smd + f.pr, districts: S.player.candidateList.map(c => c.district) };
+  };
+  const a = place(), b = place();
+  assert.strictEqual(JSON.stringify(a.districts), JSON.stringify(b.districts), "同じ状態では同じ配置になる");
+  assert.ok(a.seats >= 10, `支持率12%で予想議席が伸びる（${a.seats}議席）`);
+  const S = Sim.state.newGame("center", { seed: 1 });
+  Sim.campaign.setPr(S, "tokyo", S.player.candidateList[0].id, 1);
+  Sim.campaign.autoPlace(S);
+  assert.strictEqual(S.player.candidateList[0].district, null, "比例単独で載せた候補者は動かさない");
+  const ds = S.player.candidateList.filter(c => c.district).map(c => c.district);
+  assert.strictEqual(new Set(ds).size, ds.length, "同じ選挙区に2人立てない");
+  const S2 = Sim.state.newGame("center", { seed: 1 }); S2.parties.player.support = 12;
+  const rng2 = S2.rng; Sim.campaign.autoPlaceUpper(S2);
+  assert.strictEqual(S2.rng, rng2, "参院の配置でも乱数を使わない");
+  assert.ok(S2.player.candidateList.filter(c => c.upperPr).length >= 4, "参院比例の名簿を、獲得議席の見込みに足りる人数にする");
+  Sim.cache.touch(S2);
+  assert.ok(Sim.elections.forecastUpper(S2).res.parties.player.pr >= 4, "名簿不足で比例議席を失わない");
+});
