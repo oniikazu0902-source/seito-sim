@@ -428,7 +428,6 @@
     return list.find(c => c.id === S.player.byeCandidateId) || [...list].sort((a,b)=>Sim.campaign.quality(S,b,d)-Sim.campaign.quality(S,a,d))[0] || null;
   }
   function byePlan(S) {
-    if (S.schedule.byeDistrict) { const d = buildDistricts(S).find(x => x.id === S.schedule.byeDistrict); if (d) return { district: d, incumbent: "player", candidate: byeCandidate(S, d), ratio: 0, forecast: null }; }
     const districts = buildDistricts(S).filter(d => d.seats === 1 && S.districtState[d.id]?.incumbent && S.districtState[d.id].incumbent !== "player");
     let best = null;
     for (const d of districts) {
@@ -454,8 +453,7 @@
     const r = runDistrict(S, d, cands, { noise: true });
     if (candidate) { const me = r.candidates.find(c => c.party === "player"); if (me && me.votes >= r.valid / 10) Sim.partyFinance.earn(S, Data.TUNING.DEPOSIT_SMD, "refund"); }
     const winner = r.candidates[0], won = winner.party === "player";
-    if (!S.schedule.byeDistrict) { S.parties[incumbent].lower--; S.parties[incumbent].lowerSmd = Math.max(0, S.parties[incumbent].lowerSmd - 1); }
-    S.schedule.byeDistrict = null;
+    S.parties[incumbent].lower--; S.parties[incumbent].lowerSmd = Math.max(0, S.parties[incumbent].lowerSmd - 1);
     S.parties[winner.party].lower++; S.parties[winner.party].lowerSmd++;
     S.districtState[d.id] = { incumbent: winner.party, name: winner.name };
     if (won && candidate) {
@@ -471,24 +469,6 @@
     return rec;
   }
 
-
-  function upperByeElection(S) {
-    const b = S.schedule.byeUpper; if (!b) return null; S.schedule.byeUpper = null;
-    const d = upperDistricts(S).find(x => x.id === b.district) || upperDistricts(S)[0]; if (!d) return null;
-    const candidate = S.player.candidateList.find(c => c.upperDistrict === d.id) || [...S.player.candidateList].sort((a,c)=>Sim.campaign.quality(S,c,d)-Sim.campaign.quality(S,a,d))[0] || null;
-    const cands = Sim.state.rivals(S).filter(id => (S.parties[id].upperA + S.parties[id].upperB) > 0).map(id => ({ party: id, name: fakeName(`ub${d.id}:${id}:${S.t}`), quality: 1 }));
-    if (candidate) cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d), bonus: Sim.campaign.bonus(S, d.id) });
-    if (candidate) Sim.partyFinance.spend(S, Data.TUNING.DEPOSIT_SMD + Data.TUNING.KOUNIN, "election");
-    const r = runDistrict(S, { ...d, seats: 1 }, cands, { noise: true });
-    if (candidate) { const me = r.candidates.find(c => c.party === "player"); if (me && me.votes >= r.valid / 10) Sim.partyFinance.earn(S, Data.TUNING.DEPOSIT_SMD, "refund"); }
-    const winner = r.candidates[0], won = winner.party === "player", key = b.cohort === "A" ? "upperA" : "upperB";
-    S.parties[winner.party][key]++;
-    if (won && candidate) { candidate.house = "upper"; candidate.upperCohort = b.cohort; candidate.seatType = "smd"; candidate.upperDistrict = d.id; candidate.terms = (candidate.terms || 0) + 1; candidate.loyalty = 60; S.player.candidateList = S.player.candidateList.filter(c => c.id !== candidate.id); S.player.legislators.push(candidate); }
-    Sim.people.syncCount(S);
-    const rec = { kind: "byeUpper", t: S.t, district: d.id, winner: winner.party, won, candidate: candidate?.name || null, districts: [r], parties: {} };
-    S.electionLog.push(rec); S.log.push({ type: "election", kind: "bye", won, district: d.id, winner: winner.party, candidate: candidate?.name || null });
-    return rec;
-  }
   // 開始時：選挙区の現職を、初期の支持率で計算した結果で置く
   function initDistricts(S) {
     const res = computeLower(S, { dry: true });
@@ -525,5 +505,5 @@
   }
   function forecastUpper(S) { return Sim.cache.get(S, "forecastUpper", () => { const res = computeUpper(S, { dry: true }); return { seats: res.parties.player.smd + res.parties.player.pr, res }; }); }
 
-  Sim.elections = { bigTwo, buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, upperByeElection, byePlan, initDistricts, forecastLower, forecastUpper, allocate, record, fakeName, strength, regional };
+  Sim.elections = { bigTwo, buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, byePlan, initDistricts, forecastLower, forecastUpper, allocate, record, fakeName, strength, regional };
 })();
