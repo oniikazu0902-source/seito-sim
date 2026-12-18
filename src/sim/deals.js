@@ -65,6 +65,11 @@
       return { ok: results.some(r => r.ok), results };
     }
     const r = S.parties[o.party]; if (!r) return { ok: false, reason: "相手がいない" };
+    // 選挙ターンの公示段階（候補を確定する前）では、選挙協力だけ持ちかけられる。公示後は候補が確定しているので持ちかけられない
+    if (S.electionTurn && !S.electionTurn.done) {
+      if (S.electionTurn.phase === 0 && o.type !== "pact") return { ok: false, reason: "公示段階では選挙協力だけ持ちかけられる" };
+      if (S.electionTurn.phase > 0 && o.type === "pact") return { ok: false, reason: "公示後は候補が確定しているので選挙協力は持ちかけられない" };
+    }
     // 議席0では賛否の表明だけ（0章）。票・会派・予算を動かす交渉はできない。
     // 連名の誘い（提出要件を満たす協力）と選挙協力は行える
     if (Sim.state.mpCount(S.parties.player) === 0 && ["support", "trade", "amend", "budgetChange", "bloc", "merge"].includes(o.type))

@@ -186,17 +186,20 @@
   function makePact(S, party, n) { Sim.cache.touch(S);
     const fc = Sim.elections.forecastLower(S).res;
     const mine = [], theirs = [];
+    const incumbents = new Set(P(S).legislators.filter(m => m.house === "lower").map(m => m.id));
     for (const d of fc.districts) {
       const me = d.candidates.find(c => c.party === "player"), th = d.candidates.find(c => c.party === party);
-      if (me && th) (me.votes < th.votes ? mine : theirs).push({ id: d.id, gap: Math.abs(me.votes - th.votes) });
+      // 現職の選挙区は降ろせない（自党が降りる区には選ばない）
+      if (me && th) (me.votes < th.votes && !incumbents.has(me.personId) ? mine : theirs).push({ id: d.id, gap: Math.abs(me.votes - th.votes) });
     }
     mine.sort((a, b) => b.gap - a.gap); theirs.sort((a, b) => b.gap - a.gap);
     const k = Math.min(n, mine.length, theirs.length);
-    const pc = { party, weDrop: mine.slice(0, k).map(x => x.id), theyDrop: theirs.slice(0, k).map(x => x.id), until: S.schedule.lowerElection + 1, madeAt: S.t };
+    const pc = { party, weDrop: mine.slice(0, k).map(x => x.id), theyDrop: theirs.slice(0, k).map(x => x.id), until: Math.max(S.schedule.lowerElection, S.t) + 1, madeAt: S.t };
     P(S).pacts = P(S).pacts.filter(x => x.party !== party); P(S).pacts.push(pc);
     // 自党が降りる選挙区の候補を外す
     for (const c of P(S).candidateList) if (pc.weDrop.includes(c.district)) c.district = null;
     S.log.push({ type: "pact", party, n: k });
+    Sim.cache.touch(S); // 降りた区の候補を外したあとの見込みに変える
     return pc;
   }
   function activePacts(S, all = false) { return (P(S).pacts || []).filter(pc => all || (pc.until >= S.t && !pc.done)); }

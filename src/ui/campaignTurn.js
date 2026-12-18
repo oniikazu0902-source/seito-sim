@@ -32,7 +32,7 @@
       return `<div class="sec"><div class="sec-h"><h2>${NAME[k]}の点検</h2><span class="meta">いまの予想 ${r.seats}議席</span></div><table class="ptable prep"><tbody>${rows}</tbody></table></div>`;
     }).join("");
     return `${news ? `<details class="sec turn-news"><summary>月末の報告（${(V.turnNews || []).length}件）</summary><ul>${news}</ul></details>` : ""}
-      <p class="turn-lead">公示の前に、候補者の配置と比例名簿を確定する。公示すると、供託金・公認料・広報費の<b>${money(cost)}円</b>を払い、配置は変えられなくなる。</p>
+      <p class="turn-lead">公示の前に、候補者の配置と比例名簿を確定する。衆院選では、下の選挙対策から選挙協力も持ちかけられる。公示すると、供託金・公認料・広報費の<b>${money(cost)}円</b>を払い、配置は変えられなくなる。</p>
       ${checks}
       <div class="ad-row">${UI.tabs.adPicker(s)}</div>
       <div class="turn-foot"><span>資金 ${money(s.player.funds)}円</span><button class="btn primary" data-act="turnKokuji">公示する（候補を確定する） →</button></div>

@@ -222,10 +222,13 @@
     return n === 0 ? 1 : n === 1 ? .6 : .36;
   }
   const byId = id => LIST.find(a => a.id === id);
+  // 公示段階の選挙協力は行動枠を使わない（28.5）
+  const kokujiPact = (S, args) => !!(S.electionTurn && !S.electionTurn.done && S.electionTurn.phase === 0 && args &&
+    ((Array.isArray(args.items) && args.items.length && args.items.every(i => i.type === "pact")) || args.type === "pact"));
   // 使えない理由（なければ null）
   function lock(S, a, args) {
     if (!a) return "不明な行動";
-    const ap = a.ap ?? 1;
+    const ap = a.id === "negotiate" && kokujiPact(S, args) ? 0 : a.ap ?? 1;
     const localLast = a.id === "localPlan" && Sim.schedule.nextUnified(S) - S.t === 1 && !P(S).localPlan;
     if (a.cat !== "campaign" && S.ap < ap && !localLast) return "今月の行動枠を使い切った";
     // 議席0でも、要件を満たす他党の連名があれば法案は出せる（7.6）。提出時に要件で止まる。
@@ -241,7 +244,8 @@
     const a = byId(id), why = lock(S, a, args); if (why) return { ok: false, reason: why };
     Sim.cache.touch(S);
     const cost = a.cost(S, args);
-    if (a.cat === "campaign") Sim.electionTurn.useAction(S, id); else if (!(id === "localPlan" && Sim.schedule.nextUnified(S) - S.t === 1 && !P(S).localPlan && S.ap < (a.ap ?? 1))) S.ap -= a.ap ?? 1;
+    const apUsed = id === "negotiate" && kokujiPact(S, args) ? 0 : a.ap ?? 1;
+    if (a.cat === "campaign") Sim.electionTurn.useAction(S, id); else if (!(id === "localPlan" && Sim.schedule.nextUnified(S) - S.t === 1 && !P(S).localPlan && S.ap < (a.ap ?? 1))) S.ap -= apUsed;
     if (cost) Sim.partyFinance.spend(S, cost, "action");
     if (a.style !== undefined) P(S).styleLog.push(a.style);
     const hist = P(S).actionHistory[id] || []; const recent = hist.filter(t => S.t - t < 3).length;
@@ -260,7 +264,7 @@
     if (me(S).support > sb) me(S).support = sb + (me(S).support - sb) * Data.TUNING.SUPPORT_GAIN_SCALE * clamp(1 - sb / 25, .15, 1);
     clampPlayer(S);
     const fail = S.log.slice(logLen).find(x => x.type === "fail");
-    if (fail) { if (a.cat === "campaign") { S.electionTurn.cp++; delete S.electionTurn.used[`${id}:${S.electionTurn.phase}`]; } else S.ap += a.ap ?? 1; if (cost) Sim.partyFinance.earn(S, cost, "refund"); return { ok: false, reason: fail.reason }; }
+    if (fail) { if (a.cat === "campaign") { S.electionTurn.cp++; delete S.electionTurn.used[`${id}:${S.electionTurn.phase}`]; } else S.ap += apUsed; if (cost) Sim.partyFinance.earn(S, cost, "refund"); return { ok: false, reason: fail.reason }; }
     S.log.push({ type: "action", id, name: a.name, cost });
     return { ok: true };
   }

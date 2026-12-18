@@ -454,3 +454,31 @@ ok("参院選の比例の配分の計算表（23.15）", () => {
   assert.ok(!ui.includes("q.q.slice(0, 4)"), "商の列を4つで切らない");
   assert.ok(ui.includes('e.kind !== "upper"'), "商を持たない古い参院選の記録を作り直す");
 });
+ok("公示段階の選挙協力（28.5）", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  for (const id of Sim.state.rivals(S)) S.player.ties[id] = 100;
+  const party = Sim.state.rivals(S).find(id => Sim.deals.evaluate(S, id, { type: "pact" }).accept);
+  assert.ok(party, "受けてくれる相手がいる");
+  Sim.campaign.autoPlace(S);
+  S.electionTurn = { kinds: ["lower"], phase: 0, cp: 0, used: {}, noise: {}, paid: {}, done: false, shifts: [] };
+  S.ap = 0;
+  // 公示段階では選挙協力以外は持ちかけられない
+  assert.strictEqual(Sim.deals.negotiate(S, { type: "trade", party }).ok, false);
+  // 行動枠がなくても選挙協力は持ちかけられる
+  const r = Sim.actions.execute(S, "negotiate", { party, items: [{ type: "pact", n: 5 }] });
+  assert.ok(r.ok, "公示段階で選挙協力を持ちかけられる");
+  assert.strictEqual(S.ap, 0, "行動枠を使わない");
+  const pc = S.player.pacts.find(x => x.party === party);
+  assert.ok(pc && pc.weDrop.length > 0 && pc.weDrop.length === pc.theyDrop.length, "互いに同じ数だけ降りる");
+  // 自党が降りる区に自党候補（現職を含む）が残っていない
+  const fc = Sim.elections.forecastLower(S).res;
+  for (const d of fc.districts) if (pc.weDrop.includes(d.id)) assert.ok(!d.candidates.some(c => c.party === "player"), `${d.id}に自党候補が残っていない`);
+  for (const d of fc.districts) if (pc.theyDrop.includes(d.id)) assert.ok(!d.candidates.some(c => c.party === party), `${d.id}に相手候補が残っていない`);
+  // 公示後は持ちかけられない
+  S.electionTurn.phase = 1;
+  assert.strictEqual(Sim.deals.negotiate(S, { type: "pact", party, n: 5 }).ok, false, "公示後は持ちかけられない");
+  // 画面：公示段階でも選挙協力のボタンが出る
+  const fs = require("fs"), path = require("path");
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  assert.ok(tabs.includes('s.electionTurn.phase === 0 && s.electionTurn.kinds.includes("lower")'), "公示段階で選挙協力のボタンを出す");
+});

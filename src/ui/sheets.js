@@ -117,8 +117,10 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     const ours = s.bills.filter(b => b.sponsor === "player"), theirs = s.bills.filter(b => b.sponsor === f.party);
     f.bill = f.bill || ours[0]?.id || ""; f.their = f.their || theirs[0]?.id || "";
     const noSeats = Sim.state.mpCount(s.parties.player) === 0;
+    const kokuji = !!(s.electionTurn && !s.electionTurn.done && s.electionTurn.phase === 0 && s.electionTurn.kinds.includes("lower"));
+    if (kokuji) f.negTypes = ["pact"];
     const ALL = [["support", "賛成依頼", "自党の法案に賛成してもらう"], ["cosponsor", "連名の誘い", "自党の法案に連名で加わってもらう（提出要件を満たせる）"], ["trade", "取引（条件付き賛成）", "相手の法案に賛成する代わりに、自党の法案に賛成してもらう"], ["amend", "修正協議", "自党の法案を1段階弱めて、賛成を取りつける"], ["budgetChange", "予算の修正要求", "予算案の分野の配分を変えさせる"], ["pact", "選挙協力", "次の衆院選で、互いに候補を降ろす"], ["bloc", "統一会派", "国会で同じ会派として動く"], ["merge", "合流（相手を吸収）", "相手の党を吸収する"]];
-    const types = ALL.filter(([k]) => !noSeats || ["cosponsor", "pact"].includes(k));
+    const types = ALL.filter(([k]) => kokuji ? k === "pact" : !noSeats || ["cosponsor", "pact"].includes(k));
     let fields = "";
     const fld = (label, control) => `<div class="neg-f"><span>${label}</span>${control}</div>`;
     if (["support", "cosponsor", "trade", "amend"].some(has)) fields += fld("自党の法案", sel("bill", [["", "選ぶ"], ...ours.map(b => [b.id, b.name])], f.bill));
@@ -146,9 +148,9 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
         <h3>受けてもらえる見込み</h3>
         <div class="info">${chances || `<p class="note">${!f.negTypes.length ? "内容を選ぶと、見込みが出る。" : "条件の法案を選ぶと、見込みが出る。"}</p>`}</div>
         ${has("trade") ? `<p class="note warn-note">取引に応じると、相手の法案に賛成する約束になる。破ると、その党の好感度−20、各党の自党への信用が下がる。</p>` : ""}</section></div>`;
-    const why = Sim.actions.lock(s, Sim.actions.byId("negotiate"));
+    const why = Sim.actions.lock(s, Sim.actions.byId("negotiate"), kokuji ? { items: [{ type: "pact" }] } : undefined);
     const need = why || (!f.negTypes.length ? "内容を1つ以上選ぶ" : !ok ? (has("budgetChange") && !s.budget?.bill ? "予算案がまだ出ていない" : "自党の法案を選ぶ") : "");
-    return shell("他党と交渉する", body, `<button class="btn primary" data-act="negGo" ${why || !ok ? "disabled" : ""}>${esc(sn(s, f.party))}に持ちかける</button>${need ? `<span class="why">${esc(need)}</span>` : ""}`, true);
+    return shell(kokuji ? "選挙協力を持ちかける（公示段階）" : "他党と交渉する", (kokuji ? `<p class="note">公示段階では、候補を確定する前に選挙協力だけ持ちかけられる。行動枠は使わない。合意すると、互いに降りる選挙区の候補が外れる（現職の区は降ろせない）。</p>` : "") + body, `<button class="btn primary" data-act="negGo" ${why || !ok ? "disabled" : ""}>${esc(sn(s, f.party))}に持ちかける</button>${need ? `<span class="why">${esc(need)}</span>` : ""}`, true);
   }
 
   // 公約の修正：5軸のつまみで調整し、今の党と支持層の位置を目印に出す
