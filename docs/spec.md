@@ -1754,8 +1754,8 @@ localPower = clamp( prefAssembly / 全県議数 × 200
 
 ### 23.0 アプリのアイコン
 
-- 図柄は、議場の半円形の座席。座席は生成りの点、中央の扇形だけを自党の赤にする（自党が議会の中心を握る、の意味）。下地は墨色
-- ファイルは `icons/` に置く。`icon.svg`（元の図）、`favicon.svg`・`favicon-32.png`（ブラウザのタブ用。点を2列に減らし、小さくても読めるようにする）、`apple-touch-icon.png`（180px、iPhone・iPad のホーム画面）、`icon-192.png`・`icon-512.png`、`icon-maskable-512.png`（Android のホーム画面。四隅が切り取られても欠けないよう、余白を取る）
+- 図柄は、当選した候補が胸に付ける赤い花（当選の花）。花は波形の縁の赤い外輪、明るい赤の内輪、生成りの丸い芯の3つで作る。帯は赤い帯の外側に生成りの帯を重ねる。下地は墨色。細い線を使わず、小さくしても形が潰れないようにする
+- ファイルは `icons/` に置く。`icon.svg`（元の図）、`favicon.svg`・`favicon-32.png`（ブラウザのタブ用。花を大きくして、小さくても読めるようにする）、`icon-square.svg`・`apple-touch-icon.png`（180px、iPhone・iPad のホーム画面。角は端末が丸める）、`icon-192.png`・`icon-512.png`、`icon-maskable.svg`・`icon-maskable-512.png`（Android のホーム画面。四隅が切り取られても欠けないよう、余白を取る）
 - `manifest.webmanifest` で、ホーム画面に追加したときの名前（政党シム）、全画面表示、色を決める
 
 ### 23.1 結党画面
