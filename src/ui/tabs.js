@@ -327,13 +327,13 @@
   }
   // 選挙制度
   function system() {
-    const s = S(), L = s.lowerSystem, U = s.upperSystem, q = Sim.state.lowerQuota(s);
+    const s = S(), L = s.lowerSystem, U = s.upperSystem, q = Sim.state.lowerQuota(s), uq = U.districtSeats + U.prSeats;
     const rows = [["定数", `${q}（選挙区${L.smdSeats}・比例${L.prSeats}）`], ["選挙区", { single: "小選挙区", multi: "中選挙区" }[L.district]], ["投票", { single: "単記", runoff: "決選投票" }[L.ballot]], ["比例の配分", `${(Data.allocMethods[L.allocation] || Data.allocMethods.dhondt).name}（${(Data.allocMethods[L.allocation] || Data.allocMethods.dhondt).label}）${L.threshold ? `・阻止条項 全国得票${L.threshold}%` : ""}`], ["比例の単位", L.prNationwide ? "全国一区" : "11ブロック"], ["つなぎ方", { parallel: "並立制", renyo: "連用制", heiyo: "並用制" }[L.linkage]], ["統一名簿", L.unifiedList ? "可" : "不可"], ["提出要件", `衆院${Sim.bills.requirement(s, false).lower}人（予算を伴う${Sim.bills.requirement(s, true).lower}人）・参院${Sim.bills.requirement(s, false).upper}人`]];
     const urows = [["定数", `${Sim.state.upperQuota(s)}（改選ごとに選挙区${U.districtSeats}・比例${U.prSeats}）`], ["制度", { standard: "選挙区と全国比例", pref: "都道府県代表制", block: "ブロック制", stv: "単記移譲式", indirect: "間接選挙", stateGov: "自治体政府代表制", appointed: "任命制" }[U.system]], ["合区", U.goku ? "あり" : "なし"], ["特定枠", U.specialFrame ? "あり" : "なし"], ["比例の配分", U.prSeats ? `${(Data.allocMethods[U.allocation] || Data.allocMethods.dhondt).name}（${(Data.allocMethods[U.allocation] || Data.allocMethods.dhondt).label}）` : "比例なし"]];
     const hist = s.billHistory.filter(b => b.kind === "system").slice(-20).reverse();
     return `<div class="sec"><div class="sec-h"><h2>衆院の選挙制度</h2></div><div class="sysbar"><div class="smd" style="width:${L.smdSeats / q * 100}%">${L.smdSeats ? `選挙区 ${L.smdSeats}` : ""}</div><div class="pr" style="width:${L.prSeats / q * 100}%">${L.prSeats ? `比例 ${L.prSeats}` : ""}</div></div>
       <dl class="sys">${rows.map(([k, v]) => `<div class="row"><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></div>
-     <div class="sec"><div class="sec-h"><h2>参院の選挙制度</h2></div><dl class="sys">${urows.map(([k, v]) => `<div class="row"><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></div>
+     <div class="sec"><div class="sec-h"><h2>参院の選挙制度</h2></div><div class="sysbar"><div class="smd" style="width:${uq ? U.districtSeats / uq * 100 : 0}%">${U.districtSeats ? `選挙区 ${U.districtSeats}` : ""}</div><div class="pr" style="width:${uq ? U.prSeats / uq * 100 : 0}%">${U.prSeats ? `比例 ${U.prSeats}` : ""}</div></div><dl class="sys">${urows.map(([k, v]) => `<div class="row"><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></div>
      <div class="sec"><button class="btn" data-act="goto" data-id="systemBill">選挙制度の法案を出す →</button></div>
      <div class="sec"><div class="sec-h"><h2>これまでの選挙制度の法案</h2></div>${hist.length ? `<ul class="laws">${hist.map(b => `<li><span class="tag ${b.passed ? "" : "line"}">${b.passed ? "成立" : "廃案"}</span><span>${esc(b.name)}</span><span>${Sim.util.dateText(b.t)}</span></li>`).join("")}</ul>` : `<p class="note">まだない。</p>`}</div>`;
   }

@@ -403,6 +403,13 @@ ok("参院比例の配分方式（19.2、19.4）", () => {
   const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
   assert.ok(tabs.includes("Data.allocMethods[U.allocation]"), "参院の選挙制度の画面にいまの配分方式を出す");
 });
+ok("参院の選挙制度のバー（23章）", () => {
+  const fs = require("fs"), path = require("path");
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  assert.strictEqual((tabs.match(/class="sysbar"/g) || []).length, 2, "衆院と参院の両方にバーがある");
+  assert.ok(tabs.includes("U.districtSeats / uq * 100") && tabs.includes("`選挙区 ${U.districtSeats}`"), "参院のバーに改選ごとの選挙区を出す");
+  assert.ok(tabs.includes("U.prSeats / uq * 100") && tabs.includes("`比例 ${U.prSeats}`"), "参院のバーに改選ごとの比例を出す");
+});
 ok("他党の擁立（12.4）：比較第一党と野党第一党は全区に立て、選挙協力で降りる", () => {
   for (const ks of [[], ["mid"], ["abolishPR"], ["upperPref"], ["upperBlock"]]) {
     const S = Sim.state.newGame("center", { seed: 7 });
