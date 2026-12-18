@@ -454,6 +454,14 @@ ok("参院選の比例の配分の計算表（23.15）", () => {
   assert.ok(!ui.includes("q.q.slice(0, 4)"), "商の列を4つで切らない");
   assert.ok(ui.includes('e.kind !== "upper"'), "商を持たない古い参院選の記録を作り直す");
 });
+ok("配分の計算表で自党の当選した商が分かる（23.15）", () => {
+  const fs = require("fs"), path = require("path");
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  const ui = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "election.js"), "utf8");
+  // 自党の行（.ptable tr.me td）の色に負けない指定で、当選した商の緑を出す
+  assert.ok(/\.ptable\.alloc tr\.me td\.won\{background:#cdeccd;box-shadow:inset 0 0 0 2px var\(--me\)\}/.test(css), "自党の当選分は緑に赤枠");
+  assert.ok(ui.includes("自党の当選分は緑に赤枠を付ける"), "読み方を画面に出す");
+});
 ok("公示段階の選挙協力（28.5）", () => {
   const S = Sim.state.newGame("center", { seed: 1 });
   for (const id of Sim.state.rivals(S)) S.player.ties[id] = 100;
