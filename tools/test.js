@@ -586,6 +586,13 @@ ok("情勢調査の表（28.9）：何位／何人区、確実視、支持の広
   const fs = require("fs"), path = require("path");
   const ui = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "campaignTurn.js"), "utf8");
   for (const w of ["何位／何人区", "確実視", "支持を固められていない", "追い上げ", "失速"]) assert.ok(ui.includes(w), `表に「${w}」がある`);
+  // 表は横スクロールで、札や候補名が折り返さない
+  assert.ok(ui.includes('<div class="tscroll"><table class="ptable poll">'), "情勢調査の表が横スクロールの枠に入る");
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  assert.ok(/\.ptable\.poll\{[^}]*width:max-content/.test(css), "表が中身の幅まで広がる");
+  assert.ok(/\.ptable\.poll th,\.ptable\.poll td\{[^}]*white-space:nowrap/.test(css), "セルが折り返さない");
+  assert.ok(/\.ptable\.poll \.fx\{white-space:nowrap\}/.test(css), "札が割れない");
+  assert.ok(/\.ptable\.poll th:first-child,\.ptable\.poll td:first-child\{position:sticky/.test(css), "選挙区・候補の列が左に固定される");
   const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 25;
   Sim.campaign.autoPlace(S); Sim.cache.touch(S);
   Sim.electionTurn.open(S, 0, ["lower"]); Sim.electionTurn.kokuji(S);

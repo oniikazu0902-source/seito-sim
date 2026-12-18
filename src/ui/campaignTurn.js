@@ -62,7 +62,7 @@
       <div class="sec"><div class="sec-h"><h2>情勢調査（${Sim.electionTurn.PHASES[et.phase]}）</h2><span class="meta">予想 ${range.lo}〜${range.hi}議席</span></div>
         <p class="note"><b>確実視 ${nOf(p => p.certain)}人</b>・支持を固められていない ${nOf(p => p.support === "支持を固められていない")}人・追い上げ ${nOf(p => p.trend === "追い上げ")}人・失速 ${nOf(p => p.trend === "失速")}人（全${polls.length}人）。</p>
         <p class="note">優勢${count("優勢") + count("やや優勢")}・接戦${count("接戦")}・劣勢${count("やや劣勢") + count("劣勢")}。確実視は当選ラインを2割以上上回る候補。調査には誤差があり、終盤ほど小さくなる。</p>
-        <table class="ptable poll"><thead><tr><th>選挙区・候補</th><th>何位／何人区</th><th>情勢</th><th>支持の広がり</th><th>動き</th></tr></thead><tbody>${rows || `<tr><td colspan="5">自党の候補がいない</td></tr>`}</tbody></table>
+        <div class="tscroll"><table class="ptable poll"><thead><tr><th>選挙区・候補</th><th>何位／何人区</th><th>情勢</th><th>支持の広がり</th><th>動き</th></tr></thead><tbody>${rows || `<tr><td colspan="5">自党の候補がいない</td></tr>`}</tbody></table></div>
         ${polls.length > 30 ? `<p class="note">接戦に近い順に30区まで表示している。</p>` : ""}</div>
       <div class="sec"><div class="sec-h"><h2>選挙戦の行動</h2><span class="meta">選挙戦の点<span class="cp-pips">${[...Array(Sim.electionTurn.points(s))].map((_, i) => `<i class="${i < et.cp ? "on" : ""}"></i>`).join("")}</span></span></div>
         <p class="note">1つの行動に1点を使う。党首の遊説と応援演説は、1つの局面に1回まで。</p>${acts}</div></div>
