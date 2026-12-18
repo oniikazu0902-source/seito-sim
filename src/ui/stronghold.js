@@ -1,7 +1,7 @@
 "use strict";
 // 22.7 地盤：支部の都道府県選び、重点地域の指定、後援会づくりの画面と、党勢タブの「地盤」
 (() => {
-  const { esc, money, V, H } = UI.c;
+  const { esc, money, seatBadge, V, H } = UI.c;
   const S = () => UI.c.S;
   const G = () => Sim.stronghold;
   const F = () => V.sheet.f = V.sheet.f || {};
@@ -59,7 +59,7 @@
     const rows = people.map(c => { const d = res.districts.find(x => x.id === c.district), me = d?.candidates.find(x => x.personId === c.id);
       return { c, r: me ? (me.won ? 1.1 : me.ratio) : 0 }; }).sort((a, b) => Math.abs(1 - a.r) - Math.abs(1 - b.r))
       .map(({ c, r }) => `<button class="pick-card" data-act="koenkaiGo" data-k="${c.id}">
-        <span class="pc-main"><b>${esc(c.name)}</b><em class="${r >= 1 ? "home" : r > .85 ? "best" : "warn"}">${r >= 1 ? "当選圏" : r > .85 ? "接戦" : "劣勢"}</em>${c.house ? `<em class="home">現職</em>` : ""}</span>
+        <span class="pc-main"><b>${esc(c.name)}</b><em class="${r >= 1 ? "home" : r > .85 ? "best" : "warn"}">${r >= 1 ? "当選圏" : r > .85 ? "接戦" : "劣勢"}</em>${seatBadge(c)}</span>
         <span class="pc-sub">${esc(c.district)}${c.koenkaiAt && c.koenkaiAt !== c.district ? `（後援会は ${esc(c.koenkaiAt)} にある。作ると、こちらに移して半分から）` : ""}</span>
         <span class="pc-stats"><span>後援会 ${bar(c.koenkai || 0)}<b>${Math.round(c.koenkai || 0)}</b></span><span>当選ラインとの比 <b>${r >= 1 ? "当選圏" : r.toFixed(2)}</b></span></span></button>`).join("");
     return shell("後援会を作る候補者", `後援会を作ると、その候補の、その区での得票が上がる（後援会100で×1.4。1回で+${Data.TUNING.KOENKAI_GAIN}、毎月−0.5）。同じ県のほかの区に移っても半分は効く。費用 ${money(Data.TUNING.KOENKAI_COST)}円・行動枠1。接戦の順に並べている。`, `<div class="pick-list flat">${rows || `<p class="note">衆院の選挙区に立てた候補者がいない。</p>`}</div>`);

@@ -15,6 +15,14 @@
     { name: "安全保障", lo: "抑制", hi: "強化" }, { name: "対外姿勢", lo: "国際協調", hi: "自国優先" }, { name: "組織", lo: "労組・団体", hi: "個人・ネット" },
   ];
   const leverText = (id, v) => { const d = Data.levers[id], lab = Data.leverLabel[id]; if (lab) return lab[Math.round(v)] ?? String(v); return `${Number.isInteger(d.step) ? fmt(v) : (+v).toFixed(d.step < .1 ? 2 : 1)}${d.unit}`; };
+  // 23章 現職が比例選出か区選出かを、白抜きバッジで名前の横に出す（未当選の候補者には出さない）
+  const seatBadge = p => {
+    if (!p?.house) return "";
+    const type = p.seatType || (p.house === "upper" ? (p.upperDistrict ? "smd" : "pr") : p.district ? "smd" : p.prBlock ? "pr" : null);
+    if (!type) return "";
+    const label = type === "pr" ? "比例選出" : "区選出";
+    return `<span class="seat-badge ${type}" title="${label}">${label}</span>`;
+  };
   // 23章 標準のリスト選択（<select>）は使わず、自前のドロップダウンで選ぶ。
   // 値は hidden input に持ち、選ぶと change を流すので、受け側は今までどおり data-f / data-in で読める。
   const csel = (attrs, opts, cur) => {
@@ -48,6 +56,6 @@
     V.enter = false;
   }
   function bump() { V.version++; if (S) Sim.cache.touch(S); }
-  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, csel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
+  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, seatBadge, csel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
   UI.money = money;
 })();

@@ -302,6 +302,20 @@ ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マ�
   assert.strictEqual(Sim.people.shownAbility(c, "campaign"), "7", "分かっている人は正確な数字");
   assert.strictEqual(Sim.campaign.blockOfDistrict("福島1区"), "tohoku", "重複立候補のブロックが分かる");
 });
+ok("比例・区選出の白抜きバッジ（23章）", () => {
+  const fs = require("node:fs");
+  const common = fs.readFileSync("src/ui/common.js", "utf8");
+  const tabs = fs.readFileSync("src/ui/tabs.js", "utf8");
+  const stronghold = fs.readFileSync("src/ui/stronghold.js", "utf8");
+  const css = fs.readFileSync("style.css", "utf8");
+  assert.ok(common.includes('class="seat-badge ${type}"') && common.includes('"比例選出"') && common.includes('"区選出"'), "比例選出と区選出のバッジを作る");
+  assert.ok(common.includes('if (!p?.house) return "";'), "未当選の候補者には出さない");
+  assert.ok((tabs.match(/seatBadge\(/g) || []).length >= 6, "議員一覧・候補者表・比例名簿・参院表・擁立状況・選び手で使う");
+  assert.ok(stronghold.includes("seatBadge(c)"), "後援会の候補者選びでも使う");
+  assert.ok(!tabs.includes("現職（比例）"), "文字だけの現職（比例）表示は残っていない");
+  assert.ok(/\.seat-badge\{[^}]*background:var\(--ink\);color:#fff/.test(css), "区選出は墨地に白文字");
+  assert.ok(/\.seat-badge\.pr\{background:var\(--me\)\}/.test(css), "比例選出は朱地に白文字");
+});
 ok("供託金の数え漏れがない", () => {
   const S = Sim.state.newGame("minsha", { seed: 7 });
   const cohort = Sim.elections.upperCohort(S);
