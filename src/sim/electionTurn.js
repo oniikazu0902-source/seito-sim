@@ -21,7 +21,7 @@
   const mainKind = S => S.electionTurn ? (S.electionTurn.kinds.includes("lower") ? "lower" : "upper") : S.schedule.campaignFor;
 
   function open(S, stepIdx, kinds) {
-    S.electionTurn = { kinds, stepIdx, phase: 0, cp: 0, used: {}, noise: {}, paid: {}, done: false, shifts: [], prevPoll: {}, pollSnapshot: {} };
+    S.electionTurn = { kinds, stepIdx, phase: 0, cp: 0, used: {}, noise: {}, paid: {}, done: false, shifts: [] };
   }
   // 公示：候補を確定し、供託金・公認料・広報費を払う
   function kokuji(S) {
@@ -37,23 +37,19 @@
   function startRound(S) {
     const et = S.electionTurn;
     et.cp = points(S);
-    // 前の局面の初めの情勢と比べて、追い上げ・失速を出す（初めの局面は局面の初めと比べる）
-    const cur = Object.fromEntries(pollDistricts(S, true).map(d => [d.key, d.ratio]));
-    et.prevPoll = et.pollSnapshot && Object.keys(et.pollSnapshot).length ? et.pollSnapshot : cur;
-    et.pollSnapshot = cur;
     const width = [0, .08, .05, .03][et.phase];
     et.noise = {};
-    for (const d of pollDistricts(S, true)) et.noise[d.key] = Sim.rng.range(S, -width, width);
+    for (const d of pollDistricts(S, true)) et.noise[d.id] = Sim.rng.range(S, -width, width);
   }
   // 局面の終わり：情勢が動く（各選挙区で ±1.5%）
   function endRound(S) {
     const et = S.electionTurn; if (!inRound(S)) return;
     const b = P(S).campaignBoost = P(S).campaignBoost || {};
     const moved = [];
-    for (const id of [...new Set(pollDistricts(S, true).map(d => d.id))]) {
+    for (const d of pollDistricts(S, true)) {
       const v = Sim.rng.range(S, -T().CAMPAIGN_DRIFT, T().CAMPAIGN_DRIFT);
-      b[id] = (b[id] || 0) + v;
-      if (Math.abs(v) > T().CAMPAIGN_DRIFT * .7) moved.push({ id, v });
+      b[d.id] = (b[d.id] || 0) + v;
+      if (Math.abs(v) > T().CAMPAIGN_DRIFT * .7) moved.push({ id: d.id, v });
     }
     et.shifts = moved.sort((a, c) => Math.abs(c.v) - Math.abs(a.v)).slice(0, 4);
     Sim.cache.touch(S);
@@ -68,27 +64,12 @@
     const res = kind === "upper" ? Sim.elections.forecastUpper(S).res : Sim.elections.forecastLower(S).res;
     const out = [];
     for (const d of res.districts) {
-      const n = d.seats || 1;
-      for (const me of d.candidates.filter(c => c.party === "player")) {
-        const key = me.personId || `${d.id}:${me.name}`;
-        // 当選ラインは、自分を除いた候補の n 番目（当選圏なら次点、圏外なら最下位当選者）
-        const others = d.candidates.filter(c => c !== me).sort((x, y) => y.votes - x.votes);
-        const line = Math.max(1, others[n - 1]?.votes || me.votes / 2);
-        const raw0 = me.votes / line;
-        const shown = raw ? raw0 : raw0 * (1 + (et?.noise?.[key] ?? et?.noise?.[d.id] ?? 0));
-        const shownVotes = me.votes * (raw ? 1 : 1 + (et?.noise?.[key] ?? et?.noise?.[d.id] ?? 0));
-        const rank = 1 + others.filter(c => c.votes > shownVotes).length;
-        // 動きは誤差を入れない比で、前の局面の初めと比べる
-        const prev = et?.prevPoll?.[key];
-        const delta = prev == null ? 0 : raw0 - prev;
-        const trend = delta >= .01 ? "追い上げ" : delta <= -.01 ? "失速" : "横ばい";
-        const certain = shown >= 1.2; // 当選ラインを2割以上上回り、追いつけないと見られる
-        const support = certain ? "支持を固めている"
-          : trend === "追い上げ" ? "支持が広がっている"
-          : trend === "失速" ? "支持が広がっていない"
-          : shown >= .97 ? "支持を固められていない" : "支持が広がっていない";
-        out.push({ id: d.id, key, name: me.name, ratio: shown, status: label(shown), rank, seats: n, certain, support, trend, delta });
-      }
+      const me = d.candidates.find(c => c.party === "player"); if (!me) continue;
+      // 当選ラインとの比：当選圏なら次点との比、圏外なら最下位当選者との比（1を超えれば当選圏）
+      const list = [...d.candidates].sort((x, y) => y.votes - x.votes), n = d.seats || 1;
+      const raw0 = me.won ? me.votes / Math.max(1, list[n]?.votes || me.votes / 2) : me.votes / Math.max(1, list[n - 1]?.votes || 1);
+      const shown = raw ? raw0 : raw0 * (1 + (et?.noise?.[d.id] || 0));
+      out.push({ id: d.id, name: me.name, ratio: shown, status: label(shown) });
     }
     return out.sort((a, b) => Math.abs(1 - a.ratio) - Math.abs(1 - b.ratio));
   }

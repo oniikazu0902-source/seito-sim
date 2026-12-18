@@ -162,6 +162,16 @@
   }
 
   // 比例の配分
+  // 23.15 結果画面の配分の計算表。除数法なら党ごとの商を cols 個まで持つ（最大剰余法は商を持たない）
+  function allocTable(ids, votes, method, cols) {
+    const M = Data.allocMethods[method] || Data.allocMethods.dhondt;
+    const ns = Array.from({ length: cols }, (_, n) => n);
+    return {
+      method: M.name,
+      divisors: ns.map(n => M.d ? +M.d(n).toFixed(1) : null),
+      quotients: M.kind === "div" ? ids.map((id, i) => ({ party: id, q: ns.map(n => M.d(n) <= 0 ? null : Math.round(votes[i] / M.d(n))) })) : null,
+    };
+  }
   // 12.2 比例の配分。start は連用制で、選挙区で取った議席（そこから数え始める）
   function allocate(votes, seats, method, start = null) {
     const M = Data.allocMethods[method] || Data.allocMethods.dhondt;
@@ -277,7 +287,7 @@
       }
       const blockRes = { id: bk, name: bname, seats, parties: {} };
       ids.forEach((id, i) => { blockRes.parties[id] = { votes: v2[i], seats: alloc[i], elected: id === "player" ? elected.player.map(c => c.name) : [], electedIds: id === "player" ? elected.player.map(c => c.id) : [] }; res.parties[id].pr += alloc[i]; res.parties[id].votesPr += v2[i]; });
-      { const M = Data.allocMethods[S.lowerSystem.allocation] || Data.allocMethods.dhondt; blockRes.method = M.name; blockRes.divisors = [0, 1, 2, 3].map(n => M.d ? +M.d(n).toFixed(1) : null); blockRes.quotients = M.kind === "div" ? ids.map((id, i) => ({ party: id, q: [0, 1, 2, 3, 4, 5].map(n => M.d(n) <= 0 ? null : Math.round(v2[i] / M.d(n))) })) : null; }
+      Object.assign(blockRes, allocTable(ids, v2, S.lowerSystem.allocation, 4));
       blockRes.prRevived = elected.player.filter(c => c.dual).map(c => c.name);
       blockRes.prPopBonus = blockBonus[bk] - Sim.campaign.prBonus(S); // 28.4 名簿の人気の上乗せ
       res.blocks.push(blockRes);
@@ -429,6 +439,8 @@
       }
       const b = { id: "nation", name: "全国比例", seats: U.prSeats, parties: {}, prPopBonus: Sim.campaign.prPopularityBonus(Sim.campaign.upperPrList(S)) };
       pids.forEach((id, i) => { b.parties[id] = { votes: v2[i], seats: alloc[i], elected: id === "player" ? names.map(c => c.name) : [] }; res.parties[id].pr += alloc[i]; res.parties[id].votesPr += v2[i]; });
+      // 23.15 配分の計算表。商は一番多く取った党の当選分と、その次の1つまで出す
+      Object.assign(b, allocTable(pids, v2, U.allocation, Math.max(4, Math.max(0, ...alloc) + 1)));
       res.blocks.push(b);
       res.playerPrUpper = names;
     }
