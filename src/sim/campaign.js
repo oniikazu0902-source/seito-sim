@@ -4,7 +4,7 @@
   const { clamp, sum } = Sim.util;
   const P = S => S.player;
   const personById = (S, id) => P(S).candidateList.find(c => c.id === id) || P(S).legislators.find(c => c.id === id);
-  const cap = S => P(S).branches * 10;
+  const cap = S => Math.max(10, P(S).branches * 10);
 
   function initCandidates(S, n) { for (let i = 0; i < n; i++) addCandidate(S, { origin: Sim.rng.chance(S, .5) ? "new" : "bureaucrat" }); }
   function addCandidate(S, opts = {}) {
@@ -20,7 +20,7 @@
     let q = 1 + (Sim.people.ability(c, "campaign") - 5) * .03 + (c.popularity || 0) / 500;
     if (c.home && (d.prefs ? d.prefs.includes(c.home) : d.pref === c.home)) q += .08;
     if (c.placedAt !== undefined && S.schedule.dissolvedAt !== undefined && c.placedAt >= S.schedule.dissolvedAt) q -= .03; // 28.3 準備不足
-    return q;
+    return q * Sim.stronghold.koenkaiMult(S, c, d); // 28.2 後援会
   }
   // 選挙区ごとの上乗せ（28.6、22.6、11.7、26.4）
   function bonus(S, did) {

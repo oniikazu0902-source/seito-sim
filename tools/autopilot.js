@@ -35,6 +35,8 @@ function makeAuto(Sim, strategy = "mixed") {
       if (id === "leverBill") { const f = S.parties.player.flagship[0]; if (f) args.changes = [{ lever: f.lever, steps: f.dir }]; }
       if (id === "negotiate") { const b = S.bills.find(x => x.sponsor !== "player"), y = S.bills.find(x => x.sponsor === "player"); args.type = "trade"; args.party = b?.sponsor || Sim.state.rivals(S)[0]; args.theirBillId = b?.id; args.billId = y?.id; }
       if (id === "appeal") args.lever = S.parties.player.flagship[0]?.lever;
+      if (id === "branch") args.pref = Sim.stronghold.suggestPref(S); // 22.7 支部は都道府県を選ぶ
+      if (id === "koenkai") args.id = [...S.player.candidateList, ...S.player.legislators].find(c => c.district)?.id;
       if (id === "localPlan") { const c = Sim.local.caps(S); args.pref = c.pref; args.muni = c.muni; }
       Sim.actions.execute(S, id, args);
     }
