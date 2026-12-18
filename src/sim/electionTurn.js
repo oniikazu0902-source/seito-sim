@@ -10,8 +10,9 @@
   function due(S) {
     const { m, y } = Sim.util.ym(S.t), kinds = [];
     const pend = S.schedule.pendingElection, dissolvedNow = pend && S.schedule.dissolvedAt >= S.t;
-    if (pend === "lower" && !dissolvedNow) kinds.push("lower");
-    else if (!pend && S.t >= S.schedule.lowerElection) kinds.push("lower");
+    // 任期満了の月は、その月の月末に投票する（12.1）。解散で翌月へ延ばさない
+    if (S.t >= S.schedule.lowerElection) kinds.push("lower");
+    else if (pend === "lower" && !dissolvedNow) kinds.push("lower");
     if (m === 7 && y >= 2028 && (y - 2028) % 3 === 0) kinds.push("upper");
     return kinds;
   }

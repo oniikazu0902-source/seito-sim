@@ -494,3 +494,32 @@ ok("申し入れと採決のセット表示（23.2）", () => {
   assert.ok(game.includes('class="decide-embed"'), "埋め込み用の入れ物を使う");
   assert.ok(/\.decide-embed\{[^}]*border:1\.5px dashed/.test(css), "埋め込みは破線の枠で採決と区別する");
 });
+ok("組閣の候補のプール（26.5）：他党が首相のときは自党議員だけ", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  Sim.cabinet.newGovernment(S, "ldp", ["ldp", "player"], [], { ldp: 17, player: 1 }, []);
+  assert.strictEqual(Object.keys(S.cabinetDraft.nominees).length, 0, "他党の候補を作らない");
+  assert.strictEqual(S.cabinetDraft.civilians.length, 0, "民間人の候補も作らない");
+  const plan = Sim.cabinet.autoCabinet(S);
+  assert.strictEqual(Object.keys(plan).length, 1, "自党のポスト1つだけを選ぶ");
+  const [x] = Object.values(plan);
+  assert.strictEqual(x.party, "player", "おまかせでも自党議員を選ぶ");
+  assert.ok(S.player.legislators.some(m => m.id === x.memberId), "自党議員のIDである");
+  assert.strictEqual(Sim.cabinet.checkCabinet(S, plan), null, "自党議員なら通る");
+  // 古い保存に他党の候補が残っていても、起用はできない
+  S.cabinetDraft.nominees = { ldp: [{ id: "old-ldp" }] };
+  assert.ok(Sim.cabinet.checkCabinet(S, { region: { party: "ldp", profileId: "old-ldp" } }), "自民の候補は自党のポストに入れられない");
+  assert.ok(Sim.cabinet.checkCabinet(S, { region: { party: "civilian", profileId: "old-ldp" } }), "民間人も入れられない");
+  assert.strictEqual(Sim.cabinet.setCabinet(S, { region: { party: "ldp", profileId: "old-ldp" } }).ok, false, "確定もできない");
+  assert.ok(S.cabinetDraft, "組閣は終わっていない");
+  // 画面でも、他党が首相のときは連立相手の候補を出さない
+  const fs = require("fs"), path = require("path");
+  const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
+  assert.ok(sheets.includes('if (g.pm === "player") for (const [pid, list] of Object.entries(d.nominees))'), "候補欄は自党が首相のときだけ連立相手を出す");
+  // 自党が首相のときは、今までどおり連立相手の候補が出る
+  const T = Sim.state.newGame("center", { seed: 1 });
+  Sim.cabinet.newGovernment(T, "player", ["player", "ldp"], [], { player: 16, ldp: 2 }, []);
+  assert.strictEqual(T.cabinetDraft.nominees.ldp.length, 4, "1ポストにつき2人の候補が出る");
+  const noms = T.cabinetDraft.nominees.ldp;
+  assert.strictEqual(Sim.cabinet.checkCabinet(T, { region: { party: "ldp", profileId: noms[0].id }, rec: { party: "ldp", profileId: noms[1].id } }), null, "連立相手のポストには相手の候補を入れられる");
+  assert.ok(Sim.cabinet.checkCabinet(T, { region: { party: "ldp", profileId: noms[0].id }, rec: { party: "ldp", profileId: noms[0].id } }), "同じ候補を2つの役職には入れられない");
+});

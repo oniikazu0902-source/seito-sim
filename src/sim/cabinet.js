@@ -198,8 +198,9 @@
   function draftCabinet(S) {
     const g = S.government, draft = { posts: {}, nominees: {} };
     const myPosts = g.pm === "player" ? NONPM.length - sum(g.coalition.filter(x => x !== "player").map(x => g.posts[x] || 0)) : (g.posts.player || 0);
-    // 連立相手の候補：1ポストにつき2人
-    for (const id of g.coalition) if (id !== "player") {
+    // 連立相手の候補：自党が首相で、相手のポストも割り当てるときだけ作る（1ポストにつき2人）。
+    // 他党が首相のときは自党のポストを自党議員から選ぶだけなので、他党の候補は作らない（26.5）
+    for (const id of g.coalition) if (g.pm === "player" && id !== "player") {
       draft.nominees[id] = [];
       for (let i = 0; i < (g.posts[id] || 0) * 2; i++) draft.nominees[id].push(partnerProfile(S, id));
     }
@@ -217,20 +218,30 @@
   }
   // plan: {postId: {party, memberId?, profileId?}}
   function checkCabinet(S, plan) {
-    const g = S.government, d = S.cabinetDraft;
+    const g = S.government, d = S.cabinetDraft || { nominees: {}, civilians: [] };
     const used = new Set(); let civ = 0, mine = 0; const byParty = {};
     for (const [post, x] of Object.entries(plan)) {
       if (post === "pm") continue;
-      if (x.memberId) { if (used.has(x.memberId)) return "同じ議員を2つの役職に起用している"; used.add(x.memberId); mine++; if (Object.values(S.player.officers).includes(x.memberId)) return "党役員は閣僚を兼ねられない"; }
-      if (x.party === "civilian") civ++;
-      if (x.party && x.party !== "player" && x.party !== "civilian") byParty[x.party] = (byParty[x.party] || 0) + 1;
+      if (!NONPM.includes(post)) return "役職が正しくない";
+      // 候補のプール（26.5）：自党議員、首相が自党のときの連立相手の候補と民間人だけ
+      if (x.memberId) {
+        if (x.party && x.party !== "player") return "自党のポストには自党の議員を選ぶ";
+        if (!S.player.legislators.some(m => m.id === x.memberId)) return "自党の議員ではない";
+        if (used.has(x.memberId)) return "同じ議員を2つの役職に起用している"; used.add(x.memberId); mine++;
+        if (Object.values(S.player.officers).includes(x.memberId)) return "党役員は閣僚を兼ねられない";
+      } else if (x.profileId) {
+        if (g.pm !== "player") return "自党のポストには自党の議員を選ぶ";
+        const pool = x.party === "civilian" ? (d.civilians || []) : (d.nominees?.[x.party] || []);
+        if (!pool.some(p => p.id === x.profileId)) return "候補にいない人を起用している";
+        if (used.has(x.profileId)) return "同じ人を2つの役職に起用している"; used.add(x.profileId);
+        if (x.party === "civilian") civ++; else byParty[x.party] = (byParty[x.party] || 0) + 1;
+      } else return "起用する人を選ぶ";
     }
     if (g.pm === "player") {
       const total = Object.keys(plan).length; // 首相を含む
       if (civ > Math.floor(total / 2) - (total % 2 ? 0 : 1)) return "閣僚の過半数は国会議員でなければならない（憲法68条）";
       for (const id of g.coalition) if (id !== "player" && (byParty[id] || 0) !== (g.posts[id] || 0)) return `${S.parties[id].short}に${g.posts[id] || 0}ポストを割り当てる`;
     } else if (mine > (g.posts.player || 0)) return `自党のポストは${g.posts.player || 0}つ`;
-    void d;
     return null;
   }
   function setCabinet(S, plan) {
@@ -273,25 +284,41 @@
     const free = S.player.legislators.filter(m => !Object.values(S.player.officers).includes(m.id));
     const score = (p, post) => p.policy + p.debate * .5 + (POSTS[post].spec && p.specialty === POSTS[post].spec ? 2 : 0) - p.risk * 5;
     const posts = [...NONPM];
-    // 連立相手
-    for (const id of g.coalition) if (id !== "player") {
-      let n = g.posts[id] || 0;
-      const want = posts.filter(k => POSTS[k].levers.some(l => S.parties[id].flagship.some(f => f.lever === l)));
-      const pool = [...(d.nominees[id] || [])];
-      for (const k of [...want, ...posts]) {
-        if (n <= 0) break; if (plan[k]) continue;
-        const best = pool.sort((a, b) => score(b, k) - score(a, k)).shift(); if (!best) break;
-        plan[k] = { party: id, profileId: best.id }; n--;
+    let mine;
+    if (g.pm === "player") {
+      // 連立相手のポストを、相手の候補から割り当てる
+      for (const id of g.coalition) if (id !== "player") {
+        let n = g.posts[id] || 0;
+        const want = posts.filter(k => POSTS[k].levers.some(l => S.parties[id].flagship.some(f => f.lever === l)));
+        const pool = [...(d.nominees[id] || [])];
+        for (const k of [...want, ...posts]) {
+          if (n <= 0) break; if (plan[k]) continue;
+          const best = pool.sort((a, b) => score(b, k) - score(a, k)).shift(); if (!best) break;
+          plan[k] = { party: id, profileId: best.id }; n--;
+        }
       }
+      mine = posts.filter(k => !plan[k]);
+    } else {
+      // 他党が首相のときは自党のポストだけを選ぶ。求めた役職を先に取り、
+      // 残りは他党が取る役職（看板政策の所管を先に、次に役職の並び順）を除いた中から取る
+      const wanted = [...new Set(g.wantPosts || [])].filter(k => NONPM.includes(k)).slice(0, g.posts.player || 0);
+      const taken = new Set(wanted);
+      for (const id of g.coalition) if (id !== "player") {
+        let n = g.posts[id] || 0;
+        const want = posts.filter(k => POSTS[k].levers.some(l => S.parties[id].flagship.some(f => f.lever === l)));
+        for (const k of [...want, ...posts]) {
+          if (n <= 0) break; if (taken.has(k)) continue;
+          taken.add(k); n--;
+        }
+      }
+      mine = [...wanted, ...posts.filter(k => !taken.has(k))].slice(0, g.posts.player || 0);
     }
-    const mine = g.pm === "player" ? posts.filter(k => !plan[k]) : posts.filter(k => !plan[k]).slice(0, g.posts.player || 0);
     const pool = [...free];
     for (const k of mine) {
       const best = pool.sort((a, b) => score(b, k) - score(a, k)).shift();
       if (best) plan[k] = { party: "player", memberId: best.id };
       else if (g.pm === "player" && d.civilians.length) { const c = d.civilians.shift(); d.civilians.push(c); plan[k] = { party: "civilian", profileId: c.id }; }
     }
-    if (g.pm !== "player") for (const k of Object.keys(plan)) if (plan[k].party !== "player") delete plan[k];
     return plan;
   }
   function removeMinister(S, memberId) {

@@ -230,7 +230,9 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     const optsFor = post => {
       const o = [["", "空席"]];
       for (const m of mine) o.push([`m:${m.id}`, `自党 ${m.name}（政策${Sim.people.shownAbility(m, "policy")}・答弁${Sim.people.shownAbility(m, "debate")}・${m.specialty}${m.checked ? `・リスク${m.risk >= .2 ? "高" : m.risk >= .1 ? "中" : "低"}` : ""}）`]);
-      for (const [pid, list] of Object.entries(d.nominees)) for (const p of list) o.push([`p:${pid}:${p.id}`, `${sn(s, pid)} ${p.name}（政策${p.policy}・答弁${p.debate}・${p.specialty}）`]);
+      // 連立相手の候補は、自党が首相で相手のポストも割り当てるときだけ出す（26.5）。
+      // 他党が首相のときは自党のポストなので、自党議員だけを出す（古い保存の候補も出さない）
+      if (g.pm === "player") for (const [pid, list] of Object.entries(d.nominees)) for (const p of list) o.push([`p:${pid}:${p.id}`, `${sn(s, pid)} ${p.name}（政策${p.policy}・答弁${p.debate}・${p.specialty}）`]);
       if (g.pm === "player") for (const p of d.civilians) o.push([`c:${p.id}`, `民間 ${p.name}（政策${p.policy}・答弁${p.debate}・${p.specialty}${p.checked ? `・リスク${p.risk >= .2 ? "高" : p.risk >= .1 ? "中" : "低"}` : ""}）`]);
       void post; return o;
     };
