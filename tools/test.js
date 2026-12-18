@@ -316,6 +316,23 @@ ok("比例・区選出の白抜きバッジ（23章）", () => {
   assert.ok(/\.seat-badge\{[^}]*background:var\(--ink\);color:#fff/.test(css), "区選出は墨地に白文字");
   assert.ok(/\.seat-badge\.pr\{background:var\(--me\)\}/.test(css), "比例選出は朱地に白文字");
 });
+ok("候補者表・議員一覧・比例名簿・参院選の表・擁立状況は内側スクロール＋折り返しなし（23章）", () => {
+  const fs = require("node:fs");
+  const tabs = fs.readFileSync("src/ui/tabs.js", "utf8");
+  const css = fs.readFileSync("style.css", "utf8");
+  assert.strictEqual((tabs.match(/<div class="tscroll"><table class="ptable wide">/g) || []).length, 4, "候補者表・議員一覧・比例名簿・参院選の表が内側スクロール");
+  assert.ok(tabs.includes('<div class="tscroll"><table class="ptable wide slate-sum">'), "擁立状況の集計が内側スクロール");
+  assert.ok(tabs.includes('<div class="tscroll"><table class="ptable slate">'), "擁立状況の選挙区ごとの表が内側スクロール");
+  assert.ok(/\.ptable\.wide\{[^}]*width:max-content/.test(css), "表が中身の幅まで広がる");
+  assert.ok(/\.ptable\.wide th,\.ptable\.wide td\{[^}]*white-space:nowrap/.test(css), "セルが折り返さない");
+  assert.ok(/\.ptable\.wide \.fx,\.ptable\.wide \.btn\{white-space:nowrap\}/.test(css), "札とボタンが割れない");
+  assert.ok(/\.ptable\.wide th:first-child,\.ptable\.wide td:first-child\{position:sticky/.test(css), "先頭の列が左に固定される");
+  assert.ok(/\.slate\{[^}]*width:max-content/.test(css), "擁立状況の表が中身の幅まで広がる");
+  assert.ok(/\.slate th,\.slate td\{[^}]*white-space:nowrap/.test(css), "擁立状況のセルが折り返さない");
+  assert.ok(/\.slate th:first-child\{position:sticky/.test(css), "擁立状況の選挙区の列が左に固定される");
+  assert.ok(/\.cand\{[^}]*white-space:nowrap/.test(css), "候補の札が割れない");
+  assert.ok(tabs.includes('class="slate-c-cands"') && /\.slate \.slate-c-cands\{width:380px\}/.test(css), "候補の列に幅があり、札はその中で次の行へ回る");
+});
 ok("供託金の数え漏れがない", () => {
   const S = Sim.state.newGame("minsha", { seed: 7 });
   const cohort = Sim.elections.upperCohort(S);
@@ -657,7 +674,7 @@ ok("擁立状況の行がずれない（23.13）", () => {
   const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
   assert.ok(!tabs.includes('<td class="cands">'), "候補の札の flex は td 自体ではなくセルの中の div に付ける");
   assert.ok(tabs.includes('<div class="cands">'), "札の並びはセルの中の div");
-  assert.ok(/\.slate\{table-layout:fixed\}/.test(css), "列幅を固定する");
+  assert.ok(/\.slate\{[^}]*table-layout:fixed/.test(css), "列幅を固定する");
   assert.ok(/\.slate th,\.slate td\{vertical-align:top/.test(css), "全セルを上揃えにする");
 });
 ok("参院選の比例の配分の計算表（23.15）", () => {

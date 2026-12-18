@@ -40,7 +40,7 @@
       <p class="note">資金 ${money(P.funds)}円、借入 ${money(P.loan)}円（上限 ${money(Sim.partyFinance.limit(s))}円）。${Sim.partyFinance.grace(s) ? "政党交付金を受け取るまでは返済の猶予中で、利息・自動の返済・信頼の低下はない。" : ""}企業・団体献金は<b>${P.acceptCorporate ? "受けている" : "受けていない"}</b>。政党要件を${Sim.partyFinance.meetsRequirement(s, me) ? "満たしている" : "満たしていない（交付金なし）"}。</p>`;
     const L = P.legislators, heavies = Sim.people.heavies(s);
     const postName = m => m.post ? (m.post.startsWith("cab:") ? Sim.cabinet.POSTS[m.post.slice(4)].name : Sim.people.OFFICERS[m.post]?.name) : "";
-    const people = L.length ? `<table class="ptable"><thead><tr><th>名前</th><th>院</th><th>当選</th><th>政策</th><th>答弁</th><th>調整</th><th>選挙</th><th>専門</th><th>人気</th><th>忠誠</th><th>役職</th></tr></thead><tbody>${L.map(m => `<tr><td>${esc(m.name)}${seatBadge(m)}${heavies.includes(m) ? `<span class="rel near">実力者</span>` : ""}</td><td>${m.house === "upper" ? `参（${m.upperCohort === "A" ? "28" : "31"}改選${m.upperDistrict ? `・${esc(m.upperDistrict)}` : ""}）` : `衆${m.district ? `（${esc(m.district)}）` : m.prBlock ? `（${esc(blockName(m.prBlock))}）` : ""}`}</td><td>${m.terms}</td>${["policy", "debate", "coord", "campaign"].map(k => `<td>${Sim.people.shownAbility(m, k)}</td>`).join("")}<td>${esc(m.specialty)}</td><td>${m.popularity}</td><td>${Math.round(m.loyalty)}</td><td>${esc(postName(m))}</td></tr>`).join("")}</tbody></table>` : `<p class="note">議員はまだいない。</p>`;
+    const people = L.length ? `<div class="tscroll"><table class="ptable wide"><thead><tr><th>名前</th><th>院</th><th>当選</th><th>政策</th><th>答弁</th><th>調整</th><th>選挙</th><th>専門</th><th>人気</th><th>忠誠</th><th>役職</th></tr></thead><tbody>${L.map(m => `<tr><td>${esc(m.name)}${seatBadge(m)}${heavies.includes(m) ? `<span class="rel near">実力者</span>` : ""}</td><td>${m.house === "upper" ? `参（${m.upperCohort === "A" ? "28" : "31"}改選${m.upperDistrict ? `・${esc(m.upperDistrict)}` : ""}）` : `衆${m.district ? `（${esc(m.district)}）` : m.prBlock ? `（${esc(blockName(m.prBlock))}）` : ""}`}</td><td>${m.terms}</td>${["policy", "debate", "coord", "campaign"].map(k => `<td>${Sim.people.shownAbility(m, k)}</td>`).join("")}<td>${esc(m.specialty)}</td><td>${m.popularity}</td><td>${Math.round(m.loyalty)}</td><td>${esc(postName(m))}</td></tr>`).join("")}</tbody></table></div>` : `<p class="note">議員はまだいない。</p>`;
     const loc = me.local;
     const govs = Object.entries(s.governors).filter(([, l]) => l.includes("player")).map(([p]) => p);
     const rank = Sim.state.alive(s).filter(id => !s.parties[id].independent).sort((a, b) => s.parties[b].support - s.parties[a].support);
@@ -190,13 +190,13 @@
     const parties = [["", "すべて"], ...order.map(id => [id, sn(s, id)])];
     return `<div class="sec"><div class="sec-h"><h2>擁立状況</h2><span class="meta">${house === "lower" ? "衆院の選挙区" : "参院の選挙区（次の改選）"}・${total}区</span></div>
       
-      <table class="ptable slate-sum"><thead><tr><th>党</th><th>選挙区の候補</th>${house === "lower" ? "<th>現職</th>" : ""}<th>優勢</th></tr></thead><tbody>${sumRows}</tbody></table>
+      <div class="tscroll"><table class="ptable wide slate-sum"><thead><tr><th>党</th><th>選挙区の候補</th>${house === "lower" ? "<th>現職</th>" : ""}<th>優勢</th></tr></thead><tbody>${sumRows}</tbody></table></div>
       <p class="note">「優勢」は乱数を除いた見込みで、当選圏にいる候補の数。</p></div>
      <div class="sec"><div class="sec-h"><h2>選挙区ごとの候補</h2><span class="meta">${ds.length}区</span></div>
       ${house === "lower" ? `<div class="subs">${Object.entries(Data.blocks).map(([k, [n]]) => `<button class="sub" data-act="pickBlock" data-k="${k}" aria-pressed="${bk === k}">${n}</button>`).join("")}</div>` : ""}
       <div class="slate-filter"><label>党で絞る ${csel('data-in="slateParty"', parties, pf || "")}</label>
         <label><input type="checkbox" data-in="slateMine" ${onlyMe ? "checked" : ""}> 自党が立てている区だけ</label></div>
-      <table class="ptable slate"><colgroup><col class="slate-c-district"><col class="slate-c-count"><col><col class="slate-c-op"></colgroup><tbody>${rows || `<tr><td colspan="4">該当する選挙区がない</td></tr>`}</tbody></table>
+      <div class="tscroll"><table class="ptable slate"><colgroup><col class="slate-c-district"><col class="slate-c-count"><col class="slate-c-cands"><col class="slate-c-op"></colgroup><tbody>${rows || `<tr><td colspan="4">該当する選挙区がない</td></tr>`}</tbody></table></div>
       <p class="note">候補は予想の得票の順に並べている。「現」は現職の党、「優勢」は乱数を除いた見込みで当選圏。</p></div>`;
   }
   // 28.10 広報費を選ぶ
@@ -279,7 +279,7 @@
       <div class="subs">${Object.entries(Data.blocks).map(([k, [n]]) => `<button class="sub" data-act="pickBlock" data-k="${k}" aria-pressed="${bk === k}">${n}</button>`).join("")}</div>
       <div class="dgrid">${grid}</div><p class="note">色の帯は現職の党。緑は優勢、黄は接戦、赤は劣勢（乱数を除いた見込み）。</p>${sel}</div>
      ${prBlock(s, bk, res)}
-     <div class="sec"><div class="sec-h"><h2>候補者</h2><span class="meta">${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）</span></div><table class="ptable"><thead><tr><th>名前</th><th>経歴</th><th>地元</th><th>選挙</th><th>人気</th><th>選挙区</th><th>比例ブロック</th></tr></thead><tbody>${cands}</tbody></table>
+     <div class="sec"><div class="sec-h"><h2>候補者</h2><span class="meta">${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）</span></div><div class="tscroll"><table class="ptable wide"><thead><tr><th>名前</th><th>経歴</th><th>地元</th><th>選挙</th><th>人気</th><th>選挙区</th><th>比例ブロック</th></tr></thead><tbody>${cands}</tbody></table></div>
       <p class="note">選挙区に配置した候補は、そのブロックの比例名簿に重複立候補（1位）として載る。配置しない候補は比例単独で載る。鍵マークで選挙区と比例ブロックをそれぞれ固定でき、固定と両立しない場所の候補には出ない（例：東北ブロック比例に固定した人は福島の選挙区の候補には出るが、福井の選挙区の候補には出ない）。</p></div>
      ${pacts ? `<div class="sec"><div class="sec-h"><h2>選挙協力</h2></div><ul>${pacts}</ul></div>` : ""}
 `;
@@ -301,7 +301,7 @@
     const excluded = (P.prExclude || []).map(id => Sim.campaign.personById(s, id)).filter(c => c && Sim.campaign.canPr(s, c, bid));
     return `<div class="sec"><div class="sec-h"><h2>比例名簿（${esc(b?.name || "")}）</h2><span class="meta">予想 ${seats}議席・名簿の人気で得票+${(Sim.campaign.prPopularityBonus(view) * 100).toFixed(1)}%</span></div>
       <p class="note">順位の数字が小さいほど先に当選する。同じ順位の重複立候補者は、選挙区の惜敗率が高い順。選挙区で当選した人は比例の枠を使わない。このブロックの選挙区に立てた候補は、自動で重複（1位）として載る。名簿の人数が獲得議席より少ないと、足りない分は他党に回る。人気50を超える候補が名簿にいると、このブロックの比例得票が増える（人気の高い順に、2人目以降は効きが小さくなる）。</p>
-      ${rows ? `<table class="ptable"><thead><tr><th>順位</th><th>候補</th><th>人気</th><th>種類</th><th>見込み</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="note">名簿は空。</p>`}
+      ${rows ? `<div class="tscroll"><table class="ptable wide"><thead><tr><th>順位</th><th>候補</th><th>人気</th><th>種類</th><th>見込み</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">名簿は空。</p>`}
       <div class="go-row">${csel(`data-in="prAdd" data-b="${bid}"`, [["", "比例単独で載せる候補を選ぶ"], ...addable.map(c => [c.id, `${c.name}（${c.home}・人気${c.popularity}）`])], "")}
        ${excluded.length ? csel(`data-in="prRestore" data-b="${bid}"`, [["", "外した候補を戻す"], ...excluded.map(c => [c.id, c.name])], "") : ""}</div></div>`;
   }
@@ -337,7 +337,7 @@
       <dl class="kv">${kv("比例の予想議席", `${prSeats}（名簿 ${prRank.length}人）`)}${kv("選挙区の候補", `${Object.values(pl).flat().length}人`)}${kv("改選を迎える自党の現職", inc.length ? inc.map(m => esc(m.name)).join("・") : "なし")}</dl>
       <div class="go-row"><button class="btn" data-act="autoPlaceUpper">選挙対策委員長に任せる</button><button class="btn" data-act="upAuto">人気の上位を比例に載せる</button><button class="btn ghost" data-act="upClear">比例名簿を空にする</button></div>
       <p class="note">候補者ごとに、比例名簿に載せるか、選挙区に立てるかを選ぶ（どちらか一方）。改選を迎える比例現職も選挙区へ移せ、移すと比例名簿から外れる。選挙区を外すか「載せる」を押すと比例名簿に戻る。比例は非拘束名簿で、人気の高い順に当選する。人気50を超える候補が名簿にいると、比例得票が増える（いま+${(Sim.campaign.prPopularityBonus(Sim.campaign.upperPrList(s)) * 100).toFixed(1)}%）。改選数2以上の選挙区には複数を立てられるが、票が割れる。衆院の選挙区に配置した候補者は、ここには出ない。</p>
-      ${free.length || incRows ? `<table class="ptable"><thead><tr><th>候補者</th><th>地元</th><th>人気</th><th>比例</th><th>選挙区</th><th>見込み</th></tr></thead><tbody>${incRows}${rows}</tbody></table>` : `<p class="note">参院選に回せる候補者がいない。</p>`}</div>`;
+      ${free.length || incRows ? `<div class="tscroll"><table class="ptable wide"><thead><tr><th>候補者</th><th>地元</th><th>人気</th><th>比例</th><th>選挙区</th><th>見込み</th></tr></thead><tbody>${incRows}${rows}</tbody></table></div>` : `<p class="note">参院選に回せる候補者がいない。</p>`}</div>`;
   }
   // 選挙制度
   function system() {
