@@ -24,6 +24,53 @@
     return true;
   }
 
+  // 28.3 候補者のロック。比例と選挙区をそれぞれ固定できる。
+  // locks = { district: 衆院の選挙区ID, pr: 衆院比例のブロック, upperDistrict: 参院の選挙区ID, upperPr: true }
+  // ロックした先と両立しない場所には立てられない。例：東北ブロック比例に固定した人は、
+  // 福島（東北）の選挙区の候補には出るが、福井（北陸信越）の選挙区の候補には出ない
+  const locksOf = c => c?.locks || {};
+  function canPlaceDistrict(S, c, districtId) {
+    const L = locksOf(c);
+    if (L.upperDistrict || L.upperPr) return false;
+    if (L.district && L.district !== districtId) return false;
+    if (L.pr && blockOfDistrict(districtId) !== L.pr) return false;
+    return true;
+  }
+  function canPlaceUpperDistrict(S, c, districtId) {
+    const L = locksOf(c);
+    if (L.district || L.pr || L.upperPr) return false;
+    if (L.upperDistrict && districtId && L.upperDistrict !== districtId) return false;
+    if (L.upperDistrict && !districtId) return false; // 固定した選挙区からは外せない
+    return true;
+  }
+  function canPr(S, c, block) {
+    const L = locksOf(c);
+    if (L.upperDistrict || L.upperPr) return false;
+    if (L.pr && L.pr !== block) return false;
+    if (L.district && blockOfDistrict(L.district) !== block) return false;
+    return true;
+  }
+  function canUpperPr(S, c, on = true) {
+    const L = locksOf(c);
+    if (L.district || L.pr || L.upperDistrict) return false;
+    if (L.upperPr && !on) return false; // 比例に固定したら名簿から外せない
+    return true;
+  }
+  // ロックを付ける／外す。付ける場合は、その場所へ配置もする（配置できない場所には固定できない）
+  function setLock(S, personId, kind, value) {
+    Sim.cache.touch(S);
+    const c = personById(S, personId); if (!c) return false;
+    c.locks = c.locks || {};
+    if (!value) { delete c.locks[kind]; return true; }
+    if (kind === "district") { if (!canPlaceDistrict(S, c, value) || !place(S, personId, value)) return false; }
+    else if (kind === "pr") { if (!canPr(S, c, value)) return false; addPr(S, value, personId, (P(S).prList[value] || []).find(e => e.id === personId)?.rank || 1); }
+    else if (kind === "upperDistrict") { if (!canPlaceUpperDistrict(S, c, value) || !placeUpper(S, personId, value)) return false; }
+    else if (kind === "upperPr") { if (!canUpperPr(S, c, true) || !setUpperPr(S, personId, true)) return false; value = true; }
+    else return false;
+    c.locks[kind] = value;
+    return true;
+  }
+
   function initCandidates(S, n) { for (let i = 0; i < n; i++) addCandidate(S, { origin: Sim.rng.chance(S, .5) ? "new" : "bureaucrat" }); }
   function addCandidate(S, opts = {}) {
     if (P(S).candidateList.length >= cap(S)) return null;
@@ -113,11 +160,13 @@
   }
   // 画面の操作
   function removePr(S, id) {
+    const p0 = personById(S, id); if (locksOf(p0).pr) return false; // 比例に固定した人は名簿から外せない
     Sim.cache.touch(S);
     for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== id);
     (P(S).prExclude = P(S).prExclude || []).includes(id) || P(S).prExclude.push(id);
   }
   function addPr(S, block, id, rank) {
+    const p0 = personById(S, id); if (!p0 || !canPr(S, p0, block)) return false;
     Sim.cache.touch(S);
     P(S).prExclude = (P(S).prExclude || []).filter(x => x !== id);
     for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== id);
@@ -242,6 +291,7 @@
   // 28.3 配置
   function place(S, personId, districtId) { Sim.cache.touch(S);
     const c = personById(S, personId); if (!c) return false;
+    if (!canPlaceDistrict(S, c, districtId)) return false; // ロックと両立しない選挙区には立てられない
     if (P(S).pacts.some(pc => pc.weDrop.includes(districtId))) return false;
     if (c.house === "upper") return false;
     c.district = districtId; c.upperDistrict = null; c.upperPr = false; c.placedAt = S.t;
@@ -256,14 +306,15 @@
   function unplace(S, personId) {
     Sim.cache.touch(S);
     const c = personById(S, personId); if (!c || (c.house && c.seatType !== "pr")) return false;
+    if (locksOf(c).district) return false; // 選挙区に固定した人は外せない
     if (c.house === "lower" && c.seatType === "pr" && !validBlock(c.prBlock)) c.prBlock = blockOfDistrict(c.district) || homeBlock(c);
     c.district = null;
     for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId);
     return true;
   }
-  function placeUpper(S, personId, districtId) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperDistrict = districtId || null; if (districtId) c.upperPr = false; c.district = null; c.prBlock = null; for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId); return true; }
-  function setUpperPr(S, personId, on) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; c.upperPr = on; if (on) { c.upperDistrict = null; c.district = null; c.prBlock = null; for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId); } return true; }
-  function setPr(S, block, personId, rank) { Sim.cache.touch(S);
+  function placeUpper(S, personId, districtId) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; if (!canPlaceUpperDistrict(S, c, districtId)) return false; c.upperDistrict = districtId || null; if (districtId) c.upperPr = false; c.district = null; c.prBlock = null; for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId); return true; }
+  function setUpperPr(S, personId, on) { Sim.cache.touch(S); const c = personById(S, personId); if (!c || c.house) return false; if (!canUpperPr(S, c, on)) return false; c.upperPr = on; if (on) { c.upperDistrict = null; c.district = null; c.prBlock = null; for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId); } return true; }
+  function setPr(S, block, personId, rank) { const p0 = personById(S, personId); if (block && (!p0 || !canPr(S, p0, block))) return false; if (!block && locksOf(p0).pr) return false; Sim.cache.touch(S);
     const l = P(S).prList; for (const k of Object.keys(l)) l[k] = l[k].filter(e => e.id !== personId);
     if (block) { (l[block] = l[block] || []).push({ id: personId, rank: rank || 1 }); const p = personById(S, personId); if (p) p.prBlock = block; }
   }
@@ -324,7 +375,8 @@
         if (revival && skill >= 4) { const rev = (1 - p) * (skill >= 7 ? .15 : .07) * Math.min(1, ratio) ** 2; score += rev; exp += rev; }
         if (revival && skill >= 7) score += Math.min(.02, Math.max(0, (c.popularity || 0) - Data.TUNING.PR_POP_BASE) * .0005) * (Data.TUNING.PR_POP_DECAY ** (blockFamous[d.block] || 0));
         if (skill <= 3) score += (Sim.people.ability(c, "campaign") + (c.popularity || 0) / 20) * .001;
-        sRow.push(score); eRow.push(exp);
+        const lockedOut = revival ? !canPlaceDistrict(S, c, d.id) : !canPlaceUpperDistrict(S, c, d.id);
+        sRow.push(lockedOut ? -1e6 : score); eRow.push(exp);
       }
       scores.push(sRow); expected.push(eRow);
     }
@@ -352,6 +404,7 @@
       const { scores, expected: exp } = districtScores(S, free, avail, opp, skill, true);
       for (const [i, j] of assignMax(scores)) {
         const c = free[i], d = avail[j];
+        if (!canPlaceDistrict(S, c, d.id)) continue; // ロックと両立しない配置はしない
         c.district = d.id; c.placedAt = S.t; placed++; expected += exp[i][j]; assigned.add(c.id);
         setPr(S, d.block, c.id, 1); // 重複立候補（比例名簿の1位）
       }
@@ -363,7 +416,8 @@
       // 名簿が足りないと予想議席は名簿の人数で頭打ちになるため、得票の割合から議席を見積もる
       const needs = fc.blocks.map(b => { const tv = sum(Object.values(b.parties).map(x => x.votes)) || 1, est = Math.round(b.seats * (b.parties.player?.votes || 0) / tv); return { block: b.id, need: Math.max(0, est + 2 - prListView(S, b.id, fc.districts).length), seats: b.seats }; }).filter(x => x.need > 0).sort((a, b) => b.need - a.need || b.seats - a.seats);
       for (const { block, need } of needs) for (let k = 0; k < need && leftover.length; k++) {
-        const c = leftover.shift();
+        const ci = leftover.findIndex(c => canPr(S, c, block)); if (ci < 0) break;
+        const c = leftover.splice(ci, 1)[0];
         setPr(S, block, c.id, prListView(S, block, fc.districts).length + 1);
         placed++; expected += .5;
       }
@@ -393,14 +447,15 @@
     const prBase = j => existingPr + j < expectedPr ? .88 : existingPr + j < expectedPr + 2 ? .35 : .15;
     free.forEach((c, i) => {
       for (let j = 0; j < prSlots; j++) {
-        scores[i].push(prBase(j) + (c.popularity || 0) / 1000 + Math.min(.02, Math.max(0, (c.popularity || 0) - Data.TUNING.PR_POP_BASE) * .0005));
+        scores[i].push((canUpperPr(S, c, true) ? 0 : -1e6) + prBase(j) + (c.popularity || 0) / 1000 + Math.min(.02, Math.max(0, (c.popularity || 0) - Data.TUNING.PR_POP_BASE) * .0005));
         exp[i].push(prBase(j));
       }
     });
     let placed = 0, expected = 0;
     for (const [i, j] of assignMax(scores)) {
       const c = free[i];
-      if (j < avail.length) c.upperDistrict = avail[j].id; else c.upperPr = true;
+      if (j < avail.length) { if (!canPlaceUpperDistrict(S, c, avail[j].id)) continue; c.upperDistrict = avail[j].id; }
+      else { if (!canUpperPr(S, c, true)) continue; c.upperPr = true; }
       c.prBlock = null;
       for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== c.id);
       placed++; expected += exp[i][j];
@@ -451,5 +506,5 @@
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
     for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
   }
-  Sim.campaign = { readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap };
+  Sim.campaign = { locksOf, canPlaceDistrict, canPlaceUpperDistrict, canPr, canUpperPr, setLock, readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap };
 })();

@@ -240,16 +240,48 @@ ok("公約の修正", () => {
   assert.ok(S.player.trust < trust, "信頼が下がる");
   assert.ok(Sim.actions.lock(S, Sim.actions.byId("reviseManifesto"), {}), "12か月に1回");
 });
-ok("補欠選挙は選挙区モデルに接続する", () => {
+ok("補欠選挙は空席すべてで行う（12.1）", () => {
   const S = Sim.state.newGame("minsha", { seed: 5 });
-  const plan = Sim.elections.byePlan(S);
-  assert.ok(plan && plan.district && plan.incumbent !== "player");
-  const totalBefore = Sim.state.alive(S).reduce((a,id)=>a+S.parties[id].lower,0);
+  const total0 = Sim.state.alive(S).reduce((a,id)=>a+S.parties[id].lower,0);
+  // 辞職で2区が空席になる
+  const v1 = Sim.elections.resignDistrict(S), v2 = Sim.elections.resignDistrict(S);
+  assert.ok(v1 && v2 && v1.district !== v2.district, "別の2区が空席になる");
+  assert.strictEqual(Sim.state.alive(S).reduce((a,id)=>a+S.parties[id].lower,0), total0 - 2, "空席の分だけ議席が減る");
+  assert.ok(!S.districtState[v1.district] && !S.districtState[v2.district], "空席の区に現職がいない");
+  const plans = Sim.elections.byePlans(S);
+  assert.strictEqual(plans.length, 2, "見込みは空席すべて");
+  assert.ok(!plans[0].candidate || !plans[1].candidate || plans[0].candidate.id !== plans[1].candidate.id, "同じ人は複数区に出ない");
+  S.t = S.schedule.nextBye; // 補欠選挙の月
   const rec = Sim.elections.byeElection(S);
-  assert.strictEqual(rec.district, plan.district.id);
-  assert.strictEqual(S.districtState[rec.district].incumbent, rec.winner);
-  assert.strictEqual(Sim.state.alive(S).reduce((a,id)=>a+S.parties[id].lower,0), totalBefore);
-  if (rec.won) assert.ok(S.player.legislators.some(m=>m.district===rec.district));
+  assert.strictEqual(rec.results.length, 2, "2区とも補欠選挙を行う");
+  for (const r of rec.results) assert.strictEqual(S.districtState[r.district].incumbent, r.winner);
+  assert.strictEqual(Sim.state.alive(S).reduce((a,id)=>a+S.parties[id].lower,0), total0, "議席の合計が戻る");
+  assert.strictEqual(Sim.elections.byeVacancies(S).length, 0, "空席は解消する");
+  for (const r of rec.results) if (r.won) assert.ok(S.player.legislators.some(m=>m.district===r.district));
+});
+ok("候補者のロック（28.3）：比例と選挙区をそれぞれ固定できる", () => {
+  const S = Sim.state.newGame("minsha", { seed: 6 });
+  const c = S.player.candidateList[0];
+  // 東北ブロック比例に固定：福島の選挙区には出られるが、福井の選挙区には出られない
+  assert.ok(Sim.campaign.setLock(S, c.id, "pr", "tohoku"));
+  assert.ok(Sim.campaign.canPlaceDistrict(S, c, "福島1区"), "東北の選挙区は可");
+  assert.ok(!Sim.campaign.canPlaceDistrict(S, c, "福井1区"), "東北以外の選挙区は不可");
+  assert.strictEqual(Sim.campaign.place(S, c.id, "福井1区"), false, "固定と両立しない区には立てられない");
+  assert.ok(Sim.campaign.place(S, c.id, "福島1区"), "同じブロックの区には重複立候補できる");
+  assert.strictEqual(Sim.campaign.removePr(S, c.id), false, "比例に固定した人は名簿から外せない");
+  assert.ok(!Sim.campaign.canPr(S, c, "kinki"), "別のブロックの名簿には載せられない");
+  // 選挙区に固定：外せない、別の区へ移せない
+  assert.ok(Sim.campaign.setLock(S, c.id, "district", "福島1区"));
+  assert.strictEqual(Sim.campaign.unplace(S, c.id), false, "選挙区に固定した人は外せない");
+  assert.strictEqual(Sim.campaign.place(S, c.id, "福島2区"), false, "別の選挙区へ移せない");
+  assert.ok(Sim.campaign.setLock(S, c.id, "district", null), "ロックは外せる");
+  assert.ok(Sim.campaign.unplace(S, c.id));
+  // 選対委員長に任せても、ロックと両立しない配置はしない
+  const c2 = S.player.candidateList.find(x => x.id !== c.id && !x.district);
+  Sim.campaign.setLock(S, c2.id, "pr", "tohoku");
+  Sim.campaign.autoPlace(S);
+  assert.ok(!c2.district || Sim.campaign.canPlaceDistrict(S, c2, c2.district), "自動配置もロックに従う");
+  assert.ok(!(S.player.prList.kinki || []).some(e => e.id === c2.id), "自動配置で別のブロックの名簿に入れない");
 });
 ok("供託金の数え漏れがない", () => {
   const S = Sim.state.newGame("minsha", { seed: 7 });
@@ -264,6 +296,7 @@ ok("供託金の数え漏れがない", () => {
   assert.strictEqual(Sim.campaign.prWinners(S2, districts[0].block, [], 3).length, 0, "名簿にない候補者は自動で当選しない");
   const S3 = Sim.state.newGame("minsha", { seed: 9 });
   S3.player.candidateList = []; const sup = S3.parties.player.support, funds = S3.player.funds;
+  Sim.elections.resignDistrict(S3); S3.t = S3.schedule.nextBye;
   Sim.elections.byeElection(S3);
   assert.strictEqual(S3.parties.player.support, sup, "候補者なしでは支持率が動かない");
   assert.strictEqual(S3.player.funds, funds, "候補者なしでは費用がかからない");

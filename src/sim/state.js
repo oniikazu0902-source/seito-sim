@@ -39,7 +39,7 @@
       schedule: {
         lowerElection: tOf(...sc.lowerTerm),
         lastLowerAt: tOf(...sc.lastLower), lastLowerSupport: 0,
-        nextBye: tOf(2027, 10), wind: 0, windMonths: 0, trialBalloonAt: null, pendingElection: null, campaignFor: null,
+        nextBye: null, byeVacancies: [], wind: 0, windMonths: 0, trialBalloonAt: null, pendingElection: null, campaignFor: null,
       },
       government: null, talks: null, budget: null, electionLog: [], districtState: {}, governors: {},
       review: null, firstSnapshot: null, stats: { passedBills: 0, pmMonths: 0, coalitionMonths: 0, maxLower: 0, flagshipStart: {} },

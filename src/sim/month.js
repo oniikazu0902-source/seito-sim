@@ -97,8 +97,8 @@
     else if (dissolvedNow) { /* 来月の月末に投票する */ }
     if (m === 7 && y >= 2028 && (y - 2028) % 3 === 0) kinds.push("upper");
     if (Sim.local.isUnified(S)) kinds.push("local");
-    if (S.schedule.nextBye === S.t) { kinds.push("bye"); S.schedule.nextBye = null; }
-    if (!S.schedule.nextBye && [1, 7].includes(m) && S.t > tOf(2027, 10) && Sim.rng.chance(S, .3)) S.schedule.nextBye = S.t + 3;
+    Sim.elections.resignationsMonthly(S); // 辞職は月ごとに起き、次の4月・10月に補欠選挙になる
+    if (S.schedule.nextBye === S.t && Sim.elections.byeVacancies(S).some(v => (v.byeAt ?? S.t) <= S.t)) kinds.push("bye"); // 期日の来た空席すべてで補欠選挙
     S.lastResults = kinds.map(k => k === "lower" ? Sim.elections.lowerElection(S) : k === "upper" ? Sim.elections.upperElection(S) : k === "bye" ? Sim.elections.byeElection(S) : (Sim.local.unifiedElection(S), S.electionLog[S.electionLog.length - 1]));
   }
   // interactive のとき、国政選挙の投票の手前で止めて選挙ターン（28.9）を開く。止めたら false を返す。

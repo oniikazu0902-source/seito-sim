@@ -56,7 +56,7 @@
     let head = "";
     if (ne && ne.kind !== "lower") {
       let row = "";
-      if (ne.kind === "bye") { const plan = Sim.elections.byePlan(s); row = plan ? `<dt>空く選挙区</dt><dd>${esc(plan.district.id)}（現職 ${esc(sn(s, plan.incumbent))}）</dd><dt>自党候補</dt><dd>${esc(plan.candidate?.name || "未定")}</dd>` : ""; }
+      if (ne.kind === "bye") { const plans = Sim.elections.byePlans(s); row = plans.length ? `<dt>空席の選挙区</dt><dd>${plans.map(pl => `${esc(pl.district.id)}（前職 ${esc(sn(s, pl.incumbent))}・候補 ${esc(pl.candidate?.name || "未定")}）`).join("、")}</dd>` : ""; }
       if (ne.kind === "upper") { const f = Sim.elections.forecastUpper(s); row = `<dt>獲得の見込み</dt><dd>約${f.seats}議席</dd>`; }
       if (ne.kind === "local") { const c = Sim.local.caps(s), r = Sim.local.rates(s), pl = s.player.localPlan; row = `<dt>擁立</dt><dd>${pl ? `県議${pl.pref}・市町村議${pl.muni}${pl.focus?.length ? `（重点：${pl.focus.map(esc).join("・")}）` : ""}` : "未定"}</dd><dt>当選率</dt><dd>県議${Math.round(Sim.local.rates(s, pl?.focus).pref * 100)}%</dd>`; void c; }
       head = `<div class="big"><b>${ne.t - s.t}</b><span>か月後に ${esc(ne.name)}</span></div><dl>${row}</dl>`;

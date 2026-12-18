@@ -30,6 +30,7 @@
     dealBrokenByThem: (S, e) => `${ps(S, e.party)}が約束を破った。自党の信頼は上がった。`,
     dealBrokenByUs: (S, e) => `${ps(S, e.party)}との約束を破った。各党の信用が下がった。`,
     offerExpired: (S, e) => `${ps(S, e.from)}からの申し入れに答えず、断った扱いになった。`,
+    resignation: (S, e) => `${e.district}の${ps(S, e.party)}の議員${e.name ? `（${e.name}）` : ""}が辞職し、空席になった。補欠選挙は${Sim.util.dateText(e.byeAt)}に行われる。`,
     election: (S, e) => ({
       lower: () => `衆院選で${e.seats}議席を得た（選挙区${e.smd}・比例${e.pr}、選挙前${e.before}）。`,
       upper: () => `参院選で${e.seats}議席を得た（選挙区${e.smd}・比例${e.pr}）。参院は合計${e.total}議席。`,

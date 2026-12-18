@@ -19,7 +19,7 @@
     else if (k === "slatePlaceUp" && t.value) { Sim.campaign.placeUpper(UI.c.S, t.value, t.dataset.d); UI.c.bump(); UI.c.save(); }
     else if (k === "adBudget") { Sim.campaign.setAdBudget(UI.c.S, +t.value); UI.c.bump(); UI.c.save(); }
     else if (k === "slateParty") UI.c.V.slateParty = t.value; else if (k === "slateMine") UI.c.V.slateMine = t.checked;
-    else if (k === "byeCand") UI.c.S.player.byeCandidateId = t.value || null; else if (k === "cx") V.compass.x = +t.value; else if (k === "cy") V.compass.y = +t.value; else return;
+    else if (k === "byeCand") { const pl = UI.c.S.player; pl.byeCandidates = pl.byeCandidates || {}; if (t.value) pl.byeCandidates[t.dataset.d] = t.value; else delete pl.byeCandidates[t.dataset.d]; } else if (k === "cx") V.compass.x = +t.value; else if (k === "cy") V.compass.y = +t.value; else return;
     UI.c.draw();
   }
   document.addEventListener("keydown", e => {
