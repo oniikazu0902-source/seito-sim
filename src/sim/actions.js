@@ -236,7 +236,7 @@
     if (a.id === "amendment" && !hasSeats(S)) return "議席がないと憲法改正の原案は出せない";
     const r = a.avail ? a.avail(S, args) : null; if (r) return r;
     const cost = a.cost(S, args);
-    if (cost > 0 && !Sim.partyFinance.canPay(S, cost)) return `資金があと${Math.round(cost - P(S).funds - Math.max(0, Sim.partyFinance.limit(S) - P(S).loan))}万円足りない`;
+    if (cost > 0 && !Sim.partyFinance.canPay(S, cost)) return `資金があと${Sim.util.money(cost - P(S).funds - Math.max(0, Sim.partyFinance.limit(S) - P(S).loan))}円足りない`;
     return null;
   }
   // 実行。18.2 同じ行動を3か月以内にくり返すと効果が下がる。5章 支持率の伸びの逓減

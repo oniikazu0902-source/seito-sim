@@ -19,5 +19,17 @@
   const A2 = (a, b) => agreement(a, b, [1, 1, 1, 1, 0.5]);
   const mirror = v => v.map(x => 100 - x);
   const round1 = x => Math.round(x * 10) / 10;
-  Sim.util = { clamp, sum, ym, tOf, dateText, weightedDistance, agreement, vecDist, A2, mirror, round1 };
+  // 23章 金額の表示。入力は万円。「円」は付けず、1億円以上は億、1兆円以上は兆で出す
+  // （例：10895 -> "1億895万"。呼び出し側で「円」を付けて「1億895万円」になる）
+  const money = n => {
+    n = Math.round(n || 0);
+    const neg = n < 0; n = Math.abs(n);
+    let s = "";
+    for (const [unit, label] of [[100000000, "兆"], [10000, "億"]]) {
+      if (n >= unit) { s += `${Math.floor(n / unit).toLocaleString("ja-JP")}${label}`; n %= unit; }
+    }
+    if (n || !s) s += `${n.toLocaleString("ja-JP")}万`;
+    return (neg ? "−" : "") + s;
+  };
+  Sim.util = { clamp, sum, ym, tOf, dateText, weightedDistance, agreement, vecDist, A2, mirror, round1, money };
 })();

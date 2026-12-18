@@ -4,7 +4,7 @@
   const root = () => document.getElementById("root");
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmt = n => Math.round(n || 0).toLocaleString("ja-JP");
-  const money = n => { n = Math.round(n || 0); const neg = n < 0; n = Math.abs(n); const s = n >= 10000 ? `${Math.floor(n / 10000)}億${n % 10000 ? (n % 10000).toLocaleString("ja-JP") + "万" : ""}` : n.toLocaleString("ja-JP") + "万"; return (neg ? "−" : "") + s; };
+  const money = Sim.util.money; // 23章 1億円以上は億で出す
   const sgn = (n, d = 0) => (n > 0 ? "+" : n < 0 ? "−" : "±") + Math.abs(n).toFixed(d);
   const pct = (v, max) => Math.round(Sim.util.clamp((v || 0) / (max || 1), 0, 1) * 100);
   const ME = "#df3f26";

@@ -207,8 +207,9 @@
     const P = s.player, me = s.parties.player;
     const rows = [["support", "支持率", me.support - b.support, 2, "pt"], ["trust", "信頼", P.trust - b.trust, 1, ""], ["attention", "注目", P.attention - b.attention, 0, ""],
       ...Sim.supporters.held(s).map(x => [`base:${x.id}`, `${Sim.supporters.defOf(x.id).name}基盤`, x.value - (b.bases?.[x.id] || 0), 0, ""]),
-      ["members", Sim.state.memberWord(s), P.members - b.members, 0, "人"], ["funds", "資金", P.funds - b.funds, 0, "万円"], ["branches", "支部", P.branches - b.branches, 0, ""], ["cands", "候補者", P.candidateList.length - b.cands, 0, "人"], ["cohesion", "結束", P.cohesion - b.cohesion, 0, ""], ["lower", "衆院", me.lower - b.lower, 0, "議席"], ["upper", "参院", me.upperA + me.upperB - b.upper, 0, "議席"]];
-    const out = rows.filter(r => Math.abs(r[2]) >= Math.pow(10, -r[3]) / 2).map(([, l, v, d, u]) => `<span class="chip ${v > 0 ? "up" : "down"}">${l} ${Math.abs(v).toLocaleString("ja-JP", { minimumFractionDigits: d, maximumFractionDigits: d })}${u}</span>`).join("");
+      ["members", Sim.state.memberWord(s), P.members - b.members, 0, "人"], ["funds", "資金", P.funds - b.funds, 0, "円"], ["branches", "支部", P.branches - b.branches, 0, ""], ["cands", "候補者", P.candidateList.length - b.cands, 0, "人"], ["cohesion", "結束", P.cohesion - b.cohesion, 0, ""], ["lower", "衆院", me.lower - b.lower, 0, "議席"], ["upper", "参院", me.upperA + me.upperB - b.upper, 0, "議席"]];
+    // 資金は万円のまま出さず、1億円以上は億で出す（23章）
+    const out = rows.filter(r => Math.abs(r[2]) >= Math.pow(10, -r[3]) / 2).map(([id, l, v, d, u]) => `<span class="chip ${v > 0 ? "up" : "down"}">${l} ${id === "funds" ? money(Math.abs(v)) : Math.abs(v).toLocaleString("ja-JP", { minimumFractionDigits: d, maximumFractionDigits: d })}${u}</span>`).join("");
     return out ? `<div class="chips">${out}</div>` : "";
   }
   function closeMonth() {

@@ -440,7 +440,7 @@
       else add("bad", `比例名簿が${prN}人で、予想${prSeats}議席に足りない。足りない${prSeats - prN}議席は他党に回る見込み`, "upAuto");
     }
     const { cost } = electionCost(S, kind), funds = P(S).funds;
-    const yen = n => { n = Math.round(n); return n >= 10000 ? `${Math.floor(n / 10000)}億${n % 10000 ? (n % 10000).toLocaleString("ja-JP") + "万" : ""}円` : `${n.toLocaleString("ja-JP")}万円`; };
+    const yen = n => Sim.util.money(n) + "円"; // 23章 1億円以上は億で出す
     add(funds >= cost ? "ok" : "bad", funds >= cost ? `選挙費用の見込みは${yen(cost)}。資金${yen(funds)}で足りる` : `選挙費用の見込みは${yen(cost)}。資金${yen(Math.max(0, funds))}では足りず、足りない分は借入になる`);
     if (S.ap > 0) add("warn", `行動枠が${S.ap}つ残っている。選挙戦の行動（党首の全国遊説など）に使える`, "desk");
     return { kind, seats, cost, items };

@@ -779,3 +779,18 @@ ok("党役員人事と連立相手への要求は行動枠を使わない（6.1�
   assert.ok(sheets.includes("決める（枠を使わない）"), "人事画面に枠を使わないと出す");
   assert.ok(sheets.includes("要求する（枠を使わない）"), "要求画面に枠を使わないと出す");
 });
+ok("金額の表示（23章）：1億円以上は億で出す", () => {
+  assert.strictEqual(Sim.util.money(0), "0万");
+  assert.strictEqual(Sim.util.money(500), "500万");
+  assert.strictEqual(Sim.util.money(9999), "9,999万");
+  assert.strictEqual(Sim.util.money(10000), "1億", "10,000万円ではなく1億円");
+  assert.strictEqual(Sim.util.money(10895), "1億895万", "10,895万円ではなく1億895万円");
+  assert.strictEqual(Sim.util.money(3150000), "315億");
+  assert.strictEqual(Sim.util.money(-10895), "−1億895万", "負の金額も億で出す");
+  assert.strictEqual(Sim.util.money(100000000), "1兆");
+  // 月末の報告の資金チップが万円のまま出ないこと
+  const fs = require("fs"), path = require("path");
+  const game = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "game.js"), "utf8");
+  assert.ok(game.includes('id === "funds" ? money(Math.abs(v))'), "資金の増減は億で出す");
+  assert.ok(!game.includes('P.funds - b.funds, 0, "万円"'), "資金の増減を万円のまま出さない");
+});
