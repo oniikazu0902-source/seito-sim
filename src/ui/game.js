@@ -85,11 +85,17 @@
     if (s.talks) out.push(`<div class="decide urgent"><b>連立交渉</b><p>${s.talks.round}回目。${s.talks.offer ? `${esc(UI.text.pn(s, s.talks.offer.pm))}から連立の誘いが来ている。` : "自党から提案するか、この回を終えて他党の動きを見る。"}</p><button class="btn primary" data-act="sheet" data-k="talks">交渉の画面を開く</button></div>`);
     if (s.cabinetDraft) out.push(`<div class="decide urgent"><b>組閣</b><p>${s.government.pm === "player" ? "首相として閣僚を選ぶ。" : `自党に割り当てられた${s.government.posts.player || 0}つのポストの閣僚を選ぶ。`}</p><button class="btn primary" data-act="sheet" data-k="cabinet">組閣の画面を開く</button></div>`);
     const nu = Sim.schedule.nextUnified(s); if (nu - s.t <= 2 && !s.player.localPlan) out.push(`<div class="decide urgent"><b>統一地方選の擁立が未定</b><p>${Sim.util.dateText(nu)}の統一地方選まであと${nu - s.t}か月。擁立数を決めないと県議・市町村議が0人になる。${nu - s.t === 1 ? "今月が最後の機会で、決めるまで月を締められない。" : ""}</p><button class="btn primary" data-act="sheet" data-k="local">擁立数を決める</button></div>`);
-    for (const o of s.offers) out.push(offerHTML(o));
-    for (const b of Sim.month.pendingVotes(s)) out.push(voteHTML(b));
+    // 申し入れと採決が同じ法案の判断なら、申し入れを採決カードの中に埋め込んでセットで出す（重複表示しない）
+    const votes = Sim.month.pendingVotes(s), voteIds = new Set(votes.map(b => b.id)), embedded = new Map();
+    for (const o of s.offers) {
+      const anchor = [o.theirBillId, o.billId].find(id => id && voteIds.has(id));
+      if (anchor) { if (!embedded.has(anchor)) embedded.set(anchor, []); embedded.get(anchor).push(o); }
+      else out.push(offerHTML(o));
+    }
+    for (const b of votes) out.push(voteHTML(b, embedded.get(b.id) || []));
     return out.length ? `<div class="sec"><div class="sec-h"><h2>決めること</h2><span class="meta">${out.length}件</span></div>${out.join("")}</div>` : "";
   }
-  function offerHTML(o) {
+  function offerHTML(o, embedded = false) {
     const s = S(), who = esc(UI.text.pn(s, o.from)), bill = id => s.bills.find(b => b.id === id);
     const btns = (y = "受ける", n = "断る") => `<div class="go-row"><button class="btn primary" data-act="offer" data-id="${o.id}" data-k="1">${y}</button><button class="btn" data-act="offer" data-id="${o.id}" data-k="0">${n}</button><span class="mut">期限 ${Sim.util.dateText(o.dueAt)}</span></div>`;
     let t = "";
@@ -105,10 +111,10 @@
     else if (o.type === "windStance") { t = `解散風が吹いている。首相の党（${who}）に、解散への賛否を伝える。反対すると首相の解散の意欲が下がり、首相の党の好感度が下がる。`; return `<div class="decide"><b>解散風</b><p>${t}</p>${btns("解散に賛成", "解散に反対")}</div>`; }
     else if (o.type === "supplementary") { t = `${esc(o.reason)}のための補正予算（${o.amount}兆円、公共事業・地方）を出すか決める。出さないと内閣支持率が下がる。`; return `<div class="decide"><b>補正予算</b><p>${t}</p>${btns("出す", "出さない")}</div>`; }
     if (o.type === "debt") return `<div class="decide urgent"><b>資金不足</b><p>${t}</p>${btns("支部を減らす", "候補者を減らす")}</div>`;
-    return `<div class="decide"><b>申し入れ</b><p>${t}</p>${btns()}</div>`;
+    return embedded ? `<div class="decide-embed"><b>申し入れ（この法案について）</b><p>${t}</p>${btns()}</div>` : `<div class="decide"><b>申し入れ</b><p>${t}</p>${btns()}</div>`;
   }
   // 採決：公約に背くかどうかと、支持層の反応だけを出す（賛成・反対の場合分けはしない）
-  function voteHTML(b) {
+  function voteHTML(b, offers = []) {
     const s = S(), house = b.stage === "second" ? (b.firstHouse === "upper" ? "lower" : "upper") : b.firstHouse || "lower";
     const man = Sim.votes.policyEval(s, { axes: s.player.manifesto, flagship: [] }, b);
     const pledge = man < -.3 ? `<b class="warn">公約に反する法案。賛成すると公約違反になる</b>` : man > .5 ? `<b class="up">公約に沿う法案。反対すると公約に背く</b>` : "公約とは関係が薄い";
@@ -120,6 +126,7 @@
     const base = c > .2 ? `<b class="up">支持層は賛成が多い</b>` : c < -.2 ? `<b class="warn">支持層は反対が多い</b>` : "支持層の意見は割れている";
     return `<div class="decide"><b>採決（${house === "upper" ? "参院" : "衆院"}・${Sim.util.dateText(b.voteAt)}）</b><p>「${esc(b.name)}」（${esc(UI.text.ps(s, b.sponsor))}提出）</p>
      <dl class="vote-kv"><div><dt>見込み</dt><dd>${(() => { const ty = Sim.votes.tally(s, { ...b, playerVote: "yes" }, house, { dry: true }), tn = Sim.votes.tally(s, { ...b, playerVote: "no" }, house, { dry: true }); return ty.passed === tn.passed ? `自党の票に関係なく${ty.passed ? "可決" : "否決"}` : `<b>自党の票で決まる</b>（賛成なら可決、反対なら否決）`; })()}</dd></div><div><dt>公約</dt><dd>${pledge}</dd></div><div><dt>支持層の反応</dt><dd>${base}</dd></div></dl>
+     ${offers.map(o => offerHTML(o, true)).join("")}
      <div class="go-row">${["yes", "no", "abstain"].map(x => `<button class="btn ${x === "yes" ? "primary" : ""}" data-act="vote" data-id="${b.id}" data-k="${x}">${{ yes: "賛成", no: "反対", abstain: "棄権" }[x]}</button>`).join("")}</div></div>`;
   }
   function memo() {

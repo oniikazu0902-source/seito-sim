@@ -455,6 +455,8 @@ small{font-size:12px}
 .decide>b{font:800 14px/1.4 var(--serif)}
 .decide p{margin:4px 0}
 .decide .go-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.decide-embed{border:1.5px dashed var(--ink-2);background:var(--paper);padding:8px 12px;margin:10px 0 4px}
+.decide-embed>b{font:800 13px/1.4 var(--serif)}
 .warn{color:var(--down)}
 .grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
 .grid3 .card h3{margin:0;font-size:13px}

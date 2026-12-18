@@ -482,3 +482,15 @@ ok("公示段階の選挙協力（28.5）", () => {
   const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
   assert.ok(tabs.includes('s.electionTurn.phase === 0 && s.electionTurn.kinds.includes("lower")'), "公示段階で選挙協力のボタンを出す");
 });
+ok("申し入れと採決のセット表示（23.2）", () => {
+  const fs = require("fs"), path = require("path");
+  const game = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "game.js"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  // 同じ法案（相手の法案を優先）の採決が未定なら埋め込み、そうでなければ単独カード
+  assert.ok(game.includes("[o.theirBillId, o.billId].find(id => id && voteIds.has(id))"), "対象法案の採決が未定かどうかで分ける");
+  assert.ok(game.includes("else out.push(offerHTML(o))"), "採決と関係ない申し入れは単独で出す");
+  assert.ok(game.includes("voteHTML(b, embedded.get(b.id) || [])"), "申し入れを採決カードへ渡す");
+  assert.ok(game.includes('offers.map(o => offerHTML(o, true))'), "採決カードの中に埋め込む");
+  assert.ok(game.includes('class="decide-embed"'), "埋め込み用の入れ物を使う");
+  assert.ok(/\.decide-embed\{[^}]*border:1\.5px dashed/.test(css), "埋め込みは破線の枠で採決と区別する");
+});
