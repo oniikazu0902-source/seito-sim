@@ -254,6 +254,8 @@
       }
       // 協定で自党が降りた選挙区：協定の相手に自党の支持者が移る
       for (const pc of pacts) if (pc.weDrop.includes(d.id)) { const c = cands.find(x => x.party === pc.party); if (c) { c.partners = [...(c.partners || []), "player"]; c.partnerRate = .3 + (S.player.ties[pc.party] || 0) / 100; } }
+      // 共闘で、第三の党が降りた区：その党の票が、立てる党の候補に移る
+      for (const pc of pacts) { const to = pc.runner?.[d.id]; if (to && pc.theyDrop.includes(d.id)) { const c = cands.find(x => x.party === to); if (c) { c.partners = [...(c.partners || []), pc.party]; c.partnerRate = c.partnerRate || .3 + (S.player.ties[to] || 0) / 100; } } }
       if (!cands.length) continue;
       const r = runDistrict(S, d, cands, { noise });
       res.districts.push(r);
@@ -440,6 +442,8 @@
         });
         // 協定で自党が降りた選挙区：協定の相手の候補1人に自党の支持者が移る
         for (const pc of pacts) if (pc.weDrop.includes(d.id)) { const c = cands.find(x => x.party === pc.party); if (c) { c.partners = [...(c.partners || []), "player"]; c.partnerRate = .3 + (S.player.ties[pc.party] || 0) / 100; } }
+        // 共闘で、第三の党が降りた区：その党の票が、立てる党の候補に移る
+        for (const pc of pacts) { const to = pc.runner?.[d.id]; if (to && pc.theyDrop.includes(d.id)) { const c = cands.find(x => x.party === to); if (c) { c.partners = [...(c.partners || []), pc.party]; c.partnerRate = c.partnerRate || .3 + (S.player.ties[to] || 0) / 100; } } }
         if (!cands.length) continue;
         if (U.system === "stv") for (const c of cands) c.bonus = (c.bonus || 0) + (c.party === "player" ? (avgFav(S) - 50) / 500 : 0);
         const r = runDistrict(S, { ...d, seats: d.seats }, cands, { noise });

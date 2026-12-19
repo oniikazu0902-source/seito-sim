@@ -134,26 +134,41 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
       fields += fld("対象の選挙", sel("pactHouse", houses.map(h => [h, h === "upper" ? "参院選" : "衆院選"]), f.pactHouse));
       // 28.5 降ろす区を選ぶ。初めはおすすめの組み合わせを入れておく
       const key = `${f.party}:${f.pactHouse}`;
+      f.jointParties = (f.jointParties || [f.party]).filter(id => rivalsAlive().includes(id)); if (!f.jointParties.includes(f.party)) f.jointParties.unshift(f.party);
+      fields += `<div class="field"><label><input type="checkbox" data-f="joint" ${f.joint ? "checked" : ""}> 3党以上で協議する（共闘）</label><small class="note">左の「相手」で、参加する党を複数選ぶ。区ごとに立てる党を1つ決め、ほかの党は降りる。参加党がすべて受けないと合意しない</small></div>`;
+      if (f.joint) {
+        const jk = f.jointParties.slice().sort().join(",") + ":" + f.pactHouse;
+        if (f.jointKey !== jk) { f.jointRun = f.jointKey ? Object.fromEntries(Object.entries(f.jointRun || {}).filter(([, v]) => v === "player" || f.jointParties.includes(v))) : {}; f.jointKey = jk; }
+        const jl = Sim.campaign.jointDistricts(s, f.jointParties, f.pactHouse);
+        const tile = e => `<div class="pact-j ${e.safe ? "safe" : ""}"><b>${esc(e.id)}</b><small>定数${e.seats}${e.safe ? "・降りなくても全党当選圏" : ""}</small><div class="pact-j-b">${[["player", "自党", e.me], ...e.rows.map(r => [r.party, sn(s, r.party), r])].map(([id, nm, c]) => { const dis = id !== "player" && e.cannotDrop; return `<button class="pact-d ${f.jointRun?.[e.id] === id ? "on" : ""}" data-act="jointPick" data-k="${esc(id)}" data-id="${esc(e.id)}" ${dis ? "disabled title=\"自党が降りられない区\"" : ""} aria-pressed="${f.jointRun?.[e.id] === id}"><b>${dis ? "🔒 " : ""}${esc(nm)}</b><small>${esc(c.name)} ${(c.share * 100).toFixed(1)}%・${c.rank}位${c.won ? "・当選見込み" : ""}</small></button>`; }).join("")}</div></div>`;
+        fields += `<div class="pact-pick"><div class="pact-h"><b>立てる党を区ごとに選ぶ（${Object.keys(f.jointRun || {}).length}区）</b><span class="note">選んだ党が立ち、ほかの参加党は降りる。選ばない区は今のまま。票は、降りた党から立てる党へ移る</span></div><div class="pact-list">${jl.length ? jl.map(tile).join("") : `<p class="note">自党と参加党の両方が候補を立てている区がない。</p>`}</div>
+          <div class="go-row"><span class="note">おすすめの数</span>${sel("n", ns.map(n => [n, n + "区"]), f.n)}<button class="btn sm" data-act="jointSuggest">おすすめで選び直す</button><button class="btn sm ghost" data-act="jointClear">空にする</button></div></div>`;
+      } else {
       if (f.pactKey !== key) { const sg = Sim.campaign.suggestPact(s, f.party, +f.n, f.pactHouse); f.pactThey = sg.theyDrop; f.pactWe = sg.weDrop; f.pactKey = key; }
       const list = Sim.campaign.pactDistricts(s, f.party, f.pactHouse);
       const side = (arr, which) => list.length ? list.map(x => { const on = arr.includes(x.id), dis = which === "we" && x.cannotDrop, lead = x.meWon ? "自党が優勢" : x.thWon ? "相手が優勢" : x.meVotes > x.thVotes ? "自党が上" : "相手が上";
-        return `<button class="pact-d ${on ? "on" : ""}" data-act="pactToggle" data-k="${which}" data-id="${esc(x.id)}" ${dis ? "disabled title=\"現職か、固定した候補の区\"" : ""} aria-pressed="${on}"><b>${dis ? "🔒 " : ""}${esc(x.id)}</b><small>自党 ${esc(x.me)} ${(x.meShare * 100).toFixed(1)}%</small><small>${esc(sn(s, f.party))} ${esc(x.th)} ${(x.thShare * 100).toFixed(1)}%</small><small>${lead}${which === "they" ? (x.meWinsIfTheyDrop ? "・一本化で自党が勝てる" : "") : (x.thWinsIfWeDrop ? "・一本化で相手が勝てる" : "")}</small></button>`; }).join("") : `<p class="note">自党と${esc(sn(s, f.party))}の両方が候補を立てている区がない。</p>`;
+        return `<button class="pact-d ${on ? "on" : ""}" data-act="pactToggle" data-k="${which}" data-id="${esc(x.id)}" ${dis ? "disabled title=\"現職か、固定した候補の区\"" : ""} aria-pressed="${on}"><b>${dis ? "🔒 " : ""}${esc(x.id)}</b><small>自党 ${esc(x.me)} ${(x.meShare * 100).toFixed(1)}%</small><small>${esc(sn(s, f.party))} ${esc(x.th)} ${(x.thShare * 100).toFixed(1)}%</small><small>定数${x.seats}・自党${x.meRank}位・${esc(sn(s, f.party))}${x.thRank}位${x.safe ? "・降りなくても両党当選圏" : ""}</small><small>${lead}${which === "they" ? (x.meWinsIfTheyDrop ? "・一本化で自党が勝てる" : "") : (x.thWinsIfWeDrop ? "・一本化で相手が勝てる" : "")}</small></button>`; }).join("") : `<p class="note">自党と${esc(sn(s, f.party))}の両方が候補を立てている区がない。</p>`;
       fields += `<div class="pact-pick"><div class="pact-h"><b>${esc(sn(s, f.party))}に降りてほしい区（${f.pactThey.length}）</b><span class="note">一本化で自党が勝てる区を選ぶと効く。相手が勝つ見込みの区を求めると、相手は議席を失うので受けにくい</span></div><div class="pact-list">${side(f.pactThey, "they")}</div>
         <div class="pact-h"><b>自党が降りる区（${f.pactWe.length}）</b><span class="note">一本化で相手が勝てる区を譲ると、相手の議席が増えるので受けやすい。🔒がついた区（現職の区、選挙区に固定した候補の区）は選べない。参院選でも同じ</span></div><div class="pact-list">${side(f.pactWe, "we")}</div>
         <div class="go-row"><span class="note">おすすめの数</span>${sel("n", ns.map(n => [n, n + "区ずつ"]), f.n)}<button class="btn sm" data-act="pactSuggest">おすすめで選び直す</button><button class="btn sm ghost" data-act="pactClear">空にする</button></div></div>`;
+      }
     }
     const bill = s.bills.find(b => b.id === f.bill);
     const mk = type => { const o = { type, party: f.party, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n, house: f.pactHouse, ...(type === "pact" ? { theyDrop: f.pactThey || [], weDrop: f.pactWe || [] } : {}) };
       if (type === "amend" && bill) o.changes = bill.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps })); return o; };
     const ok = f.negTypes.length && (!["support", "cosponsor", "amend"].some(has) || bill) && (!has("budgetChange") || s.budget?.bill);
-    const evs = ok ? f.negTypes.map(t => ({ t, ev: Sim.deals.evaluate(s, f.party, { ...mk(t), bill, theirBill: s.bills.find(b => b.id === f.their) }) })) : [];
+    const jointOn = () => f.joint && has("pact");
+    const pairOffer = (t, party) => ({ ...mk(t), party, bill, theirBill: s.bills.find(b => b.id === f.their) });
+    const evs = ok ? f.negTypes.flatMap(t => jointOn() && t === "pact"
+      ? (f.jointParties || [f.party]).map(id => { const run = f.jointRun || {}; return { t, label: sn(s, id), ev: Sim.deals.evaluate(s, id, { ...pairOffer(t, id), weDrop: Object.keys(run).filter(k => run[k] === id), theyDrop: Object.keys(run).filter(k => run[k] !== id) }) }; })
+      : [{ t, ev: Sim.deals.evaluate(s, f.party, pairOffer(t, f.party)) }]) : [];
     const ev = evs[0]?.ev || { accept: false, score: -9, need: .1, reasons: ["条件をそろえる"] };
     const p = s.parties[f.party];
     const fav = Sim.state.favorability(s, p);
     const partyList = rivalsAlive().sort((a, b) => Sim.state.mpCount(s.parties[b]) - Sim.state.mpCount(s.parties[a])).map(id => { const q = s.parties[id], fv = Sim.state.favorability(s, q);
-      return `<button class="neg-party ${id === f.party ? "on" : ""}" data-act="negParty" data-k="${id}" aria-pressed="${id === f.party}" style="--pc:${UI.c.col(s, id)}"><b>${esc(sn(s, id))}</b><small>衆${q.lower}・参${q.upperA + q.upperB}</small><i title="好感度 ${fv}"><em style="width:${Math.max(0, Math.min(100, fv))}%"></em></i></button>`; }).join("");
+      return `<button class="neg-party ${id === f.party || (jointOn() && (f.jointParties || []).includes(id)) ? "on" : ""}" data-act="negParty" data-k="${id}" aria-pressed="${id === f.party || (jointOn() && (f.jointParties || []).includes(id))}" style="--pc:${UI.c.col(s, id)}"><b>${esc(sn(s, id))}</b><small>衆${q.lower}・参${q.upperA + q.upperB}</small><i title="好感度 ${fv}"><em style="width:${Math.max(0, Math.min(100, fv))}%"></em></i></button>`; }).join("");
     const typeList = types.map(([k, t, d]) => `<button class="neg-type ${has(k) ? "on" : ""}" data-act="negType" data-k="${k}" aria-pressed="${has(k)}"><span class="box">${has(k) ? "✓" : ""}</span><b>${t}</b><small>${d}</small></button>`).join("");
-    const chances = evs.map(({ t, ev }) => `<div class="row"><span>${esc(ALL.find(x => x[0] === t)[1])}</span><span><b>${Sim.deals.chanceText(ev)}</b></span></div>`).join("");
+    const chances = evs.map(({ t, ev, label }) => `<div class="row"><span>${esc(label || ALL.find(x => x[0] === t)[1])}</span><span><b>${Sim.deals.chanceText(ev)}</b></span></div>`).join("");
     const body = `<div class="neg">
       <section class="neg-col"><h3><span class="n">1</span>相手</h3><div class="neg-parties">${partyList}</div></section>
       <section class="neg-col"><h3><span class="n">2</span>持ちかける内容<small>（複数選べる）</small></h3><div class="neg-types">${typeList}</div>
@@ -164,7 +179,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
         <div class="info">${chances || `<p class="note">${!f.negTypes.length ? "内容を選ぶと、見込みが出る。" : "条件の法案を選ぶと、見込みが出る。"}</p>`}</div>
         ${has("trade") ? `<p class="note warn-note">取引に応じると、相手の法案に賛成する約束になる。破ると、その党の好感度−20、各党の自党への信用が下がる。</p>` : ""}</section></div>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("negotiate"), kokuji ? { items: [{ type: "pact" }] } : undefined);
-    const need = why || (!f.negTypes.length ? "内容を1つ以上選ぶ" : !ok ? (has("budgetChange") && !s.budget?.bill ? "予算案がまだ出ていない" : "自党の法案を選ぶ") : "");
+    const need = why || (!f.negTypes.length ? "内容を1つ以上選ぶ" : f.joint && has("pact") && !Object.keys(f.jointRun || {}).length ? "立てる党を決めた区がない" : !ok ? (has("budgetChange") && !s.budget?.bill ? "予算案がまだ出ていない" : "自党の法案を選ぶ") : "");
     return shell(kokuji ? "選挙協力を持ちかける（公示段階）" : "他党と交渉する", (kokuji ? `<p class="note">公示段階では、候補を確定する前に選挙協力だけ持ちかけられる。行動枠は使わない。合意すると、互いに降りる選挙区の候補が外れる（現職の区は降ろせない）。</p>` : "") + body, `<button class="btn primary" data-act="negGo" ${why || !ok ? "disabled" : ""}>${esc(sn(s, f.party))}に持ちかける</button>${need ? `<span class="why">${esc(need)}</span>` : ""}`, true);
   }
 
@@ -335,7 +350,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     const f = F();
     if (k === "inv" || k === "members" || k === "negTypes" || k === "localFocus") { const set = new Set(f[k] || []); if (t.checked) set.add(t.value); else set.delete(t.value); f[k] = [...set].slice(0, k === "localFocus" ? Sim.local.LOCAL_FOCUS_MAX : undefined); }
     else if (k === "want" || k === "ag") { const set = new Set(f[k] || []); if (t.checked) set.add(t.value); else set.delete(t.value); f[k] = [...set].slice(0, k === "ag" ? 3 : 18); }
-    else if (k === "outside" || k === "threat") f[k] = t.checked;
+    else if (k === "outside" || k === "threat" || k === "joint") f[k] = t.checked;
     else if (k.startsWith("b-")) { f.d[k.slice(2)] = +t.value; }
     else if (k.startsWith("mf-")) { f.mf = f.mf || [...S().player.manifesto]; f.mf[+k.slice(3)] = +t.value; }
     else if (k.startsWith("cab-")) { const post = k.slice(4), v = t.value; if (!v) delete f.plan[post]; else if (v.startsWith("m:")) f.plan[post] = { party: "player", memberId: v.slice(2) }; else if (v.startsWith("c:")) f.plan[post] = { party: "civilian", profileId: v.slice(2) }; else { const [, pid, id] = v.split(":"); f.plan[post] = { party: pid, profileId: id }; } }
@@ -351,7 +366,13 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     pactToggle(d) { const f = F(), k = d.k === "we" ? "pactWe" : "pactThey", other = d.k === "we" ? "pactThey" : "pactWe"; const set = new Set(f[k] || []); set.has(d.id) ? set.delete(d.id) : set.add(d.id); f[k] = [...set]; f[other] = (f[other] || []).filter(x => x !== d.id); UI.c.draw(); },
     pactSuggest() { const f = F(), sg = Sim.campaign.suggestPact(S(), f.party, +f.n, f.pactHouse); f.pactThey = sg.theyDrop; f.pactWe = sg.weDrop; UI.c.draw(); },
     pactClear() { const f = F(); f.pactThey = []; f.pactWe = []; UI.c.draw(); },
-    negParty(d) { const f = F(); f.party = d.k; f.their = ""; UI.c.draw(); },
+    negParty(d) { const f = F(); f.their = "";
+      if (f.joint && (f.negTypes || []).includes("pact")) { const set = new Set(f.jointParties || [f.party]); if (set.has(d.k)) { if (set.size > 1) set.delete(d.k); } else set.add(d.k); f.jointParties = [...set]; if (!set.has(f.party)) f.party = f.jointParties[0]; }
+      else { f.party = d.k; f.jointParties = [d.k]; }
+      UI.c.draw(); },
+    jointPick(d) { const f = F(); f.jointRun = { ...(f.jointRun || {}) }; if (f.jointRun[d.id] === d.k) delete f.jointRun[d.id]; else f.jointRun[d.id] = d.k; UI.c.draw(); },
+    jointSuggest() { const f = F(); f.jointRun = Sim.campaign.suggestJoint(S(), f.jointParties, +f.n, f.pactHouse); UI.c.draw(); },
+    jointClear() { const f = F(); f.jointRun = {}; UI.c.draw(); },
     negType(d) { const f = F(), set = new Set(f.negTypes || []); set.has(d.k) ? set.delete(d.k) : set.add(d.k); f.negTypes = [...set]; UI.c.draw(); },
     sysGenre(d) { const f = F(); f.genre = d.k; f.key = null; UI.c.draw(); },
     sheetClose() { if (V.sheet && ["talks", "cabinet"].includes(V.sheet.kind)) return; V.sheet = null; UI.c.draw(); },
@@ -364,7 +385,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     },
     sysGo() { const f = F(); UI.game.exec("systemBill", { _fromSheet: true, key: f.key, invite: f.inv }); V.sheet = null; UI.c.draw(); },
     negGo() { const s = S(), f = F(); const b = s.bills.find(x => x.id === f.bill);
-      const items = (f.negTypes || [f.type || "trade"]).map(type => { const o = { type, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n, house: f.pactHouse, ...(type === "pact" ? { theyDrop: f.pactThey || [], weDrop: f.pactWe || [] } : {}) };
+      const items = (f.negTypes || [f.type || "trade"]).map(type => { const o = { type, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n, house: f.pactHouse, ...(type === "pact" ? (f.joint ? { joint: { parties: f.jointParties || [f.party], run: f.jointRun || {} } } : { theyDrop: f.pactThey || [], weDrop: f.pactWe || [] }) : {}) };
         if (type === "amend" && b) o.changes = b.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps })); return o; });
       UI.game.exec("negotiate", { _fromSheet: true, party: f.party, items }); V.sheet = null; UI.c.draw(); },
     manifestoGo() { UI.game.exec("reviseManifesto", { _fromSheet: true, axes: [...F().mf] }); V.sheet = null; UI.c.draw(); },

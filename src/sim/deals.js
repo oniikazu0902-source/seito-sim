@@ -77,6 +77,7 @@
       const results = o.items.map(item => negotiate(S, { ...item, party: o.party }));
       return { ok: results.some(r => r.ok), results };
     }
+    if (o.joint) return negotiateJoint(S, o);
     const r = S.parties[o.party]; if (!r) return { ok: false, reason: "相手がいない" };
     // 選挙ターンの公示段階（候補を確定する前）では、選挙協力だけ持ちかけられる。公示後は候補が確定しているので持ちかけられない
     if (S.electionTurn && !S.electionTurn.done) {
@@ -118,6 +119,27 @@
       case "merge": Sim.realign.playerMerge(S, o.party); break;
     }
     return { ok: true, ev };
+  }
+
+  // 28.5 共闘の選挙協力（3党以上）。参加党がすべて受けたときだけ合意する
+  function negotiateJoint(S, o) {
+    const { parties, run } = o.joint, house = o.house === "upper" ? "upper" : "lower";
+    if (!parties?.length || parties.some(id => !S.parties[id])) return { ok: false, reason: "相手がいない" };
+    if (S.electionTurn && !S.electionTurn.done) {
+      if (S.electionTurn.phase > 0) return { ok: false, reason: "公示後は候補が確定しているので選挙協力は持ちかけられない" };
+      if (!S.electionTurn.kinds.includes(house)) return { ok: false, reason: "その選挙は今回行われないので、選挙協力は持ちかけられない" };
+    }
+    if (!Object.keys(run || {}).length) return { ok: false, reason: "立てる党を決めた区がない" };
+    const evs = parties.map(id => {
+      const weDrop = Object.keys(run).filter(k => run[k] === id), theyDrop = Object.keys(run).filter(k => run[k] !== id);
+      return { id, ev: evaluate(S, id, { type: "pact", house, weDrop, theyDrop }) };
+    });
+    const no = evs.filter(x => !x.ev.accept);
+    for (const { id, ev } of evs) S.log.push({ type: "negotiation", party: id, kind: "pact", accepted: ev.accept });
+    if (no.length) { for (const x of no) Sim.state.shiftFav(S.parties[x.id], -1); return { ok: false, reason: "相手が断った", ev: no[0].ev }; }
+    for (const id of parties) Sim.state.shiftFav(S.parties[id], 3);
+    Sim.campaign.makeJoint(S, parties, house, run);
+    return { ok: true, ev: evs[0].ev };
   }
 
   // 11.5 申し入れ

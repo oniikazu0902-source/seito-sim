@@ -699,3 +699,10 @@ details.dres summary{cursor:pointer}
 .pact-d.on{background:#fff;box-shadow:0 0 0 2px var(--me)}
 .pact-d:disabled{opacity:.4;cursor:default}
 .pact-mark{display:block;color:var(--me);font-weight:800}
+
+.pact-j{flex:1 1 100%;background:var(--paper);padding:8px 10px;display:grid;gap:4px}
+.pact-j.safe{opacity:.8}
+.pact-j>b{font-size:13.5px}
+.pact-j>small{font-size:11px;color:var(--ink-2)}
+.pact-j-b{display:flex;flex-wrap:wrap;gap:6px}
+.pact-j-b .pact-d{background:#fff}
