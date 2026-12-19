@@ -43,6 +43,25 @@
   // 12.3 見込みは重いので、月と操作の回数ごとに1回だけ計算する
   const forecast = () => Sim.elections.forecastLower(S);
   const H = {};
+  // 描き直しても、押したボタンの位置がずれないようにする。内側のスクロール位置、ページのスクロール位置、押したボタンへの焦点を覚えて戻す。
+  // 別の画面や別のシートに変わったときは戻さない
+  const scrollKey = () => `${V.screen}:${V.sheet?.kind || ""}:${V.picker ? "p" : ""}`;
+  const elKey = (e, i) => `${e.className}#${i}`;
+  function saveScroll(r) {
+    const nodes = [...r.querySelectorAll("*")].filter(e => e.scrollTop > 0 || e.scrollLeft > 0);
+    const a = document.activeElement, d = a && r.contains(a) && a.dataset?.act ? a.dataset : null;
+    return { key: scrollKey(), y: window.scrollY, nodes: nodes.map(e => [elKey(e, [...r.getElementsByClassName(e.className)].indexOf(e)), e.scrollTop, e.scrollLeft]),
+      focus: d ? `[data-act="${CSS.escape(d.act)}"]${d.k !== undefined ? `[data-k="${CSS.escape(d.k)}"]` : ""}${d.id !== undefined ? `[data-id="${CSS.escape(d.id)}"]` : ""}` : null };
+  }
+  function restoreScroll(r, keep) {
+    if (!keep || keep.key !== scrollKey()) return;
+    for (const [k, top, left] of keep.nodes) {
+      const [cls, i] = [k.slice(0, k.lastIndexOf("#")), +k.slice(k.lastIndexOf("#") + 1)];
+      const e = [...r.getElementsByClassName(cls)][i]; if (e) { e.scrollTop = top; e.scrollLeft = left; }
+    }
+    if (window.scrollY !== keep.y) window.scrollTo(0, keep.y);
+    if (keep.focus) r.querySelector(keep.focus)?.focus({ preventScroll: true });
+  }
   function draw() {
     const r = root(); if (!r) return;
     let html;
@@ -50,7 +69,9 @@
     else if (V.screen === "election") html = UI.election.html();
     else if (V.screen === "turn") html = UI.turn.html();
     else html = UI.game.html();
+    const keep = saveScroll(r);
     r.innerHTML = html + (V.sheet && (V.screen === "game" || V.screen === "turn") ? UI.sheets.html() : "") + (V.picker && (V.screen === "game" || V.screen === "turn") ? UI.tabs.picker() : "");
+    restoreScroll(r, keep);
     document.title = S && V.screen !== "setup" ? `${S.parties.player.short} ${Sim.util.dateText(S.t)} | 政党シミュレーション` : "政党シミュレーション";
     if (V.screen === "election") UI.election.animate();
     V.enter = false;
