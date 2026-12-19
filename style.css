@@ -688,3 +688,14 @@ details.dres summary{cursor:pointer}
 .csel-opt:hover,.csel-opt:focus-visible{background:var(--paper-2)}
 .csel-opt[aria-selected=true]{background:var(--ink);color:var(--paper);font-weight:700}
 .csel-multi{max-height:220px;overflow:auto}
+/* 28.5 選挙協力の区選び */
+.pact-pick{grid-column:1/-1;margin-top:6px}
+.pact-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:10px 0 6px}
+.pact-list{display:flex;flex-wrap:wrap;gap:6px}
+.pact-d{display:grid;text-align:left;border:0;background:var(--paper);padding:6px 10px;font:inherit;cursor:pointer;color:var(--ink)}
+.pact-d b{font-size:13.5px}
+.pact-d small{font-size:11px;color:var(--ink-2)}
+.pact-d:hover{background:#fff}
+.pact-d.on{background:#fff;box-shadow:0 0 0 2px var(--me)}
+.pact-d:disabled{opacity:.4;cursor:default}
+.pact-mark{display:block;color:var(--me);font-weight:800}

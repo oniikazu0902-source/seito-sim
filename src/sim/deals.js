@@ -44,7 +44,18 @@
       }
       case "pact": {
         if (tiesOf(S, id) < 30) return { accept: false, score: -1, reasons: ["協力関係が30未満"] };
-        sc = (Sim.util.A2(r.axes, S.parties.player.axes) - .6) + F(S, r) * .3 + dealBias(S); reasons.push("路線の近さと好感度"); break;
+        sc = (Sim.util.A2(r.axes, S.parties.player.axes) - .6) + F(S, r) * .3 + dealBias(S); reasons.push("路線の近さと好感度");
+        // 28.5 選んだ区の中身：相手が勝つ見込みの区で降ろすほど受けにくく、自党が勝つ見込みの区を譲るほど受けやすい
+        if (offer.theyDrop || offer.weDrop) {
+          const info = Object.fromEntries(Sim.campaign.pactDistricts(S, id, offer.house).map(x => [x.id, x]));
+          const they = (offer.theyDrop || []).filter(k => info[k]), we = (offer.weDrop || []).filter(k => info[k]);
+          const theirWins = they.filter(k => info[k].thWon).length, ourWins = we.filter(k => info[k].meWon).length;
+          sc += -.06 * (they.length - we.length) - .12 * theirWins + .08 * ourWins;
+          if (they.length > we.length) reasons.push("降りてほしい区が、自党が降りる区より多い");
+          if (theirWins) reasons.push(`相手が勝つ見込みの区を${theirWins}区ふくむ`);
+          if (!they.length && !we.length) return { accept: false, score: -1, need, reasons: ["降ろす区を選んでいない"] };
+        }
+        break;
       }
       case "bloc": case "merge": return Sim.realign.evaluatePlayer(S, id, offer.type);
     }
@@ -99,7 +110,7 @@
         makeDeal(S, S.government.pm, { type: "voteYes", billId: bud.id }, null, S.t + 4); break; }
       case "pact": {
         const house = o.house === "upper" || o.house === "lower" ? o.house : (S.electionTurn?.kinds?.includes("upper") && !S.electionTurn.kinds.includes("lower") ? "upper" : "lower");
-        Sim.campaign.makePact(S, o.party, o.n || (house === "upper" ? 3 : 10), house); break;
+        Sim.campaign.makePact(S, o.party, o.n || (house === "upper" ? 3 : 10), house, o.theyDrop || o.weDrop ? { weDrop: o.weDrop || [], theyDrop: o.theyDrop || [] } : null); break;
       }
       case "bloc": Sim.realign.playerBloc(S, o.party); break;
       case "merge": Sim.realign.playerMerge(S, o.party); break;
