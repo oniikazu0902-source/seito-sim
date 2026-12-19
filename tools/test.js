@@ -1761,3 +1761,32 @@ ok("党員・信頼・注目は増え続けない（5章）：上限と離脱、
   const tabs = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src/ui/tabs.js"), "utf8");
   assert.ok(tabs.includes("受け入れ上限の目安") && tabs.includes("放っておくと戻る"), "党勢タブに上限と回帰が出る");
 });
+
+ok("大義がなくても解散できる（13.2）：大義は看板政策の発表などで作れる", () => {
+  const pm = () => { const S = Sim.state.newGame("minsha", { seed: 1, difficulty: "hard" });
+    S.government.pm = "player"; S.government.coalition = ["player"]; S.government.approval = 50;
+    S.schedule.lowerElection = S.t + 36; S.schedule.pendingElection = null; S.causeLog = []; S.billHistory = [];
+    S.parties.player.support = 10; S.player.funds = 1000000; S.ap = 99; return S; };
+  const S0 = pm();
+  assert.strictEqual(Sim.cabinet.causeReason(S0), null);
+  Sim.cabinet.dissolve(S0, "player");
+  assert.strictEqual(S0.schedule.pendingElection, "lower", "大義がなくても解散できる");
+  assert.ok(Math.abs(S0.parties.player.support - 9.7) < 1e-9, `支持率は-0.3だけ (${S0.parties.player.support})`);
+  assert.strictEqual(S0.government.approval, 47);
+  const S1 = pm();
+  assert.ok(Sim.actions.execute(S1, "policy", { lever: "minWage", dir: 1 }).ok);
+  assert.strictEqual(Sim.cabinet.causeReason(S1), "看板政策の発表");
+  const sup1 = S1.parties.player.support;
+  Sim.cabinet.dissolve(S1, "player");
+  assert.strictEqual(S1.schedule.pendingElection, "lower");
+  assert.strictEqual(S1.parties.player.support, sup1, "大義があれば支持率は下がらない");
+  assert.ok(!S1.log.some(e => e.type === "noCause"));
+  const S2 = pm(); S2.billHistory.push({ t: S2.t, passed: true, kind: "budget", salience: .7, changes: [] });
+  assert.strictEqual(Sim.cabinet.causeReason(S2), "予算の成立");
+  const S3 = pm(); S3.schedule.lowerElection = S3.t + 12;
+  assert.strictEqual(Sim.cabinet.causeReason(S3), "任期満了が近い");
+  const S4 = pm(); S4.causeLog = [S4.t];
+  assert.ok(Sim.cabinet.hasCause(S4), "古い保存データの causeLog でも大義になる");
+  const game = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "ui", "game.js"), "utf8");
+  assert.ok(game.includes("causeReason") && game.includes("大義"), "解散の画面に大義の有無が出る");
+});

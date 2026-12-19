@@ -90,6 +90,7 @@
         if (moved < 1) { S.log.push({ type: "fail", reason: "公約をほとんど変えていない" }); return; }
         const trustLoss = Math.min(8, moved * .4);
         P(S).manifesto = next; P(S).trust = clamp(P(S).trust - trustLoss, 0, 100); P(S).manifestoAt = S.t;
+        Sim.cabinet.markCause(S, "公約の修正"); // 13.2
         S.log.push({ type: "manifestoRevised", drift: Sim.review.drift(S), trustLoss }); } },
     { id: "policy", cat: "voice", name: "看板政策を発表", desc: "政策と向きを選んで打ち出す。支持層の反応は、選んだ政策と各年代の位置の距離で決まる。", cost: () => 300, needs: "leverDir",
       run: (S, a) => { const lever = a.lever || me(S).flagship[0]?.lever; if (!lever || !Data.levers[lever]) return; const dir = a.dir === -1 ? -1 : 1;
@@ -101,6 +102,7 @@
         S.levers[lever].salience = clamp(S.levers[lever].salience + .1, 0, 1);
         const target = Sim.votes.snap(lever, Sim.votes.idealPlain(me(S).axes, lever));
         me(S).flagship = [{ lever, dir, target }, ...me(S).flagship.filter(f => f.lever !== lever)].slice(0, 2);
+        Sim.cabinet.markCause(S, "看板政策の発表"); // 13.2 信を問う大義になる
         S.log.push({ type: "flagshipAnnounced", lever, dir, support: pv.support, bases: pv.bases }); } },
     { id: "appeal", cat: "voice", name: "政策を訴える", desc: "選んだ政策の水準の注目度を+0.15する。議席がなくても行える。", cost: () => 300, needs: "lever",
       run: (S, a) => { const l = a.lever || me(S).flagship[0]?.lever; if (l) S.levers[l].salience = clamp(S.levers[l].salience + .15, 0, 1); P(S).attention += 6; me(S).support += R(S, .02, .08); } },
@@ -143,7 +145,7 @@
     { id: "referendum", cat: "diet", name: "国民投票運動", desc: "発議から投票までのあいだだけ。", cost: () => 5000,
       avail: S => !S.constitution.pending ? "国民投票の予定がない" : null, run: S => { Sim.constitution.campaign(S); } },
     // 政権
-    { id: "dissolve", cat: "gov", name: "解散する", desc: "翌月に衆院選。観測気球なしだと抜き打ち解散になる。", cost: () => 0,
+    { id: "dissolve", cat: "gov", name: "解散する", desc: "翌月に衆院選。大義がなくても解散できる（批判で支持率−0.3）。看板政策の発表や主要法案・予算の成立があれば大義になり、下がらない。観測気球なしだと抜き打ち解散になる。", cost: () => 0,
       avail: S => !isPM(S) ? "首相のときだけ" : S.schedule.pendingElection ? "すでに解散した" : null, run: S => { Sim.cabinet.dissolve(S, "player"); Sim.month.refreshCampaign(S); S.ap = Math.max(S.ap, 1); } },
     { id: "trialBalloon", cat: "gov", name: "観測気球を上げる", desc: "解散の意向を報道に流す。翌月に連立相手と野党の反応が報告される。", cost: () => 0,
       avail: S => !isPM(S) ? "首相のときだけ" : null, run: S => { S.schedule.trialBalloonAt = S.t; S.schedule.wind = 1; S.log.push({ type: "balloon" }); } },
@@ -209,7 +211,7 @@
     negotiate: [["協力関係", "+（約束が果たされたとき）"], ["好感度", "+3（合意したとき）"]],
     amendment: [["憲法改正", "+（発議と国民投票を経て）"]],
     referendum: [["国民投票の賛成率", "+1pt（自党の態度の向き）"]],
-    dissolve: [["衆院選", "翌月"], ["支持率", "−1（大義がないとき）"]],
+    dissolve: [["衆院選", "翌月"], ["大義", "看板政策の発表などで作れる"], ["支持率", "−0.3（大義がないとき）"], ["内閣支持率", "−3（大義がないとき）"]],
     trialBalloon: [["解散風", "+"], ["連立相手の反応", "翌月にわかる"]],
     budget: [["予算の4分野", "±5%まで"]],
     reshuffle: [["内閣支持率", "+3（12か月ぶりなら）"]],

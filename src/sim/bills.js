@@ -182,7 +182,7 @@
     const lo = Sim.votes.tally(S, b, "lower"), up = Sim.votes.tally(S, b, "upper");
     const ok = lo.yes >= Sim.state.lowerQuota(S) * 2 / 3 && up.yes >= Sim.state.upperQuota(S) * 2 / 3;
     S.bills = S.bills.filter(x => x !== b);
-    S.billHistory.push(slim(b, ok));
+    const h = slim(b, ok); h.t = S.t; S.billHistory.push(h);
     if (ok) {
       const att = {};
       for (const id of Sim.state.alive(S)) att[id] = id === "player" ? (b.playerVote === "yes" ? 1 : b.playerVote === "no" ? 0 : .5) : (lo.parties[id]?.att === "yes" ? 1 : lo.parties[id]?.att === "no" ? 0 : .5);

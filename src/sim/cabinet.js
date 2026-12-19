@@ -192,6 +192,7 @@
     S.talks = null;
     S.schedule.lastLowerSupport = S.parties[plan.pm].support;
     if (S.government.coalition.includes("player")) S.player.cohesion = clamp(S.player.cohesion + 10, 0, 100);
+    markCause(S, "連立の組み替え");
   }
 
   // 26.5 組閣
@@ -395,23 +396,36 @@
     if (by === "player") {
       const snap = S.schedule.trialBalloonAt === null || S.t - S.schedule.trialBalloonAt > 3;
       if (snap) { S.schedule.snap = true; for (const id of g.coalition) if (id !== "player") { Sim.state.shiftFav(S.parties[id], -10); g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 15, 0, 100); } }
-      if (!hasCause(S)) { S.parties.player.support = Math.max(.2, S.parties.player.support - 1); g.approval = clamp(g.approval - 5, 0, 100); S.log.push({ type: "noCause" }); }
+      // 大義がなくても解散はできる（首相の専権）。批判で少し下がるだけである（13.2）
+      if (!hasCause(S)) { S.parties.player.support = Math.max(.2, S.parties.player.support - .3); g.approval = clamp(g.approval - 3, 0, 100); S.log.push({ type: "noCause" }); }
     }
     S.schedule.pendingElection = "lower"; S.schedule.dissolvedAt = S.t; S.schedule.wind = 0; S.schedule.windMonths = 0; g.playerWind = null;
     S.log.push({ type: "dissolved", by });
   }
-  // 13.2 大義のない解散の判定
-  function hasCause(S) {
+  // 13.2 解散の大義。首相が国民に信を問う理由は、自分で作れる
+  // （看板政策の発表・公約の修正・主要法案や予算の成立など）。大義がなくても解散自体は止まらない
+  function causeReason(S) {
+    if (S.schedule.lowerElection - S.t <= 12) return "任期満了が近い";
     const since = S.t - 6;
-    if (S.billHistory.some(b => b.t >= since && !b.passed && (b.salience ?? .5) >= .5)) return true;
-    if ((S.causeLog || []).some(x => x >= since)) return true;
-    return false;
+    const ev = (S.causeLog || []).filter(x => (typeof x === "number" ? x : x.t) >= since).pop();
+    if (ev !== undefined) return typeof ev === "number" ? "直近の政治的な出来事" : ev.label;
+    for (const b of [...S.billHistory].reverse()) {
+      if (b.t === null || b.t < since) continue;
+      if (!b.passed && (b.salience ?? .5) >= .5) return "主要法案の否決";
+      if (!b.passed) continue;
+      if (b.kind === "amendment") return "憲法改正の発議";
+      if ((b.changes || []).some(c => c.lever === "vatStd" || c.lever === "vatFood")) return "消費税率の変更";
+      if (b.kind === "budget" || b.kind === "supplementary") return "予算の成立";
+      if ((b.sponsor === "player" || b.kind === "cabinet" || (b.cosponsors || []).includes("player")) && (b.salience ?? .5) >= .5) return "主要法案の成立";
+    }
+    return null;
   }
-  const markCause = S => { (S.causeLog = S.causeLog || []).push(S.t); };
+  const hasCause = S => causeReason(S) !== null;
+  const markCause = (S, label) => { (S.causeLog = S.causeLog || []).push({ t: S.t, label: label || "直近の政治的な出来事" }); if (S.causeLog.length > 50) S.causeLog.shift(); };
   // 13.4 不信任案
   function noConfidence(S) {
     const g = S.government;
-    markCause(S);
+    markCause(S, "内閣不信任案の提出");
     if (g.coalition.includes("player") && g.pm !== "player") { Sim.deals.offer(S, { type: "noConfidence", from: oppositionFirst(S), role: "vote", dueAt: S.t }); return; }
     resolveNoConfidence(S, g.pm === "player" ? "no" : "yes");
   }
@@ -478,7 +492,7 @@
     g.coalition = g.coalition.filter(x => x !== id); delete g.posts[id]; delete g.satisfaction[id];
     if (g.cabinet) for (const [k, x] of Object.entries(g.cabinet)) if (x.party === id) delete g.cabinet[k];
     if (S.parties[id]) S.parties[id].ruling = false;
-    markCause(S);
+    markCause(S, "連立の組み替え");
     S.log.push({ type: "leftCoalition", party: id });
   }
   // 11.5(c) 連立相手からの要望（自党が首相）
@@ -525,7 +539,7 @@
     const g = S.government; if (!g) return;
     if (passed) for (const id of g.coalition) if (id !== g.pm && id !== "player" && S.parties[id].flagship.some(f => (b.changes || []).some(c => c.lever === f.lever))) g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) + 8, 0, 100);
     if (b.kind === "cabinet") for (const id of g.coalition) if (id !== g.pm && id !== "player" && b.firstTally?.parties[id]?.att === "no") g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 5 * (b.salience ?? .5) * 10 / 5, 0, 100);
-    if (!passed && (b.salience ?? .5) >= .5) markCause(S);
+    if (!passed && (b.salience ?? .5) >= .5) markCause(S, "主要法案の否決");
   }
-  Sim.cabinet = { POSTS, NONPM, newGovernment, oppositionFirst, utility, proposePosts, openTalks, aiPlan, aiOffer, evalCounter, counter, acceptOffer, propose, evaluatePlan, endRound, form, draftCabinet, checkCabinet, setCabinet, autoCabinet, removeMinister, minister, ministerFor, reshuffle, desire, monthlyDissolution, respondWind, dissolve, hasCause, markCause, noConfidence, resolveNoConfidence, respondNoConfidence, monthlyCoalition, leaveCoalition, partnerRequests, respondPartnerRequest, demand, onBillDone, majority, coalitionSeats };
+  Sim.cabinet = { POSTS, NONPM, newGovernment, oppositionFirst, utility, proposePosts, openTalks, aiPlan, aiOffer, evalCounter, counter, acceptOffer, propose, evaluatePlan, endRound, form, draftCabinet, checkCabinet, setCabinet, autoCabinet, removeMinister, minister, ministerFor, reshuffle, desire, monthlyDissolution, respondWind, dissolve, hasCause, causeReason, markCause, noConfidence, resolveNoConfidence, respondNoConfidence, monthlyCoalition, leaveCoalition, partnerRequests, respondPartnerRequest, demand, onBillDone, majority, coalitionSeats };
 })();
