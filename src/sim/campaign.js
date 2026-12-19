@@ -293,7 +293,7 @@
   function pactDistricts(S, party, house = "lower") {
     house = house === "upper" ? "upper" : "lower";
     const fc = house === "upper" ? Sim.elections.forecastUpper(S).res : Sim.elections.forecastLower(S).res;
-    const incumbents = new Set(P(S).legislators.filter(m => house === "upper" ? isUpperDistrictIncumbent(S, m) : m.house === "lower").map(m => m.id));
+    const incumbents = new Set(P(S).legislators.filter(m => house === "upper" ? isUpperDistrictIncumbent(S, m) : m.house === "lower" && m.seatType !== "pr").map(m => m.id));
     const out = [];
     for (const d of fc.districts) {
       const mes = d.candidates.filter(c => c.party === "player"), ths = d.candidates.filter(c => c.party === party);
@@ -332,7 +332,11 @@
     if (house === "upper") {
       for (const c of P(S).candidateList) if (pc.weDrop.includes(c.upperDistrict)) c.upperDistrict = null;
       for (const m of P(S).legislators) if (isUpperPrIncumbent(S, m) && pc.weDrop.includes(m.upperDistrict)) m.upperDistrict = null;
-    } else for (const c of P(S).candidateList) if (pc.weDrop.includes(c.district)) c.district = null;
+    } else {
+      for (const c of P(S).candidateList) if (pc.weDrop.includes(c.district)) c.district = null;
+      // 比例で当選して選挙区に置いた現職も外す（比例名簿には残る）
+      for (const m of P(S).legislators) if (m.house === "lower" && m.seatType === "pr" && pc.weDrop.includes(m.district)) m.district = null;
+    }
     S.log.push({ type: "pact", party, house, n: k, weDrop: pc.weDrop, theyDrop: pc.theyDrop });
     Sim.cache.touch(S); // 降りた区の候補を外したあとの見込みに変える
     return pc;
