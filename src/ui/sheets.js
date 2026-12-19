@@ -162,7 +162,6 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     const evs = ok ? f.negTypes.flatMap(t => jointOn() && t === "pact"
       ? (f.jointParties || [f.party]).map(id => { const run = f.jointRun || {}; return { t, label: sn(s, id), ev: Sim.deals.evaluate(s, id, { ...pairOffer(t, id), weDrop: Object.keys(run).filter(k => run[k] === id), theyDrop: Object.keys(run).filter(k => run[k] !== id) }) }; })
       : [{ t, ev: Sim.deals.evaluate(s, f.party, pairOffer(t, f.party)) }]) : [];
-    const ev = evs[0]?.ev || { accept: false, score: -9, need: .1, reasons: ["条件をそろえる"] };
     const p = s.parties[f.party];
     const fav = Sim.state.favorability(s, p);
     const partyList = rivalsAlive().sort((a, b) => Sim.state.mpCount(s.parties[b]) - Sim.state.mpCount(s.parties[a])).map(id => { const q = s.parties[id], fv = Sim.state.favorability(s, q);

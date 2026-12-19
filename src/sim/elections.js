@@ -234,7 +234,6 @@
     const noise = !dry;
     const districts = buildDistricts(S);
     const cand = rivalCandidacy(S, districts);
-    const me = S.parties.player;
     const placement = Sim.campaign.lowerPlacement(S, districts);
     const pacts = Sim.campaign.activePacts(S, false, "lower");
     const gov = S.government;

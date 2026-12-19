@@ -191,7 +191,7 @@
   // 期限切れと、毎月の申し入れの発生
   function monthly(S) {
     for (const o of [...S.offers]) if (S.t > o.dueAt) {
-      if (o.type === "localApplication") return Sim.local.respondApplication(S, o.appId, accept);
+      if (o.type === "localApplication") { respond(S, o.id, false); continue; } // 期限が来た申請は断ったことにする
     if (o.type === "scandal") { respond(S, o.id, false); continue; }
       respond(S, o.id, false); const r = S.parties[o.from]; if (r) Sim.state.shiftFav(r, -2);
       S.log.push({ type: "offerExpired", from: o.from });

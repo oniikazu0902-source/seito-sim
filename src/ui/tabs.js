@@ -308,7 +308,6 @@
   // 28.8 参院選の配置
   function upperBlock(s) {
     const P = s.player, nu = Sim.schedule.nextUpper(s), pl = Sim.campaign.upperPlacement(s);
-    const ds = Sim.elections.upperDistricts(s);
     const fc = Sim.elections.forecastUpper(s), prSeats = fc.res.blocks[0]?.parties.player?.seats || 0;
     // 衆院の選挙区に配置していない候補者だけが、参院選に回せる
     const free = P.candidateList.filter(c => !c.district).sort((a, b) => b.popularity - a.popularity);
