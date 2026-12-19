@@ -1233,6 +1233,45 @@ ok("調整を要求する／要求されている（28.5）", () => {
   assert.strictEqual(Sim.deals.pactRequest(S3), null, "選挙まで12か月より遠いと来ない");
 });
 
+ok("現職不可侵を要求する／ロックをその場で解除する（28.5）", () => {
+  const fs = require("fs"), path = require("path");
+  const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
+  assert.ok(sheets.includes("現職不可侵を要求する") && sheets.includes("pactIncumbent") && sheets.includes("jointIncumbent"), "現職不可侵のボタンがある");
+  assert.ok(sheets.includes("ロックを解除") && sheets.includes("pactUnlock"), "ロックをその場で解除するボタンがある");
+  assert.ok(sheets.includes("自党の現職区") && sheets.includes("相手の現職区") && sheets.includes("現職区（"), "現職区の印と絞り込みがある");
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const [, opp] = Sim.elections.bigTwo(S); S.player.ties[opp] = 60; Sim.campaign.autoPlace(S);
+  const list = Sim.campaign.pactDistricts(S, opp, "lower");
+  assert.ok(list.some(x => x.meIncumbent) && list.some(x => x.thIncumbent), "自党と相手の現職区がある");
+  assert.ok(list.every(x => x.cannotDrop === (x.meIncumbent || x.lockedPersons.length > 0)), "降りられない理由は現職かロックに分かれる");
+  // 現職不可侵：自党の現職区は相手が降り、相手の現職区は自党が降りる
+  const inc = Sim.campaign.incumbentPact(S, opp, "lower");
+  const byId = Object.fromEntries(list.map(x => [x.id, x]));
+  assert.ok(inc.theyDrop.length && inc.theyDrop.every(id => byId[id].meIncumbent && !byId[id].safe), "自党の現職区で調整を要求する");
+  assert.ok(inc.weDrop.length && inc.weDrop.every(id => byId[id].thIncumbent && !byId[id].cannotDrop && !byId[id].safe), "相手の現職区では自党が降りる");
+  assert.ok(!inc.weDrop.some(id => inc.theyDrop.includes(id)), "同じ区を両方に入れない");
+  // 慣行として受けてもらいやすく、合意に現職不可侵と残る
+  const ev = o => Sim.deals.evaluate(S, opp, { type: "pact", house: "lower", ...inc, ...o }).score;
+  assert.ok(ev({ incumbent: true }) > ev({ incumbent: false }), "現職不可侵は受けてもらいやすい");
+  const pc = Sim.campaign.makePact(S, opp, 0, "lower", inc, { incumbent: true });
+  assert.ok(pc.incumbent && pc.theyDrop.join() === inc.theyDrop.join() && pc.weDrop.join() === inc.weDrop.join(), "現職不可侵の合意として残る");
+  // ロックした候補の区は降りられないが、その場で解除すると選べる
+  const S2 = Sim.state.newGame("center", { seed: 7 });
+  S2.player.ties[opp] = 60; Sim.campaign.autoPlace(S2);
+  const target = Sim.campaign.pactDistricts(S2, opp, "lower").find(x => !x.meIncumbent && !x.cannotDrop);
+  const person = S2.player.candidateList.find(c => c.district === target.id) || S2.player.legislators.find(c => c.district === target.id);
+  assert.ok(person && Sim.campaign.setLock(S2, person.id, "district", target.id), "候補を選挙区に固定する");
+  let x = Sim.campaign.pactDistricts(S2, opp, "lower").find(y => y.id === target.id);
+  assert.ok(x.cannotDrop && x.lockedPersons.some(y => y.id === person.id), "ロック中は自党が降りる区に選べない");
+  assert.ok(!Sim.campaign.incumbentPact(S2, opp, "lower").weDrop.includes(target.id), "ロック中は現職不可侵の自党が降りる側に入らない");
+  for (const y of x.lockedPersons) Sim.campaign.setLock(S2, y.id, "district", null); // 区選びの「ロックを解除」と同じ操作
+  x = Sim.campaign.pactDistricts(S2, opp, "lower").find(y => y.id === target.id);
+  assert.ok(!x.cannotDrop && !x.lockedPersons.length, "解除すると自党が降りる区に選べる");
+  // 現職の区はロックではないので、解除しても降りられない
+  const incDistrict = Sim.campaign.pactDistricts(S2, opp, "lower").find(y => y.meIncumbent);
+  assert.ok(incDistrict.cannotDrop && !incDistrict.lockedPersons.length, "現職の区はロックと分けて出す");
+});
+
 ok("共闘・選挙協力は与党間・野党間の枠組み（28.5）", () => {
   const S = Sim.state.newGame("center", { seed: 7 });
   for (const id of Sim.state.rivals(S)) S.player.ties[id] = 100;

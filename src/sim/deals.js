@@ -60,6 +60,8 @@
           const gain = we.filter(k => !info[k].thWon && info[k].thWinsIfWeDrop).length;
           sc += .15 * (gain - lose);
           reasons.push(`相手の見込み：${gain}議席増え、${lose}議席失う`);
+          // 現職不可侵は選挙協力の慣行として、同じ区の組み合わせでも受けてもらいやすい
+          if (offer.incumbent) { sc += .10; reasons.push("現職不可侵の要求"); }
           if (!they.length && !we.length) return { accept: false, score: -1, need, reasons: ["降ろす区を選んでいない"] };
         }
         break;
@@ -119,7 +121,7 @@
         makeDeal(S, S.government.pm, { type: "voteYes", billId: bud.id }, null, S.t + 4); break; }
       case "pact": {
         const house = o.house === "upper" || o.house === "lower" ? o.house : (S.electionTurn?.kinds?.includes("upper") && !S.electionTurn.kinds.includes("lower") ? "upper" : "lower");
-        Sim.campaign.makePact(S, o.party, o.n || (house === "upper" ? 3 : 10), house, o.theyDrop || o.weDrop ? { weDrop: o.weDrop || [], theyDrop: o.theyDrop || [] } : null); break;
+        Sim.campaign.makePact(S, o.party, o.n || (house === "upper" ? 3 : 10), house, o.theyDrop || o.weDrop ? { weDrop: o.weDrop || [], theyDrop: o.theyDrop || [] } : null, { incumbent: !!o.incumbent }); break;
       }
       case "bloc": Sim.realign.playerBloc(S, o.party); break;
       case "merge": Sim.realign.playerMerge(S, o.party); break;
@@ -139,13 +141,13 @@
     if (parties.some(id => !sameBloc(S, id))) return { ok: false, reason: blocReason };
     const evs = parties.map(id => {
       const weDrop = Object.keys(run).filter(k => run[k] === id), theyDrop = Object.keys(run).filter(k => run[k] !== id);
-      return { id, ev: evaluate(S, id, { type: "pact", house, weDrop, theyDrop }) };
+      return { id, ev: evaluate(S, id, { type: "pact", house, weDrop, theyDrop, incumbent: !!o.joint.incumbent }) };
     });
     const no = evs.filter(x => !x.ev.accept);
     for (const { id, ev } of evs) S.log.push({ type: "negotiation", party: id, kind: "pact", accepted: ev.accept });
     if (no.length) { for (const x of no) Sim.state.shiftFav(S.parties[x.id], -1); return { ok: false, reason: "相手が断った", ev: no[0].ev }; }
     for (const id of parties) Sim.state.shiftFav(S.parties[id], 3);
-    Sim.campaign.makeJoint(S, parties, house, run);
+    Sim.campaign.makeJoint(S, parties, house, run, { incumbent: !!o.joint.incumbent });
     return { ok: true, ev: evs[0].ev };
   }
 
