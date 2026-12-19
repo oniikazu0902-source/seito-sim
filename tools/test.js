@@ -1431,3 +1431,26 @@ ok("区選びの見込みは常に表示・3ボタンは固定しない・ロッ
   assert.ok(sheets.includes("lockIcon(true)}ロック中") && sheets.includes("lockIcon(false)}ロックを解除"), "区選びのロック中・解除も鍵マーク");
   assert.ok(!sheets.includes("🔒") && !sheets.includes("🔓"), "絵文字のロックを使わない");
 });
+ok("擁立状況に選挙協力の合意が出る（23.13、28.5）", () => {
+  const fs = require("fs"), path = require("path");
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  // 合意の一覧・基本合意・降りる札・協力の印を擁立状況（slate）の中に出す
+  const slate = tabs.slice(tabs.indexOf("function slate()"), tabs.indexOf("// 28.10 広報費"));
+  assert.ok(slate.includes("選挙協力（${house"), "擁立状況の上に合意の一覧を出す");
+  assert.ok(slate.includes("基本合意済み（区の調整はまだ。候補はまだ外れない）"), "基本合意だけでも擁立状況に出す");
+  assert.ok(slate.includes("降りる（協力）") && slate.includes('<em class="coop">協力</em>'), "降りた党の札と一本化した候補の印を出す");
+  assert.ok(slate.includes("pcs.map(pc =>") && !slate.includes("activePacts(s, false, house).find"), "共闘で複数党が降りる区もすべて出す（最初の1件だけにしない）");
+  assert.ok(slate.includes("pactIn(d).some(pc => pf ===") && slate.includes("pactIn(d).some(pc => pc.weDrop.includes(d.id))"), "絞り込みでも協力で降りた区を消さない");
+  assert.ok(/\.slate th small\.pact-mark\{[^}]*white-space:normal/.test(css) && /\.cand\.dropped\{/.test(css), "協力の印は折り返して読める形にする");
+  // 見込み自体にも合意が効く：相手が降りる区に相手の候補は出ず、自党が降りる区に自党の候補は出ない
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const [, opp] = Sim.elections.bigTwo(S); S.player.ties[opp] = 60; Sim.campaign.autoPlace(S);
+  const sg = Sim.campaign.suggestPact(S, opp, 5, "lower");
+  assert.ok(sg.theyDrop.length && sg.weDrop.length, "おすすめの組み合わせがある");
+  const pc = Sim.campaign.makePact(S, opp, 5, "lower", sg);
+  assert.ok(pc && pc.theyDrop.length && pc.weDrop.length, "協定が結ばれる");
+  const res = Sim.elections.forecastLower(S).res;
+  for (const id of pc.theyDrop) assert.ok(!res.districts.find(d => d.id === id).candidates.some(c => c.party === opp), `${id}では相手が降りている`);
+  for (const id of pc.weDrop) assert.ok(!res.districts.find(d => d.id === id).candidates.some(c => c.party === "player"), `${id}では自党が降りている`);
+});

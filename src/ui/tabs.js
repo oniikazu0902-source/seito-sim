@@ -173,21 +173,36 @@
     const order = Object.keys(tally).sort((a, b) => (b === "player") - (a === "player") || tally[b].n - tally[a].n);
     const total = res.districts.length;
     const sumRows = order.map(id => { const t = tally[id]; return `<tr class="${id === "player" ? "me" : ""}"><td><span class="dot" style="background:${col(s, id)}"></span>${esc(sn(s, id))}</td><td><span class="slate-n">${t.n}</span><span class="slate-bar"><i style="width:${Math.round(t.n / Math.max(1, total) * 100)}%;background:${col(s, id)}"></i></span></td>${house === "lower" ? `<td>${t.inc}</td>` : ""}<td>${t.win}</td></tr>`; }).join("");
+    // 選挙協力の合意（最終合意と基本合意）。擁立状況でも、降りた党の候補が消えた理由と
+    // 基本合意だけではまだ候補が外れないことが分かる形で出す
+    const pacts = Sim.campaign.activePacts(s, false, house);
+    const basics = (s.player.pactBasics || []).filter(x => (x.house === "upper" ? "upper" : "lower") === house && x.until >= s.t && !pacts.some(pc => pc.party === x.party));
+    const pactIn = d => pacts.filter(pc => pc.theyDrop.includes(d.id) || pc.weDrop.includes(d.id));
     let ds = res.districts;
     if (house === "lower") ds = ds.filter(d => d.block === bk);
-    if (pf) ds = ds.filter(d => d.candidates.some(c => c.party === pf));
-    if (onlyMe) ds = ds.filter(d => d.candidates.some(c => c.party === "player"));
+    // 絞り込みでも、協力で降りた区を消さない（降りた党で絞ると、その区こそ見たい区になる）
+    if (pf) ds = ds.filter(d => d.candidates.some(c => c.party === pf) || pactIn(d).some(pc => pf === "player" ? pc.weDrop.includes(d.id) : pc.party === pf));
+    if (onlyMe) ds = ds.filter(d => d.candidates.some(c => c.party === "player") || pactIn(d).some(pc => pc.weDrop.includes(d.id)));
     // 自党の、まだどこにも立てていない候補者（参院は、衆院の選挙区に立てていない人）
     const free = [...s.player.candidateList.filter(c => house === "upper" ? !c.district && !c.upperDistrict : !c.district && !c.upperDistrict && !c.upperPr), ...(house === "lower" ? s.player.legislators.filter(m => m.house === "lower" && m.seatType === "pr" && !m.district) : s.player.legislators.filter(m => (Sim.campaign.isUpperPrIncumbent(s, m) || (Sim.campaign.isUpperDistrictIncumbent(s, m) && m.upperPr)) && !m.upperDistrict))].sort((a, b) => b.popularity - a.popularity);
     const rows = ds.map(d => {
       const inc = house === "lower" ? s.districtState[d.id]?.incumbent : null;
       const list = [...d.candidates].sort((a, b) => b.votes - a.votes);
-      const chips = list.map(c => { const mine = c.party === "player" && c.personId ? Sim.campaign.personById(s, c.personId) : null; return `<span class="cand ${c.party === "player" ? "mine" : ""} ${pf && c.party === pf ? "hit" : ""}" style="--pc:${col(s, c.party)}"><b>${esc(sn(s, c.party))}</b>${esc(c.name)}${mine ? seatBadge(mine) : ""}${inc === c.party ? `<em>現</em>` : ""}${c.won ? `<i>優勢</i>` : ""}${mine ? lockBtn(mine, house === "upper" ? "upperDistrict" : "district", d.id, "選挙区") : ""}</span>`; }).join("");
-      const mine = list.some(c => c.party === "player");
-      return `<tr class="${mine ? "me" : ""}"><th>${esc(d.id)}${d.seats > 1 ? `<small>定数${d.seats}</small>` : ""}${(() => { const pc = Sim.campaign.activePacts(s, false, house).find(x => x.theyDrop.includes(d.id) || x.weDrop.includes(d.id)); return pc ? `<small class="pact-mark">協力：${pc.theyDrop.includes(d.id) ? `${esc(sn(s, pc.party))}が降りる` : "自党が降りる"}</small>` : ""; })()}</th><td class="slate-ncell">${list.length}人</td><td><div class="cands">${chips}</div></td><td class="slate-op">${slateOp(s, house, d, list, free)}</td></tr>`;
+      const pcs = pactIn(d);
+      // 一本化した候補には協力の印を付け、降りた党は消えたままにせず「降りる」の札で残す
+      const coopOf = c => pcs.filter(pc => (c.party === "player" && pc.theyDrop.includes(d.id)) || (c.party === pc.party && pc.weDrop.includes(d.id)) || (pc.runner?.[d.id] === c.party && pc.theyDrop.includes(d.id)));
+      const chips = list.map(c => { const mine = c.party === "player" && c.personId ? Sim.campaign.personById(s, c.personId) : null; return `<span class="cand ${c.party === "player" ? "mine" : ""} ${pf && c.party === pf ? "hit" : ""}" style="--pc:${col(s, c.party)}"><b>${esc(sn(s, c.party))}</b>${esc(c.name)}${mine ? seatBadge(mine) : ""}${inc === c.party ? `<em>現</em>` : ""}${coopOf(c).length ? `<em class="coop">協力</em>` : ""}${c.won ? `<i>優勢</i>` : ""}${mine ? lockBtn(mine, house === "upper" ? "upperDistrict" : "district", d.id, "選挙区") : ""}</span>`; }).join("")
+        + pcs.map(pc => pc.theyDrop.includes(d.id)
+          ? `<span class="cand dropped" style="--pc:${col(s, pc.party)}"><b>${esc(sn(s, pc.party))}</b>降りる（協力）</span>`
+          : `<span class="cand dropped mine" style="--pc:${col(s, "player")}"><b>${esc(sn(s, "player"))}</b>降りる（協力）</span>`).join("");
+      const mine = list.some(c => c.party === "player") || pcs.some(pc => pc.weDrop.includes(d.id));
+      const marks = pcs.map(pc => `<small class="pact-mark">協力：${pc.theyDrop.includes(d.id) ? `${esc(sn(s, pc.party))}が降りる` : "自党が降りる"}</small>`).join("");
+      return `<tr class="${mine ? "me" : ""}"><th>${esc(d.id)}${d.seats > 1 ? `<small>定数${d.seats}</small>` : ""}${marks}</th><td class="slate-ncell">${list.length}人</td><td><div class="cands">${chips}</div></td><td class="slate-op">${slateOp(s, house, d, list, free)}</td></tr>`;
     }).join("");
     const parties = [["", "すべて"], ...order.map(id => [id, sn(s, id)])];
-    return `<div class="sec"><div class="sec-h"><h2>擁立状況</h2><span class="meta">${house === "lower" ? "衆院の選挙区" : "参院の選挙区（次の改選）"}・${total}区</span></div>
+    // 合意の一覧を擁立状況の上にも出す（配置の画面だけだと、ここでは反映されていないように見える）
+    const pactSec = pacts.length || basics.length ? `<div class="sec"><div class="sec-h"><h2>選挙協力（${house === "upper" ? "参院選" : "衆院選"}）</h2><span class="meta">合意した区は下の一覧にも「協力」と出す</span></div><ul>${pacts.map(pc => `<li><b>${esc(sn(s, pc.party))}</b>${pc.incumbent ? "（現職不可侵）" : ""}：${esc(sn(s, pc.party))}が降りる区 ${pc.theyDrop.map(esc).join("・") || "なし"}／自党が降りる区 ${pc.weDrop.map(esc).join("・") || "なし"}</li>`).join("")}${basics.map(x => `<li><b>${esc(sn(s, x.party))}</b>：基本合意済み（区の調整はまだ。候補はまだ外れない）</li>`).join("")}</ul></div>` : "";
+    return pactSec + `<div class="sec"><div class="sec-h"><h2>擁立状況</h2><span class="meta">${house === "lower" ? "衆院の選挙区" : "参院の選挙区（次の改選）"}・${total}区</span></div>
       
       <div class="tscroll"><table class="ptable wide slate-sum"><thead><tr><th>党</th><th>選挙区の候補</th>${house === "lower" ? "<th>現職</th>" : ""}<th>優勢</th></tr></thead><tbody>${sumRows}</tbody></table></div>
       <p class="note">「優勢」は乱数を除いた見込みで、当選圏にいる候補の数。</p></div>
