@@ -1632,3 +1632,28 @@ ok("支持率を上げる道は全国行脚だけではない（5章、18.2）",
   assert.ok(Sim.actions.execute(S, "branch", { pref }).ok);
   assert.strictEqual(Sim.stronghold.totalBranches(S), branches + 1, "選んだ県に支部が増える");
 });
+ok("看板政策の発表で基盤と支持率が反応する（4.8、5章）", () => {
+  const fs = require("fs"), path = require("path");
+  // どの型でも、年代に受ける向きでは支持率が実際に動き、基盤の反応は見込みどおりになる
+  for (const preset of ["minsha", "center", "conservative", "progressive"]) {
+    const S = Sim.state.newGame(preset, { seed: 1 });
+    S.player.funds = 1000000; S.ap = 99;
+    const rows = Object.keys(Data.levers).flatMap(lever => [1, -1].map(dir => ({ lever, dir, ...Sim.actions.policyPreview(S, lever, dir) })));
+    const best = rows.sort((a, b) => b.support - a.support)[0];
+    assert.ok(best.support > .2, `${preset}: 受ける向きで支持率+0.2超の見込みがある (${best.support.toFixed(2)})`);
+    assert.ok(rows.filter(r => r.support > .005).length >= rows.length / 2 - 1, `${preset}: 半分ほどの選択肢で支持率が動く`);
+    const supBefore = S.parties.player.support, basesBefore = Object.fromEntries(Sim.supporters.held(S).map(b => [b.id, b.value]));
+    assert.ok(Sim.actions.execute(S, "policy", { lever: best.lever, dir: best.dir }).ok);
+    assert.ok(S.parties.player.support > supBefore + .1, `${preset}: 発表で支持率が実際に上がる`);
+    for (const b of Sim.supporters.held(S)) {
+      const want = best.bases.find(x => x.id === b.id).delta;
+      assert.ok(Math.abs((b.value - basesBefore[b.id]) - want) < .01, `${preset}: 基盤${b.id}の動きが見込みどおり`);
+    }
+    // 反対向きは基盤の反応が逆になる（向きの選択が効く）
+    const up = Sim.actions.policyPreview(S, "minWage", 1), dn = Sim.actions.policyPreview(S, "minWage", -1);
+    assert.ok(Math.abs(up.segAvg + dn.segAvg) < 1e-9 && up.support !== dn.support, `${preset}: 向きで反応が逆になる`);
+  }
+  // 選ぶ前に反応が見える（画面の選択肢に見込みを出す）
+  const sheets = fs.readFileSync(path.join(__dirname, "..", "src/ui/sheets.js"), "utf8");
+  assert.ok(sheets.includes("policyPreview") && sheets.includes("上げる：支持率+"), "政策の選択肢に反応の見込みが出る");
+});

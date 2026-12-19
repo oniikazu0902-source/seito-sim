@@ -44,6 +44,14 @@
     return clamp((den ? num / den : .5) * 2 - 1, -1, 1);
   }
 
+  // 4.8 看板政策の発表への反応：上げる向きと下げる向きのどちらに近いかで決める。
+  // 法案の評価（9.2）は現在の値と理想の距離で決まるため、発表に使うと反応が±1に張り付き、
+  // 自党の看板でも基盤が下がり支持率が動かない組み合わせが多かった
+  function directionEval(axes, lever, dir) {
+    const d = Data.levers[lever]; if (!d) return 0;
+    return clamp(3 * (dir < 0 ? -1 : 1) * (agreement(axes, d.v, d.w) - agreement(axes, mirror(d.v), d.w)), -1, 1);
+  }
+
   // 9.3 判定値
   function score(S, r, bill, { ignoreLocks = false } = {}) {
     const t = T(), gov = S.government;
@@ -130,5 +138,5 @@
     return .3;
   }
 
-  Sim.votes = { idealPlain, ideal, snap, newValue, policyEval, budgetEval, score, attitude, tally, pivot };
+  Sim.votes = { idealPlain, ideal, snap, newValue, policyEval, directionEval, budgetEval, score, attitude, tally, pivot };
 })();

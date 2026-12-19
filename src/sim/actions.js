@@ -10,6 +10,15 @@
   const campaignMonth = S => S.schedule.campaignFor || null;
   const nearNational = S => { const n = Sim.schedule.nextElection(S); return n && (n.kind === "lower" || n.kind === "upper") && n.t - S.t <= 3; };
 
+  // 4.8 看板政策を発表したときの反応の見込み。画面で選ぶ前に出す（支持率は逓減とくり返しの倍率を掛ける前）
+  function policyPreview(S, lever, dir) {
+    let wsum = 0, vsum = 0;
+    for (const seg of S.segments) { const c = Sim.votes.directionEval(seg.v, lever, dir); wsum += seg.w * seg.turnout; vsum += seg.w * seg.turnout * c; }
+    const segAvg = wsum ? vsum / wsum : 0;
+    return { segAvg, support: Math.max(0, segAvg) * .9,
+      bases: Sim.supporters.held(S).map(b => ({ id: b.id, name: Sim.supporters.defOf(b.id).name, delta: 4 * Sim.votes.directionEval(Sim.supporters.defOf(b.id).v, lever, dir) })) };
+  }
+
   // 6章の行動。cost は万円。ap は行動枠。cat は画面の分類。run は結果の文字列を返さず、S.log に記録する
   const LIST = [
     // 組織
@@ -84,18 +93,15 @@
         S.log.push({ type: "manifestoRevised", drift: Sim.review.drift(S), trustLoss }); } },
     { id: "policy", cat: "voice", name: "看板政策を発表", desc: "政策と向きを選んで打ち出す。支持層の反応は、選んだ政策と各年代の位置の距離で決まる。", cost: () => 300, needs: "leverDir",
       run: (S, a) => { const lever = a.lever || me(S).flagship[0]?.lever; if (!lever || !Data.levers[lever]) return; const dir = a.dir === -1 ? -1 : 1;
-        const bill = { changes: [{ lever, steps: dir * 2 }], salience: .6 };
-        // 支持層：年代と基盤の位置ベクトルと政策の距離（policyEval）で動く（4.8）
-        let wsum = 0, vsum = 0;
-        for (const seg of S.segments) { const c = Sim.votes.policyEval(S, { axes: seg.v, flagship: [] }, bill);
-          P(S).segBonus[seg.name] = clamp((P(S).segBonus[seg.name] || 0) + 6 * c, -15, 15);
-          wsum += seg.w * seg.turnout; vsum += seg.w * seg.turnout * c; }
-        for (const b of Sim.supporters.held(S)) b.value = clamp(b.value + 4 * Sim.votes.policyEval(S, { axes: Sim.supporters.defOf(b.id).v, flagship: [] }, bill), 0, 100);
-        me(S).support += Math.max(0, vsum / wsum) * .35;
+        // 支持層：年代と基盤の位置ベクトルが、上げる向きと下げる向きのどちらに近いかで動く（4.8）
+        const pv = policyPreview(S, lever, dir);
+        for (const seg of S.segments) P(S).segBonus[seg.name] = clamp((P(S).segBonus[seg.name] || 0) + 6 * Sim.votes.directionEval(seg.v, lever, dir), -15, 15);
+        for (const b of Sim.supporters.held(S)) b.value = clamp(b.value + 4 * Sim.votes.directionEval(Sim.supporters.defOf(b.id).v, lever, dir), 0, 100);
+        me(S).support += pv.support;
         S.levers[lever].salience = clamp(S.levers[lever].salience + .1, 0, 1);
         const target = Sim.votes.snap(lever, Sim.votes.idealPlain(me(S).axes, lever));
         me(S).flagship = [{ lever, dir, target }, ...me(S).flagship.filter(f => f.lever !== lever)].slice(0, 2);
-        S.log.push({ type: "flagshipAnnounced", lever, dir }); } },
+        S.log.push({ type: "flagshipAnnounced", lever, dir, support: pv.support, bases: pv.bases }); } },
     { id: "appeal", cat: "voice", name: "政策を訴える", desc: "選んだ政策の水準の注目度を+0.15する。議席がなくても行える。", cost: () => 300, needs: "lever",
       run: (S, a) => { const l = a.lever || me(S).flagship[0]?.lever; if (l) S.levers[l].salience = clamp(S.levers[l].salience + .15, 0, 1); P(S).attention += 6; me(S).support += R(S, .02, .08); } },
     { id: "ad", cat: "voice", name: "テレビCM・ネット広告", desc: "注目と支持率を上げる。6か月以内にくり返すと効果が下がる。", cost: (S, a) => a?.size || 5000, needs: "adSize",
@@ -288,6 +294,6 @@
     p.members = Math.max(0, Math.round(p.members)); p.branches = clamp(Math.round(p.branches), 0, 47 * Sim.stronghold.PREF_CAP_BRANCH);
     me(S).support = clamp(me(S).support, .2, 60);
   }
-  Sim.actions = { LIST, FX, repeatFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth };
+  Sim.actions = { LIST, FX, repeatFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth, policyPreview };
   void ym;
 })();
