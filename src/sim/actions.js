@@ -231,6 +231,9 @@
     return n === 0 ? 1 : n === 1 ? Data.TUNING.REPEAT_2ND : Data.TUNING.REPEAT_3RD;
   }
   const byId = id => LIST.find(a => a.id === id);
+  // 5章 行動で支持率が上がるときの倍率。10%までは細らせず、超えた分だけ細らせる。
+  // 画面の表示もこの関数を使う（表示と計算で式を分けると、片方だけ古い値になる）
+  const supportGainFactor = support => clamp(1 - Math.max(0, support - Data.TUNING.SUPPORT_GAIN_FREE) / Data.TUNING.SUPPORT_GAIN_SPAN, Data.TUNING.SUPPORT_GAIN_MIN, 1);
   // 公示段階の選挙協力は行動枠を使わない（28.5）
   const kokujiPact = (S, args) => !!(S.electionTurn && !S.electionTurn.done && S.electionTurn.phase === 0 && args &&
     ((Array.isArray(args.items) && args.items.length && args.items.every(i => i.type === "pact" || i.type === "pactBasic")) || args.type === "pact" || args.type === "pactBasic"));
@@ -276,7 +279,7 @@
       me(S).support = sb + (me(S).support - sb) * k;
     }
     // 5章 支持率が高いほど伸びにくい。ただし10%までは細らせず、超えた分だけを細らせる
-    if (me(S).support > sb) me(S).support = sb + (me(S).support - sb) * clamp(1 - Math.max(0, sb - Data.TUNING.SUPPORT_GAIN_FREE) / Data.TUNING.SUPPORT_GAIN_SPAN, Data.TUNING.SUPPORT_GAIN_MIN, 1);
+    if (me(S).support > sb) me(S).support = sb + (me(S).support - sb) * supportGainFactor(sb);
     clampPlayer(S);
     // 10.5 法案提出で上がった分は上の補正で薄まる。文に出る数字と取り下げで戻す記録を、
     // 補正後に実際に動いた数字にそろえる（下がった分には補正が掛からないのでそのまま）
@@ -302,6 +305,6 @@
     p.members = Math.max(0, Math.round(p.members)); p.branches = clamp(Math.round(p.branches), 0, 47 * Sim.stronghold.PREF_CAP_BRANCH);
     me(S).support = clamp(me(S).support, .2, 60);
   }
-  Sim.actions = { LIST, FX, repeatFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth, policyPreview };
+  Sim.actions = { LIST, FX, repeatFactor, supportGainFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth, policyPreview };
   void ym;
 })();

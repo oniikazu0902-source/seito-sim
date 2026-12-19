@@ -187,7 +187,7 @@
     const body = rows.map(([l, v]) => `<div class="row"><span>${esc(l)}${now[l] !== undefined ? `<small class="mut">（いま ${now[l]}）</small>` : ""}</span><span class="${v[0] === "+" ? "up" : v[0] === "−" ? "down" : ""}">${esc(v)}</span></div>`).join("");
     const notes = [];
     if (rf < 1) notes.push(`3か月以内に同じ行動をしたため、効果は×${rf}になる（18.2）。`);
-    if (/支持率/.test(rows.map(r => r[0]).join())) notes.push(`支持率の伸びは、いまの支持率が高いほど小さくなる（×${(.85 * Math.max(.15, 1 - me.support / 25)).toFixed(2)}）。`);
+    if (/支持率/.test(rows.map(r => r[0]).join())) { const gf = Sim.actions.supportGainFactor(me.support); notes.push(gf >= 1 ? `支持率の伸びは、支持率${Data.TUNING.SUPPORT_GAIN_FREE}%までは小さくならない（いま ×${gf.toFixed(2)}）。` : `支持率の伸びは、支持率${Data.TUNING.SUPPORT_GAIN_FREE}%を超えた分だけ小さくなる（いま ×${gf.toFixed(2)}）。`); }
     if (cost && monthsOf >= .1) notes.push(`費用は毎月の支出の${monthsOf.toFixed(1)}か月分。`);
     return `<div class="info"><b class="k">動く数値</b>${body}${notes.map(t => `<div class="mut" style="font-size:12px;margin-top:3px">${esc(t)}</div>`).join("")}</div>`;
   }

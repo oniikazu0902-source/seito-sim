@@ -1717,6 +1717,15 @@ ok("支持率の伸びの鈍化は遅い（5章、18.2）", () => {
     }
     return sum / N;
   };
+  // 画面に出す倍率も同じ関数で求める（表示だけ古い式に戻らない）
+  assert.strictEqual(Sim.actions.supportGainFactor(2), 1, "支持率2%では×1.00");
+  assert.strictEqual(Sim.actions.supportGainFactor(10), 1, "支持率10%では×1.00");
+  assert.ok(Math.abs(Sim.actions.supportGainFactor(15) - .8) < 1e-9, "支持率15%では×0.80");
+  assert.ok(Math.abs(Sim.actions.supportGainFactor(20) - .6) < 1e-9, "支持率20%では×0.60");
+  assert.strictEqual(Sim.actions.supportGainFactor(30), .2, "支持率30%では×0.20");
+  const gameUi = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "ui", "game.js"), "utf8");
+  assert.ok(gameUi.includes("Sim.actions.supportGainFactor(me.support)"), "行動画面の表示は supportGainFactor を使う");
+  assert.ok(!gameUi.includes(".85 * Math.max(.15"), "古い逓減の式が表示に残っていない");
   const g2 = avgGainAt(2), g9 = avgGainAt(9), g20 = avgGainAt(20);
   assert.ok(g9 > g2 * .9, `支持率9%でも伸びは細らない (${g2.toFixed(3)} -> ${g9.toFixed(3)})`);
   assert.ok(g20 < g9 * .75 && g20 > g9 * .4, `支持率20%では伸びが細る (${g20.toFixed(3)})`);
