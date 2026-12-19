@@ -1189,6 +1189,17 @@ ok("選挙協力の区を選ぶ（28.5）", () => {
   assert.ok(ev({ theyDrop: [], weDrop: sg.weDrop }) >= ev({ theyDrop: all, weDrop: sg.weDrop }), "相手が勝つ区を求めると受けにくい");
 });
 
+ok("選挙協力の区選びは1区1行（28.5）", () => {
+  const fs = require("fs"), path = require("path");
+  const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
+  assert.ok(sheets.includes("pact-row") && sheets.includes("が降りる</button>"), "1区1行で降りる側を押す");
+  assert.ok(!sheets.includes("に降りてほしい区（") && !sheets.includes("pact-list"), "同じ区を2つの一覧に重ねない");
+  assert.ok(sheets.includes("一本化で勝てる区") && sheets.includes("選択中（") && sheets.includes("pactFilter"), "絞り込みがある");
+  assert.ok(sheets.includes("多く求めている") && sheets.includes("多く譲っている"), "区数の差を出す");
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  assert.ok(css.includes(".pact-bar{position:sticky"), "区数とおすすめは一覧の上に固定する");
+});
+
 ok("共闘・選挙協力は与党間・野党間の枠組み（28.5）", () => {
   const S = Sim.state.newGame("center", { seed: 7 });
   for (const id of Sim.state.rivals(S)) S.player.ties[id] = 100;
