@@ -1303,3 +1303,35 @@ ok("共闘・選挙協力は与党間・野党間の枠組み（28.5）", () => 
   assert.ok(sheets.includes("与党間・野党間の枠組みでやることが基本"), "枠組みを画面に出す");
   assert.ok(sheets.includes('"閣外協力"') && sheets.includes("反対側なので選挙協力・共闘は結べない"), "相手の側と、選べない理由を出す");
 });
+ok("持ちかけの結果・おすすめの数の位置・現職不可侵で選択を残す（28.5）", () => {
+  const fs = require("fs"), path = require("path");
+  const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  // 持ちかけたあとの結果を交渉画面の中で出す（合意した区・断られたこと）
+  assert.ok(sheets.includes("持ちかけの結果") && sheets.includes("negResult") && sheets.includes("negBack"), "結果を画面の中で出す");
+  assert.ok(sheets.includes('"断られた"') && sheets.includes('"まとまった"'), "まとまったか断られたかが分かる");
+  assert.ok(sheets.includes("V.turnMsg = { tag: \"持ちかけの結果\""), "閉じたあとも選挙ターンの画面に結果を残す");
+  // 2党の選挙協力でも現職不可侵を持ちかけに渡す
+  assert.ok(sheets.includes("theyDrop: f.pactThey || [], weDrop: f.pactWe || [], incumbent: !!f.pactIncumbent"), "現職不可侵を渡す");
+  // おすすめの数（○区ずつ）は sticky な pact-bar の外＝スクロールで消える位置
+  const barOf = src => src.split('class="pact-bar"').slice(1).map(x => x.split("</div>")[0]);
+  assert.ok(barOf(sheets).length === 2 && barOf(sheets).every(b => !b.includes("おすすめの数")), "おすすめの数は固定バーに入れない");
+  assert.ok((sheets.match(/class="pact-suggest"/g) || []).length === 2, "おすすめの数は2党・共闘とも固定バーの上にある");
+  assert.ok(css.includes(".pact-suggest{") && !/\.pact-suggest\{[^}]*sticky/.test(css), "おすすめの数の行は固定しない");
+  assert.ok(/\.pact-bar\{position:sticky/.test(css), "区数とボタンのバーは固定のまま");
+  // 現職不可侵を押しても今まで選んだ区は残る（重なった区だけ現職不可侵の側にする）
+  assert.ok(sheets.includes("[...(f.pactThey || []), ...sg.theyDrop]") && sheets.includes("[...(f.pactWe || []), ...sg.weDrop]"), "2党では今の選択に加える");
+  assert.ok(sheets.includes("{ ...(f.jointRun || {}), ...Sim.campaign.incumbentJoint"), "共闘でも今の選択に加える");
+  assert.ok(sheets.includes("今まで選んだ区は残る"), "残ることを画面に出す");
+  // 合わせた結果の形：既存の選択＋現職不可侵で、同じ区が両側に入らない
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const [, opp] = Sim.elections.bigTwo(S); S.player.ties[opp] = 60; Sim.campaign.autoPlace(S);
+  const inc = Sim.campaign.incumbentPact(S, opp, "lower");
+  const list = Sim.campaign.pactDistricts(S, opp, "lower");
+  const extra = list.find(x => !inc.theyDrop.includes(x.id) && !inc.weDrop.includes(x.id) && !x.cannotDrop);
+  const clash = inc.weDrop[0]; // 相手の現職区を先に「調整を要求する」側で選んでいた場合
+  const they = [...new Set([extra.id, clash, ...inc.theyDrop])].filter(id => !inc.weDrop.includes(id));
+  const we = [...new Set([...inc.weDrop])].filter(id => !inc.theyDrop.includes(id));
+  assert.ok(they.includes(extra.id) && inc.theyDrop.every(id => they.includes(id)), "今まで選んだ区と現職不可侵の区が両方残る");
+  assert.ok(!they.some(id => we.includes(id)) && we.includes(clash), "重なった区は現職不可侵の側になる");
+});

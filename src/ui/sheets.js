@@ -113,6 +113,12 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   // 23.5 交渉
   function negotiate() {
     const s = S(), f = F();
+    // 持ちかけたあとの結果は、この画面の中で出す（閉じた先の画面では報告が見えないことがあるため）
+    if (f.negResult) {
+      const r = f.negResult;
+      const body = `<div class="decide ${r.ok ? "" : "urgent"}"><b>${esc(r.title)}</b>${r.lines.map(l => `<p>${esc(l)}</p>`).join("")}</div>`;
+      return shell("持ちかけの結果", body, `<button class="btn primary" data-act="sheetClose">閉じる</button><button class="btn" data-act="negBack">条件に戻る</button>`, true);
+    }
     f.party = f.party || rivalsAlive()[0]; f.negTypes = f.negTypes || [f.type || "trade"]; const has = t => f.negTypes.includes(t);
     const ours = s.bills.filter(b => b.sponsor === "player"), theirs = s.bills.filter(b => b.sponsor === f.party);
     f.bill = f.bill || ours[0]?.id || ""; f.their = f.their || theirs[0]?.id || "";
@@ -154,8 +160,8 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
         const jShown = jl.filter(e => f.pactFilter === "all" || (f.pactFilter === "picked" ? f.jointRun?.[e.id] : f.pactFilter === "incumbent" ? jInc(e) : !e.safe));
         const tile = e => `<div class="pact-row ${e.safe ? "safe" : ""} ${f.jointRun?.[e.id] ? "picked" : ""}"><div class="pact-main"><b>${esc(e.id)}</b><span class="pact-meta">定数${e.seats}${e.safe ? "・降りなくても全党当選圏" : ""}${e.meIncumbent ? "・自党の現職区" : ""}${e.rows.some(r => r.incumbent) ? "・参加党の現職区" : ""}${e.lockedPersons?.length ? "・🔒ロック中" : ""}</span>${e.lockedPersons?.length ? `<button class="btn sm ghost" data-act="pactUnlock" data-id="${esc(e.id)}" title="${esc(e.lockedPersons.map(x => x.name).join("・"))}の選挙区の固定を外す">🔓ロックを解除</button>` : ""}</div><div class="pact-j-b">${[["player", "自党", e.me], ...e.rows.map(r => [r.party, sn(s, r.party), r])].map(([id, nm, c]) => { const dis = id !== "player" && e.cannotDrop; return `<button class="pact-choice ${f.jointRun?.[e.id] === id ? "on" : ""}" data-act="jointPick" data-k="${esc(id)}" data-id="${esc(e.id)}" ${dis ? `disabled title="${e.meIncumbent ? "現職の区は降りられない" : "ロック中（解除すると選べる）"}"` : ""} aria-pressed="${f.jointRun?.[e.id] === id}"><b>${esc(nm)}が立つ</b><small>${esc(c.name)} ${(c.share * 100).toFixed(1)}%・${c.rank}位${c.won ? "・当選見込み" : ""}</small></button>`; }).join("")}</div></div>`;
         const jFilters = [["all", `すべて（${jl.length}）`], ["effective", `一本化が効く区（${jl.filter(e => !e.safe).length}）`], ["incumbent", `現職区（${jl.filter(jInc).length}）`], ["picked", `選択中（${Object.keys(f.jointRun || {}).length}）`]].map(([k, label]) => `<button class="pact-filter ${f.pactFilter === k ? "on" : ""}" data-act="pactFilter" data-k="${k}" aria-pressed="${f.pactFilter === k}">${label}</button>`).join("");
-        fields += `<div class="pact-pick"><div class="pact-bar"><b>立てる党を選ぶ：${Object.keys(f.jointRun || {}).length}区</b><span class="note">おすすめの数</span>${sel("n", ns.map(n => [n, n + "区"]), f.n)}<button class="btn sm" data-act="jointSuggest">おすすめで選び直す</button><button class="btn sm" data-act="jointIncumbent" title="自党の現職区は自党、参加党の現職区はその党が立つ組み合わせを入れる">現職不可侵を要求する</button><button class="btn sm ghost" data-act="jointClear">空にする</button>${f.pactIncumbent ? `<span class="note">現職不可侵で要求中</span>` : ""}</div>
-          <p class="note">1区につき立てる党を1つ押す。ほかの参加党は降りる。もう一度押すと外れる。選ばない区は今のまま。「現職不可侵を要求する」を押すと、自党の現職区は自党、参加党の現職区はその党が立つ組み合わせが入る。ロック中の区はその場で解除できる。</p>
+        fields += `<div class="pact-pick"><div class="pact-suggest"><span class="note">おすすめの数</span>${sel("n", ns.map(n => [n, n + "区"]), f.n)}</div><div class="pact-bar"><b>立てる党を選ぶ：${Object.keys(f.jointRun || {}).length}区</b><button class="btn sm" data-act="jointSuggest">おすすめで選び直す</button><button class="btn sm" data-act="jointIncumbent" title="自党の現職区は自党、参加党の現職区はその党が立つ組み合わせを、今の選択に加える（今まで選んだ区は残る）">現職不可侵を要求する</button><button class="btn sm ghost" data-act="jointClear">空にする</button>${f.pactIncumbent ? `<span class="note">現職不可侵で要求中</span>` : ""}</div>
+          <p class="note">1区につき立てる党を1つ押す。ほかの参加党は降りる。もう一度押すと外れる。選ばない区は今のまま。「現職不可侵を要求する」を押すと、自党の現職区は自党、参加党の現職区はその党が立つ組み合わせが、今の選択に加わる（今まで選んだ区は残る）。ロック中の区はその場で解除できる。</p>
           <div class="pact-filters">${jFilters}</div><div class="pact-rows">${jShown.length ? jShown.map(tile).join("") : `<p class="note">${jl.length ? "この絞り込みに合う区がない。" : "自党と参加党の両方が候補を立てている区がない。"}</p>`}</div></div>`;
       } else {
       const incoming = s.offers.find(o => o.type === "pactRequest" && o.from === f.party && o.house === f.pactHouse);
@@ -173,9 +179,9 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
         return `<div class="pact-row ${x.safe ? "safe" : ""} ${they || we ? "picked" : ""}"><div class="pact-main"><b>${esc(x.id)}</b><span class="pact-meta">定数${x.seats}　自党 ${esc(x.me)} ${(x.meShare * 100).toFixed(1)}%・${x.meRank}位　${esc(sn(s, f.party))} ${esc(x.th)} ${(x.thShare * 100).toFixed(1)}%・${x.thRank}位</span>${tags ? `<span class="pact-tags">${tags}</span>` : ""}${x.lockedPersons?.length ? `<button class="btn sm ghost" data-act="pactUnlock" data-id="${esc(x.id)}" title="${esc(x.lockedPersons.map(y => y.name).join("・"))}の選挙区の固定を外す">🔓ロックを解除</button>` : ""}</div>
           <div class="pact-choices"><button class="pact-choice they ${they ? "on" : ""}" data-act="pactToggle" data-k="they" data-id="${esc(x.id)}" aria-pressed="${they}">調整を要求する</button><button class="pact-choice we ${we ? "on" : ""}" data-act="pactToggle" data-k="we" data-id="${esc(x.id)}" ${x.cannotDrop ? `disabled title="${x.meIncumbent ? "現職の区は降りられない" : "ロック中（解除すると選べる）"}"` : ""} aria-pressed="${we}">自党が降りる</button></div></div>`; };
       const diff = f.pactThey.length - f.pactWe.length;
-      fields += `<div class="pact-pick"><div class="pact-bar"><b>調整を要求する ${f.pactThey.length}区</b><b>自党が降りる ${f.pactWe.length}区</b>${diff ? `<span class="warn-note">${diff > 0 ? `相手に${diff}区多く求めている` : `自党が${-diff}区多く譲っている`}</span>` : `<span class="note">同じ数</span>`}<span class="note">おすすめの数</span>${sel("n", ns.map(n => [n, n + "区ずつ"]), f.n)}<button class="btn sm" data-act="pactSuggest">おすすめで選び直す</button><button class="btn sm" data-act="pactIncumbent" title="自党の現職区では相手に降りてもらい、相手の現職区では自党が降りる組み合わせを入れる">現職不可侵を要求する</button><button class="btn sm ghost" data-act="pactClear">空にする</button>${f.pactIncumbent ? `<span class="note">現職不可侵で要求中</span>` : ""}</div>
+      fields += `<div class="pact-pick"><div class="pact-suggest"><span class="note">おすすめの数</span>${sel("n", ns.map(n => [n, n + "区ずつ"]), f.n)}</div><div class="pact-bar"><b>調整を要求する ${f.pactThey.length}区</b><b>自党が降りる ${f.pactWe.length}区</b>${diff ? `<span class="warn-note">${diff > 0 ? `相手に${diff}区多く求めている` : `自党が${-diff}区多く譲っている`}</span>` : `<span class="note">同じ数</span>`}<button class="btn sm" data-act="pactSuggest">おすすめで選び直す</button><button class="btn sm" data-act="pactIncumbent" title="自党の現職区では相手に降りてもらい、相手の現職区では自党が降りる組み合わせを、今の選択に加える（今まで選んだ区は残る）">現職不可侵を要求する</button><button class="btn sm ghost" data-act="pactClear">空にする</button>${f.pactIncumbent ? `<span class="note">現職不可侵で要求中</span>` : ""}</div>
         ${incoming ? `<p class="note warn-note">${esc(sn(s, f.party))}から調整を要求されている区には「要求されている」と出す。自党が降りる区：${incoming.weDrop.map(esc).join("・") || "なし"}／相手が降りる区：${incoming.theyDrop.map(esc).join("・") || "なし"}。本部の申し入れでそのまま受けられる。ここでは区を直して持ちかけ直せる。</p>` : ""}
-        <p class="note">区ごとに「調整を要求する」か「自党が降りる」を1つ押す。もう一度押すと外れる。相手が勝つ見込みの区で調整を要求すると、相手は議席を失うので受けにくい。「現職不可侵を要求する」を押すと、自党の現職区では相手に降りてもらい、相手の現職区では自党が降りる組み合わせが入る。ロック中の区は自党が降りる側に入らないので、その場で「ロックを解除」してから押し直す。</p>
+        <p class="note">区ごとに「調整を要求する」か「自党が降りる」を1つ押す。もう一度押すと外れる。相手が勝つ見込みの区で調整を要求すると、相手は議席を失うので受けにくい。「現職不可侵を要求する」を押すと、自党の現職区では相手に降りてもらい、相手の現職区では自党が降りる組み合わせが、今の選択に加わる（今まで選んだ区は残る）。ロック中の区は自党が降りる側に入らないので、その場で「ロックを解除」してから押し直す。</p>
         <div class="pact-filters">${filters}</div><div class="pact-rows">${shown.length ? shown.map(row).join("") : `<p class="note">${list.length ? "この絞り込みに合う区がない。" : `自党と${esc(sn(s, f.party))}の両方が候補を立てている区がない。`}</p>`}</div></div>`;
       }
     }
@@ -395,7 +401,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     pactFilter(d) { F().pactFilter = d.k; UI.c.draw(); },
     pactToggle(d) { const f = F(), k = d.k === "we" ? "pactWe" : "pactThey", other = d.k === "we" ? "pactThey" : "pactWe"; const set = new Set(f[k] || []); set.has(d.id) ? set.delete(d.id) : set.add(d.id); f[k] = [...set]; f[other] = (f[other] || []).filter(x => x !== d.id); f.pactIncumbent = false; UI.c.draw(); },
     pactSuggest() { const f = F(), sg = Sim.campaign.suggestPact(S(), f.party, +f.n, f.pactHouse); f.pactThey = sg.theyDrop; f.pactWe = sg.weDrop; f.pactIncumbent = false; UI.c.draw(); },
-    pactIncumbent() { const f = F(), sg = Sim.campaign.incumbentPact(S(), f.party, f.pactHouse); f.pactThey = sg.theyDrop; f.pactWe = sg.weDrop; f.pactIncumbent = true; UI.c.draw(); },
+    pactIncumbent() { const f = F(), sg = Sim.campaign.incumbentPact(S(), f.party, f.pactHouse); f.pactThey = [...new Set([...(f.pactThey || []), ...sg.theyDrop])].filter(id => !sg.weDrop.includes(id)); f.pactWe = [...new Set([...(f.pactWe || []), ...sg.weDrop])].filter(id => !sg.theyDrop.includes(id)); f.pactIncumbent = true; UI.c.draw(); },
     pactClear() { const f = F(); f.pactThey = []; f.pactWe = []; f.pactIncumbent = false; UI.c.draw(); },
     // ロック中の区は、その場で選挙区の固定を解除できる（現職の区は降りられないまま）
     pactUnlock(d) { const s = S(), f = F(); const list = f.joint ? Sim.campaign.jointDistricts(s, f.jointParties, f.pactHouse) : Sim.campaign.pactDistricts(s, f.party, f.pactHouse); const x = list.find(y => y.id === d.id); for (const y of x?.lockedPersons || []) Sim.campaign.setLock(s, y.id, f.pactHouse === "upper" ? "upperDistrict" : "district", null); UI.c.bump(); UI.c.save(); UI.c.draw(); },
@@ -405,7 +411,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
       UI.c.draw(); },
     jointPick(d) { const f = F(); f.jointRun = { ...(f.jointRun || {}) }; if (f.jointRun[d.id] === d.k) delete f.jointRun[d.id]; else f.jointRun[d.id] = d.k; f.pactIncumbent = false; UI.c.draw(); },
     jointSuggest() { const f = F(); f.jointRun = Sim.campaign.suggestJoint(S(), f.jointParties, +f.n, f.pactHouse); f.pactIncumbent = false; UI.c.draw(); },
-    jointIncumbent() { const f = F(); f.jointRun = Sim.campaign.incumbentJoint(S(), f.jointParties, f.pactHouse); f.pactIncumbent = true; UI.c.draw(); },
+    jointIncumbent() { const f = F(); f.jointRun = { ...(f.jointRun || {}), ...Sim.campaign.incumbentJoint(S(), f.jointParties, f.pactHouse) }; f.pactIncumbent = true; UI.c.draw(); },
     jointClear() { const f = F(); f.jointRun = {}; f.pactIncumbent = false; UI.c.draw(); },
     negType(d) { const f = F(), set = new Set(f.negTypes || []); set.has(d.k) ? set.delete(d.k) : set.add(d.k); f.negTypes = [...set]; UI.c.draw(); },
     sysGenre(d) { const f = F(); f.genre = d.k; f.key = null; UI.c.draw(); },
@@ -418,10 +424,20 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
       UI.game.exec(a, { _fromSheet: true, changes, funding, invite: f.inv }); if (V.dispatch?.tag !== "できなかった") V.sheet = null; UI.c.draw();
     },
     sysGo() { const f = F(); UI.game.exec("systemBill", { _fromSheet: true, key: f.key, invite: f.inv }); V.sheet = null; UI.c.draw(); },
+    negBack() { delete F().negResult; UI.c.draw(); },
     negGo() { const s = S(), f = F(); const b = s.bills.find(x => x.id === f.bill);
-      const items = (f.negTypes || [f.type || "trade"]).map(type => { const o = { type, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n, house: f.pactHouse, ...(type === "pact" ? (f.joint ? { joint: { parties: f.jointParties || [f.party], run: f.jointRun || {}, incumbent: !!f.pactIncumbent } } : { theyDrop: f.pactThey || [], weDrop: f.pactWe || [] }) : {}) };
+      const items = (f.negTypes || [f.type || "trade"]).map(type => { const o = { type, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n, house: f.pactHouse, ...(type === "pact" ? (f.joint ? { joint: { parties: f.jointParties || [f.party], run: f.jointRun || {}, incumbent: !!f.pactIncumbent } } : { theyDrop: f.pactThey || [], weDrop: f.pactWe || [], incumbent: !!f.pactIncumbent }) : {}) };
         if (type === "amend" && b) o.changes = b.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps })); return o; });
-      UI.game.exec("negotiate", { _fromSheet: true, party: f.party, items }); V.sheet = null; UI.c.draw(); },
+      const logLen = s.log.length;
+      UI.game.exec("negotiate", { _fromSheet: true, party: f.party, items });
+      // 結果（合意した区・断られたこと）をこの画面で出し、閉じたあとも選挙ターンの画面に残す
+      const failed = V.dispatch?.tag === "できなかった";
+      const lines = failed ? [...V.dispatch.lines] : UI.text.lines(s, s.log.slice(logLen).filter(x => x.type !== "action"));
+      const agreed = s.log.slice(logLen).some(x => x.type === "negotiation" && x.accepted);
+      const refused = s.log.slice(logLen).some(x => x.type === "negotiation" && !x.accepted);
+      f.negResult = { ok: !failed && agreed && !refused, title: failed ? "持ちかけられなかった" : refused && agreed ? "一部だけまとまった" : refused ? "断られた" : "まとまった", lines: lines.length ? lines : ["結果は報告に出ている。"] };
+      if (s.electionTurn && !s.electionTurn.done) V.turnMsg = { tag: "持ちかけの結果", lines: f.negResult.lines };
+      UI.c.draw(); },
     manifestoGo() { UI.game.exec("reviseManifesto", { _fromSheet: true, axes: [...F().mf] }); V.sheet = null; UI.c.draw(); },
     budgetGo() { UI.game.exec("budget", { _fromSheet: true, draft: F().d }); V.sheet = null; UI.c.draw(); },
     offGo() { UI.game.exec("officers", { _fromSheet: true, plan: F().plan }); V.sheet = null; UI.c.draw(); },

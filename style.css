@@ -690,6 +690,7 @@ details.dres summary{cursor:pointer}
 .csel-multi{max-height:220px;overflow:auto}
 /* 28.5 選挙協力の区選び：1区1行で、降りる側（共闘では立てる党）を押す */
 .pact-pick{grid-column:1/-1;margin-top:6px}
+.pact-suggest{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
 .pact-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--paper-hi);border:1.5px solid var(--ink);padding:7px 10px}
 .pact-filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .pact-filter{font:inherit;font-size:12.5px;border:1.5px solid var(--ink);background:var(--paper-hi);color:var(--ink);padding:4px 10px;cursor:pointer}
