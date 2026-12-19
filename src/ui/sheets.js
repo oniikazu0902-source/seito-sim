@@ -381,7 +381,7 @@
     const why = Sim.actions.lock(s, Sim.actions.byId("officers"));
     const heavyOut = Sim.people.heavies(s).filter(m => !m.post && !Object.values(f.plan).includes(m.id));
     const body = `<p>結束 ${Math.round(s.player.cohesion)}。${heavyOut.length ? `役職のない実力者：${heavyOut.map(m => esc(m.name)).join("、")}（1人につき毎月−0.5）。` : ""}</p><table class="ptable"><tbody>${rows}</tbody></table>
-     <p class="note">能力は全員、色付きの顔で表示される（${abilityFaceValue(9)}高い・${abilityFaceValue(6)}ふつう・${abilityFaceValue(3)}低い）。確かに分かっていない人は1段階ずれていることがある。</p>`;
+     <p class="note">能力は全員、色付きの顔で表示される（${abilityFaceValue(10)}とても高い・${abilityFaceValue(8)}高い・${abilityFaceValue(6)}ふつう・${abilityFaceValue(4)}低い・${abilityFaceValue(2)}とても低い）。確かに分かっていない人は1段階ずれていることがある。</p>`;
     return shell("党役員人事", body, `<button class="btn primary" data-act="offGo" ${!changed || why ? "disabled" : ""}>決める（枠を使わない）</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
   }
   function effectText(k, m) {

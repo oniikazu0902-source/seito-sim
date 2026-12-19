@@ -36,21 +36,21 @@
       specialty: Sim.rng.pick(S, SPECIALTIES), popularity: Math.round(Sim.rng.range(S, 10, 60)), risk: Math.round(Sim.rng.range(S, .02, .3) * 100) / 100,
       loyalty: 60, post: null, postSince: null, revealed: false, checked: false, home: Sim.rng.pick(S, Data.prefTable)[0],
     };
-    // 26.2 見えている能力は3段階（8以上・5〜7・4以下）で、30%の確率で1段階ずれる。
-    // 表示は顔で出し、段階の真ん中の値（9・6・3）を内部の目安として持つ
+    // 26.2 見えている能力は5段階（9〜10・7〜8・5〜6・3〜4・1〜2）で、30%の確率で1段階ずれる。
+    // 表示は顔で出し、段階の真ん中の値を内部の目安として持つ
     p.shown = {};
     for (const k of ["policy", "debate", "coord", "campaign"]) {
-      const g = p[k] >= 8 ? 0 : p[k] >= 5 ? 1 : 2;
+      const g = p[k] >= 9 ? 0 : p[k] >= 7 ? 1 : p[k] >= 5 ? 2 : p[k] >= 3 ? 3 : 4;
       const off = Sim.rng.chance(S, .3) ? (Sim.rng.chance(S, .5) ? -1 : 1) : 0;
-      p.shown[k] = [9, 6, 3][clamp(g + off, 0, 2)];
+      p.shown[k] = [9.5, 7.5, 5.5, 3.5, 1.5][clamp(g + off, 0, 4)];
     }
     return p;
   }
   const ability = (m, k) => k === "popularity" ? (m.popularity || 0) / 10 : (m[k] ?? 5);
-  // 能力は全員、色付きの顔で出す（0高い・1ふつう・2低い）。数字では出さない。
-  // 分かっている人は実際の値、分かっていない人は見えている目安を3段階にする。
-  // 古い保存データの A・B・C も同じ段階に直す
-  const abilityLevel = v => v >= 8 ? 0 : v >= 5 ? 1 : 2;
+  // 能力は全員、五段階の色付きの顔で出す（0とても高い・1高い・2ふつう・3低い・4とても低い）。
+  // 数字では出さない。分かっている人は実際の値、分かっていない人は見えている目安を5段階にする。
+  // 古い保存データの A・B・C と3段階時代の目安（9・6・3）も、同じ色の段階に直す
+  const abilityLevel = v => v >= 9 ? 0 : v >= 7 ? 1 : v >= 5 ? 2 : v >= 3 ? 3 : 4;
   const shownAbilityLevel = (m, k) => abilityLevel(m.revealed ? (m[k] ?? 5) : ({ A: 9, B: 6, C: 3 }[m.shown?.[k]] ?? m.shown?.[k] ?? 6));
 
   function addLegislator(S, o) {

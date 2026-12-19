@@ -344,12 +344,13 @@ ok("候補者のロック（28.3）：比例と選挙区をそれぞれ固定で
   assert.ok(!c2.district || Sim.campaign.canPlaceDistrict(S, c2, c2.district), "自動配置もロックに従う");
   assert.ok(!(S.player.prList.kinki || []).some(e => e.id === c2.id), "自動配置で別のブロックの名簿に入れない");
 });
-ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マーク、能力は全員色付きの顔", () => {
+ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マーク、能力は全員五段階の色付きの顔", () => {
   const fs = require("node:fs");
   const tabs = fs.readFileSync("src/ui/tabs.js", "utf8");
   const common = fs.readFileSync("src/ui/common.js", "utf8");
   const sheets = fs.readFileSync("src/ui/sheets.js", "utf8");
-  assert.ok(common.includes('const faceSVG') && common.includes("#ff69a0") && common.includes("#f5c83c") && common.includes("#5a96eb"), "能力は交渉と同じ色付きの顔で出す");
+  assert.ok(common.includes('const faceSVG') && ["#ff69a0", "#ff963c", "#f5c83c", "#5a96eb", "#9678c8"].every(c => common.includes(c)), "能力は交渉と同じ五色の顔で出す");
+  assert.ok(tabs.includes("とても高い") && tabs.includes("とても低い") && sheets.includes("とても高い") && sheets.includes("とても低い"), "読み方の注記も五段階で出す");
   assert.ok(common.includes("abilityFace") && tabs.includes("abilityFace(m, k)") && sheets.includes("abilityFace(m,"), "議員一覧・候補者表・組閣・人事で色付きの顔を使う");
   assert.ok(!sheets.includes("政策${p.policy}") && !sheets.includes("答弁${p.debate}"), "連立相手・民間人の能力も数字で出さない");
   assert.ok(!tabs.includes("😊") && !tabs.includes("正確な値（1〜10）"), "絵文字と数字の説明は残っていない");
@@ -362,13 +363,14 @@ ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マ�
   const c = S.player.candidateList[0];
   c.revealed = false; c.shown = { policy: "A", debate: "B", coord: "C", campaign: 9 };
   assert.strictEqual(Sim.people.shownAbilityLevel(c, "policy"), 0, "古い保存のAは高い段階");
-  assert.strictEqual(Sim.people.shownAbilityLevel(c, "debate"), 1, "古い保存のBはふつうの段階");
-  assert.strictEqual(Sim.people.shownAbilityLevel(c, "coord"), 2, "古い保存のCは低い段階");
+  assert.strictEqual(Sim.people.shownAbilityLevel(c, "debate"), 2, "古い保存のBはふつう（黄色）の段階");
+  assert.strictEqual(Sim.people.shownAbilityLevel(c, "coord"), 3, "古い保存のCは低い（青）の段階");
   assert.strictEqual(Sim.people.shownAbilityLevel(c, "campaign"), 0);
   c.revealed = true; c.campaign = 7; c.policy = 10; c.debate = 2;
   assert.strictEqual(Sim.people.shownAbilityLevel(c, "campaign"), 1, "分かっている人も数字ではなく段階で出す");
   assert.strictEqual(Sim.people.shownAbilityLevel(c, "policy"), 0, "分かっている人の高い能力も顔の段階");
-  assert.strictEqual(Sim.people.shownAbilityLevel(c, "debate"), 2, "分かっている人の低い能力も顔の段階");
+  assert.strictEqual(Sim.people.shownAbilityLevel(c, "debate"), 4, "分かっている人のとても低い能力も顔の段階");
+  assert.deepStrictEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(v => Sim.people.abilityLevel(v)), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4], "能力1〜10は2ずつ五段階になる");
   assert.strictEqual(Sim.campaign.blockOfDistrict("福島1区"), "tohoku", "重複立候補のブロックが分かる");
 });
 ok("比例・区選出の白抜きバッジ（23章）", () => {

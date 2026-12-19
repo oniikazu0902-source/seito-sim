@@ -53,7 +53,7 @@
      <div class="sec"><div class="sec-h"><h2>党の財政</h2><span class="meta">毎月の収入と支出（29.7）</span></div>${fin}</div>
      <div class="sec"><div class="sec-h"><h2>議員と人事</h2><span class="meta">結束 ${Math.round(P.cohesion)}</span></div>
       <p class="note">党役員：${Object.entries(Sim.people.OFFICERS).map(([k, o]) => `${o.name} ${esc(Sim.people.officer(s, k)?.name || "空席")}`).join("、")}。</p>
-      <button class="btn" data-act="goto" data-id="officers">党役員人事 →</button><p class="note">能力は全員、色付きの顔で出す（${abilityFaceValue(9)}高い・${abilityFaceValue(6)}ふつう・${abilityFaceValue(3)}低い）。</p>${people}</div>
+      <button class="btn" data-act="goto" data-id="officers">党役員人事 →</button><p class="note">能力は全員、色付きの顔で出す（${abilityFaceValue(10)}とても高い・${abilityFaceValue(8)}高い・${abilityFaceValue(6)}ふつう・${abilityFaceValue(4)}低い・${abilityFaceValue(2)}とても低い）。</p>${people}</div>
      <div class="sec"><div class="sec-h"><h2>地方</h2><span class="meta">地方組織 ${Math.round(loc.localPower)}</span></div>
       <dl class="kv">${kv("県議", fmt(loc.prefAssembly) + "人")}${kv("市町村議", fmt(loc.muniAssembly) + "人")}${kv("推薦した知事", `${loc.governors}人${govs.length ? `（${govs.join("・")}）` : ""}`)}${kv("推薦した市区町村長", Math.round(loc.mayors) + "人")}${kv("次の統一地方選", Sim.util.dateText(Sim.schedule.nextUnified(s)))}</dl>
       <button class="btn" data-act="sheet" data-k="local">地方選挙の画面 →</button>
@@ -295,7 +295,7 @@
       <div class="subs">${Object.entries(Data.blocks).map(([k, [n]]) => `<button class="sub" data-act="pickBlock" data-k="${k}" aria-pressed="${bk === k}">${n}</button>`).join("")}</div>
       <div class="dgrid">${grid}</div><p class="note">色の帯は現職の党。緑は優勢、黄は接戦、赤は劣勢（乱数を除いた見込み）。</p>${sel}</div>
      ${prBlock(s, bk, res)}
-     <div class="sec"><div class="sec-h"><h2>候補者</h2><span class="meta">${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）</span></div><p class="note">選挙の力は全員、色付きの顔で出す（${abilityFaceValue(9)}高い・${abilityFaceValue(6)}ふつう・${abilityFaceValue(3)}低い）。</p><div class="tscroll"><table class="ptable wide"><thead><tr><th>名前</th><th>経歴</th><th>地元</th><th>選挙</th><th>人気</th><th>選挙区</th><th>比例ブロック</th></tr></thead><tbody>${cands}</tbody></table></div>
+     <div class="sec"><div class="sec-h"><h2>候補者</h2><span class="meta">${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）</span></div><p class="note">選挙の力は全員、色付きの顔で出す（${abilityFaceValue(10)}とても高い・${abilityFaceValue(8)}高い・${abilityFaceValue(6)}ふつう・${abilityFaceValue(4)}低い・${abilityFaceValue(2)}とても低い）。</p><div class="tscroll"><table class="ptable wide"><thead><tr><th>名前</th><th>経歴</th><th>地元</th><th>選挙</th><th>人気</th><th>選挙区</th><th>比例ブロック</th></tr></thead><tbody>${cands}</tbody></table></div>
       <p class="note">選挙区に配置した候補は、そのブロックの比例名簿に重複立候補（1位）として載る。配置しない候補は比例単独で載る。鍵マークで選挙区と比例ブロックをそれぞれ固定でき、固定と両立しない場所の候補には出ない（例：東北ブロック比例に固定した人は福島の選挙区の候補には出るが、福井の選挙区の候補には出ない）。</p></div>
      ${pacts ? `<div class="sec"><div class="sec-h"><h2>選挙協力（衆院選）</h2></div><ul>${pacts}</ul></div>` : ""}
 `;

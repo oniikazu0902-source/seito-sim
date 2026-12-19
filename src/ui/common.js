@@ -26,9 +26,10 @@
   // 28.3 ロックは鍵マークで出す。候補者リストと選挙協力の区選びで同じ印を使う（閉じた鍵＝固定中、開いた鍵＝未固定）
   // 色付きの顔（交渉の見込みと能力で同じ印を使う）。0ピンク・1オレンジ・2黄色・3青・4紫
   const faceSVG = (level, label = "") => { const c = ["#ff69a0", "#ff963c", "#f5c83c", "#5a96eb", "#9678c8"][level]; const mouth = ["M7 14 Q12 19 17 14", "M7 14 Q12 19 17 14", "M8 16 L16 16", "M7 18 Q12 13 17 18", "M8 17 Q10 15 12 17 Q14 19 16 17"][level]; return `<svg width="22" height="22" viewBox="0 0 24 24" style="vertical-align:-5px" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><circle cx="12" cy="12" r="11" fill="${c}"/><circle cx="8.5" cy="10" r="1.6" fill="#462d28"/><circle cx="15.5" cy="10" r="1.6" fill="#462d28"/><path d="${mouth}" stroke="#462d28" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`; };
-  // 26.2 能力は全員、色付きの顔で出す（ピンク高い・黄色ふつう・青低い）。数字は出さない
-  const abilityFace = (m, k) => { const lv = Sim.people.shownAbilityLevel(m, k); return faceSVG([0, 2, 3][lv], ["高い", "ふつう", "低い"][lv]); };
-  const abilityFaceValue = v => { const lv = Sim.people.abilityLevel(v ?? 5); return faceSVG([0, 2, 3][lv], ["高い", "ふつう", "低い"][lv]); };
+  // 26.2 能力は全員、五段階の色付きの顔で出す（ピンクとても高い・オレンジ高い・黄色ふつう・青低い・紫とても低い）。数字は出さない
+  const ABILITY_LABELS = ["とても高い", "高い", "ふつう", "低い", "とても低い"];
+  const abilityFace = (m, k) => { const lv = Sim.people.shownAbilityLevel(m, k); return faceSVG(lv, ABILITY_LABELS[lv]); };
+  const abilityFaceValue = v => { const lv = Sim.people.abilityLevel(v ?? 5); return faceSVG(lv, ABILITY_LABELS[lv]); };
   const lockIcon = on => `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 11V8a5 5 0 0 1 ${on ? "10 0v3" : "9.9-1.6"}"/><rect x="5" y="11" width="14" height="9" rx="1.5" fill="${on ? "currentColor" : "none"}"/></svg>`;
   // 23章 標準のリスト選択（<select>）は使わず、自前のドロップダウンで選ぶ。
   // 値は hidden input に持ち、選ぶと change を流すので、受け側は今までどおり data-f / data-in で読める。
