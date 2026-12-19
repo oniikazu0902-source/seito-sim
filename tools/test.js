@@ -1200,6 +1200,39 @@ ok("選挙協力の区選びは1区1行（28.5）", () => {
   assert.ok(css.includes(".pact-bar{position:sticky"), "区数とおすすめは一覧の上に固定する");
 });
 
+ok("調整を要求する／要求されている（28.5）", () => {
+  const fs = require("fs"), path = require("path");
+  const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
+  const game = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "game.js"), "utf8");
+  assert.ok(sheets.includes("調整を要求する</button>") && sheets.includes("🔒ロック中") && sheets.includes("要求されている"), "ボタンと印の文言");
+  assert.ok(!sheets.includes("自党は降りられない") && !sheets.includes("sn(s, f.party))}が降りる"), "古い文言を残さない");
+  assert.ok(game.includes("調整の要求") && game.includes("要求されている"), "本部に申し入れを出す");
+  // 相手からの要求：選挙が近いとき、同じ側で協力関係30以上の党から届く
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const [, opp] = Sim.elections.bigTwo(S); S.player.ties[opp] = 60; Sim.campaign.autoPlace(S);
+  S.schedule.lowerElection = S.t + 6;
+  const o = Sim.deals.pactRequest(S);
+  assert.ok(o && o.type === "pactRequest" && o.from === opp && o.house === "lower", "相手から調整の要求が届く");
+  assert.ok(o.weDrop.length && o.theyDrop.length, "自党が降りる区と相手が降りる区を示す");
+  assert.strictEqual(Sim.deals.pactRequest(S), null, "同じ要求を重ねて出さない");
+  // 受けると、その組み合わせで選挙協力に合意する
+  assert.ok(Sim.deals.respond(S, o.id, true), "要求を受ける");
+  const pc = Sim.campaign.activePacts(S, false, "lower").find(x => x.party === opp);
+  assert.ok(pc && pc.weDrop.join() === o.weDrop.join() && pc.theyDrop.join() === o.theyDrop.join(), "要求どおりの区で合意する");
+  assert.ok(!S.offers.some(x => x.type === "pactRequest"), "受けた要求は消える");
+  // 断ると協定はできず、しばらく次の要求は来ない
+  const S2 = Sim.state.newGame("center", { seed: 7 });
+  S2.player.ties[opp] = 60; Sim.campaign.autoPlace(S2); S2.schedule.lowerElection = S2.t + 6;
+  const o2 = Sim.deals.pactRequest(S2);
+  assert.ok(o2 && Sim.deals.respond(S2, o2.id, false), "要求を断る");
+  assert.ok(!Sim.campaign.activePacts(S2, false, "lower").length, "断ると協定はできない");
+  assert.strictEqual(Sim.deals.pactRequest(S2), null, "断ったあとはしばらく要求が来ない");
+  // 選挙が遠いとき・反対側の党からは来ない
+  const S3 = Sim.state.newGame("center", { seed: 7 });
+  S3.player.ties[opp] = 60; Sim.campaign.autoPlace(S3); S3.schedule.lowerElection = S3.t + 24;
+  assert.strictEqual(Sim.deals.pactRequest(S3), null, "選挙まで12か月より遠いと来ない");
+});
+
 ok("共闘・選挙協力は与党間・野党間の枠組み（28.5）", () => {
   const S = Sim.state.newGame("center", { seed: 7 });
   for (const id of Sim.state.rivals(S)) S.player.ties[id] = 100;

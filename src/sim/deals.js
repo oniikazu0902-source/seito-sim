@@ -151,8 +151,27 @@
 
   // 11.5 申し入れ
   function offer(S, o) {
-    if (S.offers.some(x => x.type === o.type && x.from === o.from && x.billId === o.billId)) return;
-    S.offers.push({ id: "o" + (++S.seq.offer), dueAt: S.t + 2, ...o });
+    if (S.offers.some(x => x.type === o.type && x.from === o.from && x.billId === o.billId && x.house === o.house)) return null;
+    const made = { id: "o" + (++S.seq.offer), dueAt: S.t + 2, ...o };
+    S.offers.push(made); return made;
+  }
+  // 28.5 相手からの調整の要求：同じ側で協力関係30以上の党が、選挙が近づくと
+  // 自党が降りる区と相手が降りる区を示して申し入れる（「要求されている」）
+  function pactRequest(S) {
+    if (S.electionTurn && !S.electionTurn.done) return null;
+    if (S.offers.some(o => o.type === "pactRequest")) return null;
+    if ((S.player.pactRequestCooldown || 0) > S.t) return null;
+    const lowerAt = S.schedule.pendingElection === "lower" ? S.t + 1 : S.schedule.lowerElection;
+    const houses = [["lower", lowerAt], ["upper", Sim.schedule.nextUpper(S)]].filter(([, at]) => at && at - S.t >= 1 && at - S.t <= 12).sort((a, b) => a[1] - b[1]);
+    for (const [house] of houses) {
+      const parties = Sim.state.rivals(S).filter(id => sameBloc(S, id) && tiesOf(S, id) >= 30 && !S.parties[id].independent && !Sim.campaign.activePacts(S, false, house).some(pc => pc.party === id))
+        .sort((a, b) => tiesOf(S, b) - tiesOf(S, a));
+      for (const id of parties) {
+        const sg = Sim.campaign.suggestPact(S, id, house === "upper" ? 3 : 5, house);
+        if (sg.weDrop.length && sg.theyDrop.length) return offer(S, { type: "pactRequest", from: id, house, weDrop: sg.weDrop, theyDrop: sg.theyDrop });
+      }
+    }
+    return null;
   }
   function respond(S, id, accept) {
     const o = S.offers.find(x => x.id === id); if (!o) return false;
@@ -182,6 +201,13 @@
         } else makeDeal(S, o.from, X ? { type: "voteYes", billId: X.id } : null, Y ? { type: "voteYes", billId: Y.id } : null, S.t + 6);
         if (r) Sim.state.shiftFav(r, 3);
       } else if (r) Sim.state.shiftFav(r, -2);
+      return true;
+    }
+    if (o.type === "pactRequest") {
+      S.player.pactRequestCooldown = S.t + 6;
+      const locked = S.electionTurn && !S.electionTurn.done && S.electionTurn.phase > 0;
+      const pc = accept && !locked ? Sim.campaign.makePact(S, o.from, Math.max(o.weDrop.length, o.theyDrop.length), o.house, { weDrop: o.weDrop, theyDrop: o.theyDrop }) : null;
+      if (r) Sim.state.shiftFav(r, pc ? 3 : -2);
       return true;
     }
     if (o.type === "partnerRequest") return Sim.cabinet.respondPartnerRequest(S, o, accept);
@@ -225,6 +251,8 @@
       const X = S.bills.find(b => b.sponsor === holder && b.playerVote !== "yes");
       offer(S, { type: "hold", from: holder, billId: Y.id, theirBillId: X ? X.id : null, flagshipLever: X ? null : S.parties[holder].flagship[0].lever }); made++;
     }
+    // (d) 相手からの調整の要求（28.5）
+    if (made < 2 && pactRequest(S)) made++;
     // (c) 自党が首相のとき、連立相手からの要望
     if (S.government.pm === "player") Sim.cabinet.partnerRequests(S);
     for (const id of Object.keys(S.player.ties)) S.player.ties[id] = clamp(S.player.ties[id] - 1, 0, 100); // 11.7 毎月−1
@@ -253,5 +281,5 @@
     Sim.state.addTies(S, d.with, -30);
     S.log.push({ type: "dealBrokenByUs", party: d.with });
   }
-  Sim.deals = { evaluate, chanceText, negotiate, blocOf, sameBloc, offer, respond, monthly, onBillDone, breakByUs, makeDeal, importance };
+  Sim.deals = { evaluate, chanceText, negotiate, blocOf, sameBloc, offer, pactRequest, respond, monthly, onBillDone, breakByUs, makeDeal, importance };
 })();
