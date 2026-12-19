@@ -224,7 +224,7 @@
   const byId = id => LIST.find(a => a.id === id);
   // 公示段階の選挙協力は行動枠を使わない（28.5）
   const kokujiPact = (S, args) => !!(S.electionTurn && !S.electionTurn.done && S.electionTurn.phase === 0 && args &&
-    ((Array.isArray(args.items) && args.items.length && args.items.every(i => i.type === "pact")) || args.type === "pact"));
+    ((Array.isArray(args.items) && args.items.length && args.items.every(i => i.type === "pact" || i.type === "pactBasic")) || args.type === "pact" || args.type === "pactBasic"));
   // 使えない理由（なければ null）
   function lock(S, a, args) {
     if (!a) return "不明な行動";

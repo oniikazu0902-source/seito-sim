@@ -1358,3 +1358,56 @@ ok("持ちかけの結果・おすすめの数の位置・現職不可侵で選�
   assert.ok(they.includes(extra.id) && inc.theyDrop.every(id => they.includes(id)), "今まで選んだ区と現職不可侵の区が両方残る");
   assert.ok(!they.some(id => we.includes(id)) && we.includes(clash), "重なった区は現職不可侵の側になる");
 });
+ok("選挙協力の合意の段階と、譲る区数の判定（28.5）", () => {
+  const fs = require("fs"), path = require("path");
+  const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  assert.ok(sheets.includes("合意の段階") && sheets.includes("①基本合意を持ちかける") && sheets.includes("pactBasicGo"), "段階を画面に出す");
+  assert.ok(sheets.includes("ev.reasons"), "見込みに判定の理由を出す");
+  assert.ok(tabs.includes("基本合意済み（区の調整はまだ）"), "選挙タブに基本合意の状態を出す");
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const [, opp] = Sim.elections.bigTwo(S); S.player.ties[opp] = 60; Sim.campaign.autoPlace(S);
+  const list = Sim.campaign.pactDistricts(S, opp, "lower");
+  assert.ok(list.every(x => x.thSeatChance >= 0 && x.thSeatChance <= 1 && x.thSeatChanceIfWeDrop >= x.thSeatChance), "議席の期待値が出る");
+  const ev = o => Sim.deals.evaluate(S, opp, { type: "pact", house: "lower", ...o });
+  // 勝てない区でも、譲る区を増やすほど判定が上がる（以前は二択で0のままだった）
+  const yieldable = list.filter(x => !x.cannotDrop).map(x => x.id);
+  assert.ok(yieldable.length >= 4, "譲れる区がある");
+  assert.ok(ev({ theyDrop: [], weDrop: yieldable.slice(0, 4) }).score > ev({ theyDrop: [], weDrop: yieldable.slice(0, 1) }).score, "多く譲るほど受けてもらいやすい");
+  // 同じ区を求める提案でも、自党が多く譲る形のほうが判定が高い
+  const ask = [list.find(x => x.thWon)?.id || list[0].id];
+  const even = ev({ theyDrop: ask, weDrop: yieldable.filter(id => !ask.includes(id)).slice(0, 1) });
+  const generous = ev({ theyDrop: ask, weDrop: yieldable.filter(id => !ask.includes(id)).slice(0, 5) });
+  assert.ok(generous.score > even.score, "相手より多く譲ると判定が上がる");
+  assert.ok(generous.reasons.join("").includes("議席の期待値") && generous.reasons.join("").includes("多く譲る"), "理由に期待値と区数が出る");
+  // 協力関係が深いほど土台が上がる（30が下限で、それ以上が効く）
+  const before = ev({ theyDrop: ask, weDrop: yieldable.slice(0, 2) }).score;
+  S.player.ties[opp] = 100;
+  assert.ok(ev({ theyDrop: ask, weDrop: yieldable.slice(0, 2) }).score > before, "協力関係が深いほど受けてもらいやすい");
+  S.player.ties[opp] = 60;
+  // ①基本合意：区の損得なしで結べ、協定にはならず候補も外れない
+  const candBefore = S.player.candidateList.filter(c => c.district).length;
+  const basicEv = Sim.deals.evaluate(S, opp, { type: "pactBasic", house: "lower" });
+  assert.ok(basicEv.accept && basicEv.need < ev({ theyDrop: ask, weDrop: [] }).need, "基本合意は最終合意より低い線で受ける");
+  const finalBefore = ev({ theyDrop: ask, weDrop: yieldable.slice(0, 2) }).score;
+  const r = Sim.deals.negotiate(S, { type: "pactBasic", party: opp, house: "lower" });
+  assert.ok(r.ok && Sim.deals.pactBasic(S, opp, "lower"), "基本合意が残る");
+  assert.ok(!Sim.campaign.activePacts(S, false, "lower").length, "基本合意だけでは協定にならない");
+  assert.strictEqual(S.player.candidateList.filter(c => c.district).length, candBefore, "基本合意だけでは候補は外れない");
+  assert.ok(!Sim.deals.pactBasic(S, opp, "upper"), "基本合意は選挙ごとに別");
+  // ②区の調整は、基本合意がある分だけ判定が上がる
+  const finalAfter = ev({ theyDrop: ask, weDrop: yieldable.slice(0, 2) });
+  assert.ok(finalAfter.score - finalBefore >= .20 && finalAfter.score - finalBefore < .25, "基本合意で最終合意の判定が+0.20（好感度の分を含む）");
+  assert.ok(finalAfter.reasons.join("").includes("基本合意が済んでいる"), "理由に基本合意が出る");
+  // 反対側とは基本合意も結べない
+  const ruling = S.government.coalition.find(id => id !== "player");
+  S.player.ties[ruling] = 100;
+  assert.strictEqual(Sim.deals.negotiate(S, { type: "pactBasic", party: ruling, house: "lower" }).ok, false, "反対側とは基本合意も結べない");
+  assert.ok(!Sim.deals.pactBasic(S, ruling, "lower"), "反対側の基本合意は残らない");
+  // 共闘の基本合意は参加党すべてと結ぶ
+  const S2 = Sim.state.newGame("center", { seed: 7 });
+  const [a, b] = Sim.state.rivals(S2).filter(id => Sim.deals.sameBloc(S2, id) && !S2.parties[id].independent).sort((x, y) => S2.parties[y].lower - S2.parties[x].lower);
+  S2.player.ties[a] = 80; S2.player.ties[b] = 80; Sim.campaign.autoPlace(S2);
+  const jr = Sim.deals.negotiate(S2, { type: "pactBasic", party: a, house: "lower", jointParties: [a, b] });
+  assert.ok(jr.ok && Sim.deals.pactBasic(S2, a, "lower") && Sim.deals.pactBasic(S2, b, "lower"), "共闘の基本合意は参加党すべてと結ぶ");
+});

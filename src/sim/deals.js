@@ -12,6 +12,22 @@
   const blocOf = (S, id) => (S.government?.coalition.includes(id) || S.government?.outside?.includes(id)) ? "gov" : "opp";
   const sameBloc = (S, id) => blocOf(S, id) === blocOf(S, "player");
   const blocReason = "与党側と野党側のあいだでは選挙協力・共闘を結べない（同じ側同士が基本）";
+  // 28.5 合意の段階：①基本合意（選挙協力そのものへの合意）→②区の調整（最終合意）。
+  // 基本合意は区の損得なしで判定するので最終合意より受けてもらいやすく、あると最終合意の判定が上がる
+  const pactHouseOf = o => o?.house === "upper" ? "upper" : "lower";
+  const pactBasic = (S, id, house = "lower") => (S.player.pactBasics || []).find(x => x.party === id && pactHouseOf(x) === pactHouseOf({ house }) && x.until >= S.t) || null;
+  const pactUntil = (S, house) => house === "upper" ? (Sim.schedule.nextUpper(S, S.t) ?? S.t + 36) + 1 : Math.max(S.schedule.lowerElection, S.t) + 1;
+  function makePactBasic(S, id, house, incumbent) {
+    S.player.pactBasics = (S.player.pactBasics || []).filter(x => !(x.party === id && pactHouseOf(x) === house));
+    const rec = { party: id, house, madeAt: S.t, until: pactUntil(S, house) };
+    if (incumbent) rec.incumbent = true;
+    S.player.pactBasics.push(rec);
+    S.log.push({ type: "pactBasic", party: id, house, incumbent: !!incumbent });
+    return rec;
+  }
+  // 選挙協力の土台：路線・好感度に加え、協力関係（30が下限で、それより深いほど効く）・信用・国会対策委員長
+  const pactBase = (S, id, r) => (Sim.util.A2(r.axes, S.parties.player.axes) - .6) + F(S, r) * .3 + dealBias(S)
+    + .10 * Math.max(0, tiesOf(S, id) - 30) / 70 + .10 * (r.trustInUs - .5) + dacBonus(S);
 
   // 11.4 imp
   function importance(S, r, bill) {
@@ -46,20 +62,36 @@
         const cost = Math.max(0, Sim.votes.policyEval(S, pm, bud) - Sim.votes.policyEval(S, pm, alt));
         sc = gain - cost * 2 + .2 * F(S, pm) + dealBias(S) + .15 * tiesOf(S, pm.id) / 100 + dacBonus(S); break;
       }
+      case "pactBasic": {
+        // ①基本合意：区の損得はまだ決めない。協力そのものへの合意なので、最終合意より低い線で受ける
+        if (!sameBloc(S, id)) return { accept: false, score: -1, need, reasons: [blocReason] };
+        if (tiesOf(S, id) < 30) return { accept: false, score: -1, reasons: ["協力関係が30未満"] };
+        sc = pactBase(S, id, r); need = -.05;
+        reasons.push("路線の近さ・好感度・協力関係（区の損得はまだ決めない）");
+        if (offer.incumbent) { sc += .05; reasons.push("現職不可侵を前提にする"); }
+        break;
+      }
       case "pact": {
         if (!sameBloc(S, id)) return { accept: false, score: -1, need, reasons: [blocReason] };
         if (tiesOf(S, id) < 30) return { accept: false, score: -1, reasons: ["協力関係が30未満"] };
-        sc = (Sim.util.A2(r.axes, S.parties.player.axes) - .6) + F(S, r) * .3 + dealBias(S); reasons.push("路線の近さと好感度");
-        // 28.5 選んだ区の中身：相手が勝つ見込みの区で降ろすほど受けにくく、自党が勝つ見込みの区を譲るほど受けやすい
+        sc = pactBase(S, id, r); reasons.push("路線の近さ・好感度・協力関係");
+        // ①基本合意が済んでいれば、②区の調整はその続きとして受けてもらいやすい
+        if (pactBasic(S, id, offer.house)) { sc += .20; reasons.push("基本合意が済んでいる"); }
+        // 28.5 選んだ区の中身：相手の損得を議席の期待値で見積もる。
+        // 以前は「勝つ見込みの区かどうか」の二択だったため、勝てない区をいくつ譲っても相手の得が0で、
+        // 相手より多く譲っても判定が上がらなかった。期待値なら、惜しい区を譲るほど得が増え、
+        // 惜しい区で降りてもらうほど損が増える。区数の差そのもの（候補・組織を引く譲歩）も数える
         if (offer.theyDrop || offer.weDrop) {
           const info = Object.fromEntries(Sim.campaign.pactDistricts(S, id, offer.house).map(x => [x.id, x]));
-          const they = (offer.theyDrop || []).filter(k => info[k]), we = (offer.weDrop || []).filter(k => info[k]);
-          // 相手の損得を議席で見積もる：相手が降りる区で、相手が勝つ見込みだった分を失う。
-          // 自党が降りる区で、一本化すれば相手が勝てる分を得る（もともと勝つ区は増えない）
-          const lose = they.filter(k => info[k].thWon).length;
-          const gain = we.filter(k => !info[k].thWon && info[k].thWinsIfWeDrop).length;
-          sc += .15 * (gain - lose);
-          reasons.push(`相手の見込み：${gain}議席増え、${lose}議席失う`);
+          const they = [...new Set(offer.theyDrop || [])].filter(k => info[k]), we = [...new Set(offer.weDrop || [])].filter(k => info[k] && !they.includes(k));
+          const lose = they.reduce((a, k) => a + (info[k].thSeatChance ?? (info[k].thWon ? 1 : 0)), 0);
+          const gain = we.reduce((a, k) => a + Math.max(0, (info[k].thSeatChanceIfWeDrop ?? (info[k].thWinsIfWeDrop ? 1 : 0)) - (info[k].thSeatChance ?? (info[k].thWon ? 1 : 0))), 0);
+          const seatTerm = clamp(.18 * (gain - lose), -.6, .6);
+          sc += seatTerm;
+          reasons.push(`相手の議席の期待値：+${gain.toFixed(2)}／−${lose.toFixed(2)}`);
+          const net = we.length - they.length;
+          const countTerm = clamp(.04 * Math.sign(net) * Math.sqrt(Math.abs(net)), -.16, .16);
+          if (net) { sc += countTerm; reasons.push(net > 0 ? `自党が${net}区多く譲る` : `相手に${-net}区多く求めている`); }
           // 現職不可侵は選挙協力の慣行として、同じ区の組み合わせでも受けてもらいやすい
           if (offer.incumbent) { sc += .10; reasons.push("現職不可侵の要求"); }
           if (!they.length && !we.length) return { accept: false, score: -1, need, reasons: ["降ろす区を選んでいない"] };
@@ -86,11 +118,12 @@
     }
     if (o.joint) return negotiateJoint(S, o);
     const r = S.parties[o.party]; if (!r) return { ok: false, reason: "相手がいない" };
+    const pactFamily = o.type === "pact" || o.type === "pactBasic"; // ①基本合意も②区の調整も選挙協力の段階
     // 選挙ターンの公示段階（候補を確定する前）では、選挙協力だけ持ちかけられる。公示後は候補が確定しているので持ちかけられない
     if (S.electionTurn && !S.electionTurn.done) {
-      if (S.electionTurn.phase === 0 && o.type !== "pact") return { ok: false, reason: "公示段階では選挙協力だけ持ちかけられる" };
-      if (S.electionTurn.phase > 0 && o.type === "pact") return { ok: false, reason: "公示後は候補が確定しているので選挙協力は持ちかけられない" };
-      if (o.type === "pact" && o.house && !S.electionTurn.kinds.includes(o.house)) return { ok: false, reason: "その選挙は今回行われないので、選挙協力は持ちかけられない" };
+      if (S.electionTurn.phase === 0 && !pactFamily) return { ok: false, reason: "公示段階では選挙協力だけ持ちかけられる" };
+      if (S.electionTurn.phase > 0 && pactFamily) return { ok: false, reason: "公示後は候補が確定しているので選挙協力は持ちかけられない" };
+      if (pactFamily && o.house && !S.electionTurn.kinds.includes(o.house)) return { ok: false, reason: "その選挙は今回行われないので、選挙協力は持ちかけられない" };
     }
     // 議席0では賛否の表明だけ（0章）。票・会派・予算を動かす交渉はできない。
     // 連名の誘い（提出要件を満たす協力）と選挙協力は行える
@@ -100,7 +133,20 @@
     if (["support", "cosponsor", "amend"].includes(o.type) && !bill) return { ok: false, reason: "自党の法案がない" };
     if (o.type === "amend" && !o.changes) return { ok: false, reason: "修正の内容がない" };
     if (o.type === "budgetChange" && !S.budget?.bill) return { ok: false, reason: "審議中の予算がない" };
-    if (o.type === "pact" && !sameBloc(S, o.party)) return { ok: false, reason: blocReason };
+    if (pactFamily && !sameBloc(S, o.party)) return { ok: false, reason: blocReason };
+    // ①基本合意（共闘は参加党すべてと）。全党が受けたときだけ残し、区の調整はまだ決めない
+    if (o.type === "pactBasic") {
+      const house = pactHouseOf(o), ids = [...new Set(o.jointParties?.length ? o.jointParties : [o.party])];
+      if (ids.some(id => !S.parties[id])) return { ok: false, reason: "相手がいない" };
+      if (ids.some(id => !sameBloc(S, id))) return { ok: false, reason: blocReason };
+      if (ids.every(id => pactBasic(S, id, house))) return { ok: false, reason: "基本合意は済んでいる" };
+      const evs = ids.map(id => ({ id, ev: evaluate(S, id, { ...o, house }) }));
+      for (const { id, ev } of evs) S.log.push({ type: "negotiation", party: id, kind: "pactBasic", accepted: ev.accept });
+      const no = evs.filter(x => !x.ev.accept);
+      if (no.length) { for (const x of no) Sim.state.shiftFav(S.parties[x.id], -1); return { ok: false, reason: "相手が断った", ev: no[0].ev, evs }; }
+      for (const id of ids) { Sim.state.shiftFav(S.parties[id], 2); makePactBasic(S, id, house, !!o.incumbent); }
+      return { ok: true, ev: evs[0].ev, evs };
+    }
     const ev = evaluate(S, o.party, { ...o, bill, theirBill });
     S.log.push({ type: "negotiation", party: o.party, kind: o.type, accepted: ev.accept });
     if (!ev.accept) { Sim.state.shiftFav(r, -1); return { ok: false, reason: "相手が断った", ev }; }
@@ -283,5 +329,5 @@
     Sim.state.addTies(S, d.with, -30);
     S.log.push({ type: "dealBrokenByUs", party: d.with });
   }
-  Sim.deals = { evaluate, chanceText, negotiate, blocOf, sameBloc, offer, pactRequest, respond, monthly, onBillDone, breakByUs, makeDeal, importance };
+  Sim.deals = { evaluate, chanceText, negotiate, blocOf, sameBloc, pactBasic, offer, pactRequest, respond, monthly, onBillDone, breakByUs, makeDeal, importance };
 })();

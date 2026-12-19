@@ -171,6 +171,13 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
       const mySide = Sim.deals.blocOf(s, "player") === "gov" ? "与党側" : "野党側";
       fields += `<p class="note">選挙協力・共闘は、与党間・野党間の枠組みでやることが基本。自党は${mySide}なので、${mySide}の党とだけ結べる（閣外協力は与党側）。</p>`;
       const crossParties = (f.joint ? f.jointParties : [f.party]).filter(id => !Sim.deals.sameBloc(s, id));
+      // 28.5 合意の段階：①基本合意（協力そのもの）→②区の調整（最終合意）。
+      // 基本合意は区の損得なしで持ちかけられ、済んでいると区の調整が受けてもらいやすくなる
+      const stageParties = f.joint ? f.jointParties : [f.party];
+      const basicDone = stageParties.filter(id => Sim.deals.pactBasic(s, id, f.pactHouse));
+      const basicChance = stageParties.map(id => `${esc(sn(s, id))} ${Sim.deals.chanceText(Sim.deals.evaluate(s, id, { type: "pactBasic", house: f.pactHouse, incumbent: !!f.pactIncumbent }))}`).join("／");
+      const finalDone = stageParties.every(id => Sim.campaign.activePacts(s, false, f.pactHouse).some(pc => pc.party === id));
+      fields += `<div class="field"><b>合意の段階</b><p class="note">①基本合意：${basicDone.length === stageParties.length ? "済んでいる。②区の調整はその続きとして受けてもらいやすい。" : `${basicDone.length ? `${basicDone.map(id => esc(sn(s, id))).join("・")}とは済んでいる。` : "まだ。"}区の損得を決める前に、選挙協力そのものへ合意する（見込み：${basicChance}）。`}②区の調整：${finalDone ? "最終合意済み。下で区を選び直して持ちかけ直すこともできる。" : "下で区を選んで最終合意を持ちかける。"}</p>${basicDone.length === stageParties.length ? "" : `<button class="btn sm" data-act="pactBasicGo" ${crossParties.length ? "disabled" : ""}>①基本合意を持ちかける</button>`}</div>`;
       if (crossParties.length) {
         fields += `<p class="note warn-note">${crossParties.map(id => esc(sn(s, id))).join("・")}は反対側なので、選挙協力・共闘は結べない。同じ側の党を選ぶ。</p>`;
       } else if (f.joint) {
@@ -246,7 +253,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
       const dis = has("pact") && !Sim.deals.sameBloc(s, id) && (kokuji || (jointOn() && !(f.jointParties || []).includes(id)));
       return `<button class="neg-party ${id === f.party || (jointOn() && (f.jointParties || []).includes(id)) ? "on" : ""}" data-act="negParty" data-k="${id}" aria-pressed="${id === f.party || (jointOn() && (f.jointParties || []).includes(id))}" ${dis ? `disabled title="反対側なので選挙協力・共闘は結べない"` : ""} style="--pc:${UI.c.col(s, id)}"><b>${esc(sn(s, id))}</b><small>衆${q.lower}・参${q.upperA + q.upperB}・${side}</small><i title="好感度 ${fv}"><em style="width:${Math.max(0, Math.min(100, fv))}%"></em></i></button>`; }).join("");
     const typeList = types.map(([k, t, d]) => `<button class="neg-type ${has(k) ? "on" : ""}" data-act="negType" data-k="${k}" aria-pressed="${has(k)}"><span class="box">${has(k) ? "✓" : ""}</span><b>${t}</b><small>${d}</small></button>`).join("");
-    const chances = evs.map(({ t, ev, label }) => `<div class="row"><span>${esc(label || ALL.find(x => x[0] === t)[1])}</span><span><b>${Sim.deals.chanceText(ev)}</b></span></div>`).join("");
+    const chances = evs.map(({ t, ev, label }) => `<div class="row"><span>${esc(label || ALL.find(x => x[0] === t)[1])}${t === "pact" && ev.reasons?.length ? `<br><small class="note">${ev.reasons.map(esc).join("／")}</small>` : ""}</span><span><b>${Sim.deals.chanceText(ev)}</b></span></div>`).join("");
     const body = `<div class="neg">
       <section class="neg-col"><h3><span class="n">1</span>相手</h3><div class="neg-parties">${partyList}</div></section>
       <section class="neg-col"><h3><span class="n">2</span>持ちかける内容<small>（複数選べる）</small></h3><div class="neg-types">${typeList}</div>
@@ -470,6 +477,15 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     },
     sysGo() { const f = F(); UI.game.exec("systemBill", { _fromSheet: true, key: f.key, invite: f.inv }); V.sheet = null; UI.c.draw(); },
     negBack() { delete F().negResult; UI.c.draw(); },
+    // ①基本合意：区の選択（pactThey/pactWe/jointRun）は消さず、結果から条件に戻って②区の調整を続けられる
+    pactBasicGo() { const s = S(), f = F(), logLen = s.log.length;
+      UI.game.exec("negotiate", { _fromSheet: true, party: f.party, items: [{ type: "pactBasic", house: f.pactHouse, incumbent: !!f.pactIncumbent, ...(f.joint ? { jointParties: f.jointParties || [f.party] } : {}) }] });
+      const failed = V.dispatch?.tag === "できなかった";
+      const lines = failed ? [...V.dispatch.lines] : UI.text.lines(s, s.log.slice(logLen).filter(x => x.type !== "action"));
+      const agreed = s.log.slice(logLen).some(x => x.type === "pactBasic");
+      f.negResult = { ok: !failed && agreed, title: failed ? "持ちかけられなかった" : agreed ? "基本合意がまとまった" : "基本合意は断られた", lines: lines.length ? lines : ["結果は報告に出ている。"] };
+      if (s.electionTurn && !s.electionTurn.done) V.turnMsg = { tag: "持ちかけの結果", lines: f.negResult.lines };
+      UI.c.draw(); },
     negGo() { const s = S(), f = F(); const b = s.bills.find(x => x.id === f.bill);
       const items = (f.negTypes || [f.type || "trade"]).map(type => { const o = { type, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n, house: f.pactHouse, ...(type === "pact" ? (f.joint ? { joint: { parties: f.jointParties || [f.party], run: f.jointRun || {}, incumbent: !!f.pactIncumbent } } : { theyDrop: f.pactThey || [], weDrop: f.pactWe || [], incumbent: !!f.pactIncumbent }) : {}) };
         if (type === "amend" && b) o.changes = b.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps })); return o; });

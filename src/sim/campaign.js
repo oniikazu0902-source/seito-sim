@@ -310,7 +310,11 @@
       const sorted = [...d.candidates].sort((a, b) => b.votes - a.votes), n = d.seats || 1, valid = d.valid || sum(d.candidates.map(c => c.votes)) || 1;
       const rest = sorted.filter(c => c.party !== "player" && c.party !== party), line = rest[n - 1]?.votes || 0;
       const rk = c => sorted.indexOf(c) + 1, meRank = rk(me), thRank = rk(th);
+      // 議席の期待値（28.5 相手の判断）：当選ラインとの比から、当選しそうな度合いを0〜1で出す。
+      // 勝ち負けの二択にすると、勝てない区をいくつ譲っても相手の得が0になり、区数の譲歩が判定に効かない
+      const chance = v => line > 0 ? Math.pow(v / line, 3) / (1 + Math.pow(v / line, 3)) : (v > 0 ? .95 : 0);
       out.push({ id: d.id, me: me.name, th: th.name, meVotes: me.votes, thVotes: th.votes, meShare: me.votes / valid, thShare: th.votes / valid, meWon: !!me.won, thWon: !!th.won, cannotDrop, meIncumbent, thIncumbent, lockedPersons,
+        lineVotes: line, meSeatChance: chance(me.votes), thSeatChance: chance(th.votes), thSeatChanceIfWeDrop: chance(th.votes + me.votes * .7), meSeatChanceIfTheyDrop: chance(me.votes + th.votes * .7),
         // 定数と見込みの順位。両党とも定数以内なら、一本化しなくても両方当選しそう
         seats: n, meRank, thRank, safe: meRank <= n && thRank <= n,
         // 一本化したときに勝てるか（降りた側の票の7割が移るとして、ほかの党の当選ラインを超えるか）
