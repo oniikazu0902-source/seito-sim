@@ -1146,3 +1146,16 @@ ok("選挙タブは衆院選・参院選・補欠選挙の3つ（23.13）", () =
   assert.ok(!placement.includes("byeVacancies") && !placement.includes("補欠選挙"), "衆院選の配置の中に補欠選挙を入れない");
   assert.ok(tabs.includes("空席はない"), "空席がないときも補欠選挙タブで表示する");
 });
+ok("選挙協力の区を選ぶ（28.5）", () => {
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const [, opp] = Sim.elections.bigTwo(S); S.player.ties[opp] = 60; Sim.campaign.autoPlace(S);
+  const sg = Sim.campaign.suggestPact(S, opp, 3, "lower");
+  assert.ok(sg.theyDrop.length && sg.weDrop.length, "おすすめの組み合わせが出る");
+  const pick = { theyDrop: sg.theyDrop.slice(0, 1), weDrop: sg.weDrop.slice(0, 2) };
+  const pc = Sim.campaign.makePact(S, opp, 3, "lower", pick);
+  assert.deepStrictEqual(pc.theyDrop, pick.theyDrop, "選んだ区のとおりに相手が降りる");
+  assert.deepStrictEqual(pc.weDrop, pick.weDrop, "選んだ区のとおりに自党が降りる");
+  const ev = o => Sim.deals.evaluate(S, opp, { type: "pact", house: "lower", ...o }).score;
+  const all = Sim.campaign.pactDistricts(S, opp, "lower").map(x => x.id);
+  assert.ok(ev({ theyDrop: all, weDrop: [] }) < ev({ theyDrop: sg.theyDrop, weDrop: sg.weDrop }), "求める区が多いほど受けにくい");
+});
