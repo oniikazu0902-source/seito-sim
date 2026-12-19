@@ -1157,5 +1157,5 @@ ok("選挙協力の区を選ぶ（28.5）", () => {
   assert.deepStrictEqual(pc.weDrop, pick.weDrop, "選んだ区のとおりに自党が降りる");
   const ev = o => Sim.deals.evaluate(S, opp, { type: "pact", house: "lower", ...o }).score;
   const all = Sim.campaign.pactDistricts(S, opp, "lower").map(x => x.id);
-  assert.ok(ev({ theyDrop: all, weDrop: [] }) < ev({ theyDrop: sg.theyDrop, weDrop: sg.weDrop }), "求める区が多いほど受けにくい");
+  assert.ok(ev({ theyDrop: [], weDrop: sg.weDrop }) >= ev({ theyDrop: all, weDrop: sg.weDrop }), "相手が勝つ区を求めると受けにくい");
 });

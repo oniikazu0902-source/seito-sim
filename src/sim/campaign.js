@@ -301,7 +301,12 @@
       const me = mes.reduce((a, b) => b.votes > a.votes ? b : a), th = ths.reduce((a, b) => b.votes > a.votes ? b : a);
       // 現職の選挙区と、選挙区に固定した候補の区は、自党が降りる区に選べない
       const cannotDrop = mes.some(c => incumbents.has(c.personId) || (house === "upper" ? locksOf(personById(S, c.personId)).upperDistrict : locksOf(personById(S, c.personId)).district));
-      out.push({ id: d.id, me: me.name, th: th.name, meVotes: me.votes, thVotes: th.votes, meWon: !!me.won, thWon: !!th.won, cannotDrop });
+      // 当選ライン（定数番目の得票）と、自党・相手を除いた最も強い候補。協力の損得の見積もりに使う
+      const sorted = [...d.candidates].sort((a, b) => b.votes - a.votes), n = d.seats || 1, valid = d.valid || sum(d.candidates.map(c => c.votes)) || 1;
+      const rest = sorted.filter(c => c.party !== "player" && c.party !== party), line = rest[n - 1]?.votes || 0;
+      out.push({ id: d.id, me: me.name, th: th.name, meVotes: me.votes, thVotes: th.votes, meShare: me.votes / valid, thShare: th.votes / valid, meWon: !!me.won, thWon: !!th.won, cannotDrop,
+        // 一本化したときに勝てるか（降りた側の票の7割が移るとして、ほかの党の当選ラインを超えるか）
+        thWinsIfWeDrop: th.votes + me.votes * .7 > line, meWinsIfTheyDrop: me.votes + th.votes * .7 > line });
     }
     return out;
   }
