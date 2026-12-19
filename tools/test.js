@@ -1659,3 +1659,40 @@ ok("看板政策の発表で基盤と支持率が反応する（4.8、5章）", 
   const sheets = fs.readFileSync(path.join(__dirname, "..", "src/ui/sheets.js"), "utf8");
   assert.ok(sheets.includes("policyPreview") && sheets.includes("上げる：支持率+"), "政策の選択肢に反応の見込みが出る");
 });
+ok("発信を続けても支持率が下がり続けない（5章）：均衡に組織が入り、下向きの戻りは緩やか", () => {
+  // 中盤の形：支持率9%、信頼40、注目25。均衡は支持率より低い
+  const mid = S => { S.parties.player.support = 9; S.player.trust = 40; S.player.attention = 25; S.player.funds = 10000000; };
+  const S0 = Sim.state.newGame("minsha", { seed: 1, difficulty: "hard" }); mid(S0);
+  const eq0 = Sim.month.equilibrium(S0);
+  assert.ok(eq0.eq < 9, `均衡は支持率より低い eq=${eq0.eq.toFixed(2)}`);
+  assert.ok(eq0.drift > -0.12, `下向きの自然な動きは月-0.12ptより緩やか drift=${eq0.drift.toFixed(3)}`);
+  // 組織を育てると均衡が上がる（支部・地方組織・基盤）
+  const S1 = Sim.state.newGame("minsha", { seed: 1, difficulty: "hard" }); mid(S1);
+  S1.player.branches = 40; S1.parties.player.local.localPower = 50;
+  for (const b of Sim.supporters.held(S1)) b.value = 80;
+  const eq1 = Sim.month.equilibrium(S1);
+  assert.ok(eq1.parts.org > 1.5 && eq1.eq > eq0.eq + 1.5, `組織で均衡が上がる org=${eq1.parts.org.toFixed(2)} eq ${eq0.eq.toFixed(2)}->${eq1.eq.toFixed(2)}`);
+  // 毎月SNSと街頭演説を続けると、12か月で支持率が下がらずに上がる（種の平均）
+  const run = (actions, org) => {
+    let total = 0; const N = 30;
+    for (let seed = 1; seed <= N; seed++) {
+      const S = Sim.state.newGame("minsha", { seed, difficulty: "hard" }); mid(S);
+      if (org) { S.player.branches = 40; S.parties.player.local.localPower = 50; }
+      for (let m = 0; m < 12; m++) {
+        S.ap = 2;
+        for (const a of actions) Sim.actions.execute(S, a);
+        S.player.attention = Math.max(0, Math.min(100, S.player.attention - 3));
+        for (const k of Object.keys(S.player.segBonus)) S.player.segBonus[k] *= .9;
+        Sim.supporters.monthly(S);
+        Sim.month.playerSupport(S);
+        S.t++;
+      }
+      total += S.parties.player.support;
+    }
+    return total / N;
+  };
+  const nothing = run([], false), voice = run(["sns", "speech"], false), voiceOrg = run(["sns", "speech"], true);
+  assert.ok(nothing < 9, `何もしないと均衡へ戻る nothing=${nothing.toFixed(2)}`);
+  assert.ok(voice > 9, `発信を続ければ支持率は上がる voice=${voice.toFixed(2)}`);
+  assert.ok(voiceOrg > voice + .5, `組織があるとさらに上がる voiceOrg=${voiceOrg.toFixed(2)}`);
+});

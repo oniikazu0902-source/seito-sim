@@ -45,7 +45,9 @@
     const govs = Object.entries(s.governors).filter(([, l]) => l.includes("player")).map(([p]) => p);
     const rank = Sim.state.alive(s).filter(id => !s.parties[id].independent).sort((a, b) => s.parties[b].support - s.parties[a].support);
     const maxS = s.parties[rank[0]].support;
-    return `<div class="sec"><div class="sec-h"><h2>支持率の推移</h2><span class="meta">月ごと</span></div>${line(hist.length ? hist : [me.support], { label: "支持率" })}</div>
+    const eqInfo = Sim.month.equilibrium(s), sg = v => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
+    return `<div class="sec"><div class="sec-h"><h2>支持率の推移</h2><span class="meta">月ごと</span></div>${line(hist.length ? hist : [me.support], { label: "支持率" })}
+     <p class="note">支持率の均衡は${eqInfo.eq.toFixed(1)}%で、自然な動きは毎月${sg(eqInfo.drift)}pt（内訳：基準${eqInfo.parts.base.toFixed(1)}、年代への届き方${sg(eqInfo.parts.fit)}、信頼${sg(eqInfo.parts.trust)}、注目${sg(eqInfo.parts.attention)}、組織${sg(eqInfo.parts.org)}）。発信で上げた分は均衡へ戻ろうとする。支部・地方組織・基盤を育て、信頼と注目を保つと均衡が上がる。</p></div>
      <div class="grid2 sec"><div><div class="sec-h"><h2>政党支持率</h2></div><div class="rank">${rank.map((id, i) => `<div class="r ${id === "player" ? "me" : ""}"><em>${i + 1}</em><span>${esc(sn(s, id))}</span><div class="meter"><i style="width:${pct(s.parties[id].support, maxS)}%;${id === "player" ? "" : `background:${col(s, id)}`}"></i></div><b>${s.parties[id].support.toFixed(1)}%</b></div>`).join("")}</div></div>
       <div><div class="sec-h"><h2>年代ごとの近さ</h2><span class="meta">活動の傾向 ${Math.round(P.style)}（${P.style >= 60 ? "SNS型" : P.style <= 40 ? "地域型" : "中間"}）</span></div>${segs}
       <div class="sec-h" style="margin-top:14px"><h2>基盤</h2><span class="meta">動員力 ${Math.round(Sim.supporters.mobilization(s))}</span></div>${Sim.supporters.held(s).length ? Sim.supporters.held(s).map(b => { const d = Sim.supporters.defOf(b.id); return `<div class="seg"><span>${esc(d.name)}</span><div class="meter me"><i style="width:${Sim.util.clamp(b.value, 0, 100)}%"></i></div><b>${Math.round(b.value)}</b><small>動員力×${d.mob}。${esc(d.desc)}</small></div>`; }).join("") : `<p class="note">基盤はない。行動「新しい基盤へ近づく」で作れる（2つまで）。</p>`}</div></div>
