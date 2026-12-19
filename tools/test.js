@@ -1585,3 +1585,35 @@ ok("不祥事の対処は離党だけではない（26.6）", () => {
     Sim.people.respondScandal(S, { role: "member", personId: m.id }, false);
     assert.ok(S.player.legislators.includes(m) && S.player.trust === trust - 2, "false は静観"); }
 });
+ok("支持率を上げる道は全国行脚だけではない（5章、18.2）", () => {
+  const fs = require("fs"), path = require("path");
+  assert.ok(!Sim.actions.byId("sovereignty"), "主権と移民を訴えるはない");
+  assert.ok(!("sovereignty" in Sim.actions.FX), "効果の表示にも残っていない");
+  const spec = fs.readFileSync(path.join(__dirname, "..", "docs", "spec.md"), "utf8");
+  assert.ok(!spec.includes("主権と移民を訴える"), "仕様書にも残っていない");
+  // 行動ごとの支持率の伸びを、種を変えて平均で測る（逓減込み）
+  const avgGain = (id, argsOf) => {
+    let sum = 0; const N = 200;
+    for (let seed = 1; seed <= N; seed++) {
+      const S = Sim.state.newGame("center", { seed });
+      S.player.funds = 1000000; S.ap = 99;
+      const before = S.parties.player.support;
+      const r = Sim.actions.execute(S, id, argsOf ? argsOf(S) : {});
+      assert.ok(r.ok, `${id} が行える: ${r.reason || ""}`);
+      sum += S.parties.player.support - before;
+    }
+    return sum / N;
+  };
+  const speech = avgGain("speech"), sns = avgGain("sns"), tour = avgGain("tour"), rally = avgGain("rally");
+  const branch = avgGain("branch", S => ({ pref: Sim.stronghold.suggestPref(S) }));
+  const base = avgGain("base:localOrg");
+  assert.ok(speech > .05 && sns > speech, `街頭とネットでも支持率が上がる speech=${speech.toFixed(3)} sns=${sns.toFixed(3)}`);
+  assert.ok(tour < sns && tour < rally, `全国行脚の支持率の伸びはネット・動員を上回らない tour=${tour.toFixed(3)} sns=${sns.toFixed(3)} rally=${rally.toFixed(3)}`);
+  assert.ok(branch > 0 && base > 0, `支部と基盤の道でも支持率が上がる branch=${branch.toFixed(3)} base=${base.toFixed(3)}`);
+  // 支部は全国行脚を通らず、県を選んで直接増やせる
+  const S = Sim.state.newGame("center", { seed: 1 });
+  S.player.funds = 1000000; S.ap = 99;
+  const branches = Sim.stronghold.totalBranches(S), pref = Sim.stronghold.suggestPref(S);
+  assert.ok(Sim.actions.execute(S, "branch", { pref }).ok);
+  assert.strictEqual(Sim.stronghold.totalBranches(S), branches + 1, "選んだ県に支部が増える");
+});
