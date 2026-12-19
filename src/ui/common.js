@@ -24,6 +24,11 @@
     return `<span class="seat-badge ${type}" title="${label}">${label}</span>`;
   };
   // 28.3 ロックは鍵マークで出す。候補者リストと選挙協力の区選びで同じ印を使う（閉じた鍵＝固定中、開いた鍵＝未固定）
+  // 色付きの顔（交渉の見込みと能力で同じ印を使う）。0ピンク・1オレンジ・2黄色・3青・4紫
+  const faceSVG = (level, label = "") => { const c = ["#ff69a0", "#ff963c", "#f5c83c", "#5a96eb", "#9678c8"][level]; const mouth = ["M7 14 Q12 19 17 14", "M7 14 Q12 19 17 14", "M8 16 L16 16", "M7 18 Q12 13 17 18", "M8 17 Q10 15 12 17 Q14 19 16 17"][level]; return `<svg width="22" height="22" viewBox="0 0 24 24" style="vertical-align:-5px" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><circle cx="12" cy="12" r="11" fill="${c}"/><circle cx="8.5" cy="10" r="1.6" fill="#462d28"/><circle cx="15.5" cy="10" r="1.6" fill="#462d28"/><path d="${mouth}" stroke="#462d28" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`; };
+  // 26.2 能力は全員、色付きの顔で出す（ピンク高い・黄色ふつう・青低い）。数字は出さない
+  const abilityFace = (m, k) => { const lv = Sim.people.shownAbilityLevel(m, k); return faceSVG([0, 2, 3][lv], ["高い", "ふつう", "低い"][lv]); };
+  const abilityFaceValue = v => { const lv = Sim.people.abilityLevel(v ?? 5); return faceSVG([0, 2, 3][lv], ["高い", "ふつう", "低い"][lv]); };
   const lockIcon = on => `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 11V8a5 5 0 0 1 ${on ? "10 0v3" : "9.9-1.6"}"/><rect x="5" y="11" width="14" height="9" rx="1.5" fill="${on ? "currentColor" : "none"}"/></svg>`;
   // 23章 標準のリスト選択（<select>）は使わず、自前のドロップダウンで選ぶ。
   // 値は hidden input に持ち、選ぶと change を流すので、受け側は今までどおり data-f / data-in で読める。
@@ -31,15 +36,16 @@
   // 最初から描くと画面が固まるため、閉じているあいだは一覧を空にしておく
   const cselOpts = new Map(); let cselSeq = 0;
   const csel = (attrs, opts, cur) => {
-    const o = opts.map(([v, t]) => [String(v), String(t)]);
-    const sel = o.find(([v]) => v === String(cur ?? "")) || o[0] || ["", ""];
+    // 候補は [値, 文字, HTML] で渡せる。HTMLは色付きの顔のような印だけに使い、名前などは渡す側で esc する
+    const o = opts.map(([v, t, h]) => [String(v), String(t), h || null]);
+    const sel = o.find(([v]) => v === String(cur ?? "")) || o[0] || ["", "", null];
     const id = ++cselSeq; cselOpts.set(id, o);
-    return `<span class="csel"><button type="button" class="csel-btn" data-csel aria-haspopup="listbox" aria-expanded="false"><span class="csel-val">${esc(sel[1])}</span><span class="csel-arrow" aria-hidden="true">▾</span></button><input type="hidden" ${attrs} value="${esc(sel[0])}"><span class="csel-list" role="listbox" data-csel-id="${id}" hidden></span></span>`;
+    return `<span class="csel"><button type="button" class="csel-btn" data-csel aria-haspopup="listbox" aria-expanded="false"><span class="csel-val">${sel[2] ?? esc(sel[1])}</span><span class="csel-arrow" aria-hidden="true">▾</span></button><input type="hidden" ${attrs} value="${esc(sel[0])}"><span class="csel-list" role="listbox" data-csel-id="${id}" hidden></span></span>`;
   };
   const fillCsel = list => {
     if (!list || list.childElementCount) return;
     const cur = list.closest(".csel")?.querySelector("input[type=hidden]")?.value ?? "";
-    list.innerHTML = (cselOpts.get(+list.dataset.cselId) || []).map(([v, t]) => `<button type="button" class="csel-opt" role="option" data-v="${esc(v)}" aria-selected="${v === cur}">${esc(t)}</button>`).join("");
+    list.innerHTML = (cselOpts.get(+list.dataset.cselId) || []).map(([v, t, h]) => `<button type="button" class="csel-opt" role="option" data-v="${esc(v)}" aria-selected="${v === cur}">${h ?? esc(t)}</button>`).join("");
   };
   // 複数選択はドロップダウンにせず、チェックボックスのリストで出す
   const cselMulti = (name, opts, cur) => `<div class="optlist csel-multi">${opts.map(([v, t]) => `<label class="opt"><input type="checkbox" data-f="${name}" value="${esc(v)}" ${(cur || []).map(String).includes(String(v)) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div>`;
@@ -89,6 +95,6 @@
     V.enter = false;
   }
   function bump() { V.version++; if (S) Sim.cache.touch(S); }
-  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, seatBadge, lockIcon, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
+  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, seatBadge, faceSVG, abilityFace, abilityFaceValue, lockIcon, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
   UI.money = money;
 })();

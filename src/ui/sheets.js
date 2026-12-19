@@ -1,9 +1,8 @@
 "use strict";
-const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c8"][level];const mouth=["M7 14 Q12 19 17 14","M7 14 Q12 19 17 14","M8 16 L16 16","M7 18 Q12 13 17 18","M8 17 Q10 15 12 17 Q14 19 16 17"][level];return `<svg width="22" height="22" viewBox="0 0 24 24" style="vertical-align:-5px"><circle cx="12" cy="12" r="11" fill="${c}"/><circle cx="8.5" cy="10" r="1.6" fill="#462d28"/><circle cx="15.5" cy="10" r="1.6" fill="#462d28"/><path d="${mouth}" stroke="#462d28" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`;};
 
 // 重ねて開く画面：法案作成（23.6）、交渉（23.5）、予算（23.7）、連立交渉（23.8, 23.14）、組閣（23.12）、人事（23.11）、地方（23.10）、決算（23.9）
 (() => {
-  const { esc, fmt, money, V, H, sn, leverText, AXES, lockIcon } = UI.c;
+  const { esc, fmt, money, V, H, sn, leverText, AXES, faceSVG, abilityFace, abilityFaceValue, lockIcon } = UI.c;
   const S = () => UI.c.S;
   const sel = (name, opts, cur, extra = "") => extra.includes("multiple") ? UI.c.cselMulti(name, opts, cur) : UI.c.csel(`data-f="${name}"`, opts, cur);
   const F = () => V.sheet.f = V.sheet.f || {};
@@ -351,11 +350,11 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     const mine = s.player.legislators.filter(m => !Object.values(s.player.officers).includes(m.id));
     const optsFor = post => {
       const o = [["", "空席"]];
-      for (const m of mine) o.push([`m:${m.id}`, `自党 ${m.name}（政策${Sim.people.shownAbility(m, "policy")}・答弁${Sim.people.shownAbility(m, "debate")}・${m.specialty}${m.checked ? `・リスク${m.risk >= .2 ? "高" : m.risk >= .1 ? "中" : "低"}` : ""}）`]);
+      for (const m of mine) o.push([`m:${m.id}`, `自党 ${m.name}（${m.specialty}）`, `自党 ${esc(m.name)}（政策${abilityFace(m, "policy")}・答弁${abilityFace(m, "debate")}・${esc(m.specialty)}${m.checked ? `・リスク${m.risk >= .2 ? "高" : m.risk >= .1 ? "中" : "低"}` : ""}）`]);
       // 連立相手の候補は、自党が首相で相手のポストも割り当てるときだけ出す（26.5）。
       // 他党が首相のときは自党のポストなので、自党議員だけを出す（古い保存の候補も出さない）
-      if (g.pm === "player") for (const [pid, list] of Object.entries(d.nominees)) for (const p of list) o.push([`p:${pid}:${p.id}`, `${sn(s, pid)} ${p.name}（政策${p.policy}・答弁${p.debate}・${p.specialty}）`]);
-      if (g.pm === "player") for (const p of d.civilians) o.push([`c:${p.id}`, `民間 ${p.name}（政策${p.policy}・答弁${p.debate}・${p.specialty}${p.checked ? `・リスク${p.risk >= .2 ? "高" : p.risk >= .1 ? "中" : "低"}` : ""}）`]);
+      if (g.pm === "player") for (const [pid, list] of Object.entries(d.nominees)) for (const p of list) o.push([`p:${pid}:${p.id}`, `${sn(s, pid)} ${p.name}（${p.specialty}）`, `${esc(sn(s, pid))} ${esc(p.name)}（政策${abilityFaceValue(p.policy)}・答弁${abilityFaceValue(p.debate)}・${esc(p.specialty)}）`]);
+      if (g.pm === "player") for (const p of d.civilians) o.push([`c:${p.id}`, `民間 ${p.name}（${p.specialty}）`, `民間 ${esc(p.name)}（政策${abilityFaceValue(p.policy)}・答弁${abilityFaceValue(p.debate)}・${esc(p.specialty)}${p.checked ? `・リスク${p.risk >= .2 ? "高" : p.risk >= .1 ? "中" : "低"}` : ""}）`]);
       void post; return o;
     };
     const val = x => !x ? "" : x.memberId ? `m:${x.memberId}` : x.party === "civilian" ? `c:${x.profileId}` : `p:${x.party}:${x.profileId}`;
@@ -372,12 +371,12 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
   function personnel() {
     const s = S(), f = F(); f.plan = f.plan || { ...s.player.officers };
     const L = s.player.legislators;
-    const rows = Object.entries(Sim.people.OFFICERS).map(([k, o]) => { const cur = f.plan[k]; const m = L.find(x => x.id === cur); return `<tr><td>${o.name}<br><small class="mut">${o.uses.map(u => ({ coord: "調整", campaign: "選挙", policy: "政策", popularity: "人気" })[u]).join("・")}</small></td><td>${sel("off-" + k, [["", "空席"], ...(k === "uc" ? L.filter(x => x.house === "upper") : L).map(x => [x.id, `${x.name}（${x.house === "upper" ? "参" : "衆"}${x.terms}回・政${Sim.people.shownAbility(x, "policy")}・調${Sim.people.shownAbility(x, "coord")}・選${Sim.people.shownAbility(x, "campaign")}・人気${x.popularity}${Sim.people.heavies(s).includes(x) ? "・実力者" : ""}）`])], cur || "")}</td><td>${m ? effectText(k, m) : "—"}</td></tr>`; }).join("");
+    const rows = Object.entries(Sim.people.OFFICERS).map(([k, o]) => { const cur = f.plan[k]; const m = L.find(x => x.id === cur); return `<tr><td>${o.name}<br><small class="mut">${o.uses.map(u => ({ coord: "調整", campaign: "選挙", policy: "政策", popularity: "人気" })[u]).join("・")}</small></td><td>${sel("off-" + k, [["", "空席"], ...(k === "uc" ? L.filter(x => x.house === "upper") : L).map(x => [x.id, `${x.name}（${x.house === "upper" ? "参" : "衆"}${x.terms}回・人気${x.popularity}）`, `${esc(x.name)}（${x.house === "upper" ? "参" : "衆"}${x.terms}回・政${abilityFace(x, "policy")}・調${abilityFace(x, "coord")}・選${abilityFace(x, "campaign")}・人気${x.popularity}${Sim.people.heavies(s).includes(x) ? "・実力者" : ""}）`])], cur || "")}</td><td>${m ? effectText(k, m) : "—"}</td></tr>`; }).join("");
     const changed = Object.keys(Sim.people.OFFICERS).some(k => (f.plan[k] || null) !== (s.player.officers[k] || null));
     const why = Sim.actions.lock(s, Sim.actions.byId("officers"));
     const heavyOut = Sim.people.heavies(s).filter(m => !m.post && !Object.values(f.plan).includes(m.id));
     const body = `<p>結束 ${Math.round(s.player.cohesion)}。${heavyOut.length ? `役職のない実力者：${heavyOut.map(m => esc(m.name)).join("、")}（1人につき毎月−0.5）。` : ""}</p><table class="ptable"><tbody>${rows}</tbody></table>
-     <p class="note">能力は A（8以上）・B（5〜7）・C（4以下）で表示され、1段階ずれていることがある。役職を6か月務めると正確な値がわかる。</p>`;
+     <p class="note">能力は全員、色付きの顔で表示される（${abilityFaceValue(9)}高い・${abilityFaceValue(6)}ふつう・${abilityFaceValue(3)}低い）。確かに分かっていない人は1段階ずれていることがある。</p>`;
     return shell("党役員人事", body, `<button class="btn primary" data-act="offGo" ${!changed || why ? "disabled" : ""}>決める（枠を使わない）</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
   }
   function effectText(k, m) {

@@ -47,13 +47,11 @@
     return p;
   }
   const ability = (m, k) => k === "popularity" ? (m.popularity || 0) / 10 : (m[k] ?? 5);
-  // 確かに分かっていない人の能力は顔で出す（😊高い・😐ふつう・😖低い）。
-  // 分かっている人は正確な数字（1〜10）。古い保存データの A・B・C も顔に直して出す
-  const shownAbility = (m, k) => {
-    if (m.revealed) return String(m[k]);
-    const v = { A: 9, B: 6, C: 3 }[m.shown?.[k]] ?? m.shown?.[k] ?? 6;
-    return v >= 8 ? "😊" : v >= 5 ? "😐" : "😖";
-  };
+  // 能力は全員、色付きの顔で出す（0高い・1ふつう・2低い）。数字では出さない。
+  // 分かっている人は実際の値、分かっていない人は見えている目安を3段階にする。
+  // 古い保存データの A・B・C も同じ段階に直す
+  const abilityLevel = v => v >= 8 ? 0 : v >= 5 ? 1 : 2;
+  const shownAbilityLevel = (m, k) => abilityLevel(m.revealed ? (m[k] ?? 5) : ({ A: 9, B: 6, C: 3 }[m.shown?.[k]] ?? m.shown?.[k] ?? 6));
 
   function addLegislator(S, o) {
     const m = makePerson(S, { avg: o.avg ?? 5, ...o });
@@ -327,5 +325,5 @@
       }
     }
   }
-  Sim.people = { OFFICERS, SPECIALTIES, makePerson, ability, shownAbility, addLegislator, initLegislators, syncCount, officer, canHold, setOfficers, autoOfficers, heavies, monthly, defectors, defectParty, respondScandal, scandalActions, allPeople };
+  Sim.people = { OFFICERS, SPECIALTIES, makePerson, ability, abilityLevel, shownAbilityLevel, addLegislator, initLegislators, syncCount, officer, canHold, setOfficers, autoOfficers, heavies, monthly, defectors, defectParty, respondScandal, scandalActions, allPeople };
 })();
