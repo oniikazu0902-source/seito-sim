@@ -58,7 +58,7 @@
       trust: preset.trust, attention: 20, bases: Sim.supporters.initialBases(axes, preset, opts.bases),
       members: 2400, funds: sc.funds[mode],
       loan: 0, branches: 3, acceptCorporate: false, thinkTank: false, surveyUntil: null,
-      segBonus: {}, cohesion: 70, gravity: 55, localApplications: [], legislators: [], officers: {}, candidateList: [], placement: {}, prList: {}, pacts: [],
+      segBonus: {}, cohesion: 70, gravity: 55, localApplications: [], legislators: [], officers: {}, candidateList: [], placement: {}, prList: {}, pacts: [], pactDrafts: {},
       ties: {}, transparency: false, transparencyAt: null, actionHistory: {}, mobilizedFor: null, lastTrainingAt: null, manifestoAt: null, lastCelebrityAt: null,
       adLog: [], localPlan: null, governorPlans: {}, income: {}, expense: {}, financeLog: [], history: [preset.support],
     };

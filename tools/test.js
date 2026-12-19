@@ -1272,6 +1272,29 @@ ok("現職不可侵を要求する／ロックをその場で解除する（28.5
   assert.ok(incDistrict.cannotDrop && !incDistrict.lockedPersons.length, "現職の区はロックと分けて出す");
 });
 
+ok("選挙協力の設定は再度申請するときに残る（28.5）", () => {
+  const fs = require("fs"), path = require("path");
+  const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
+  assert.ok(sheets.includes("pactDrafts") && sheets.includes("savePactDraft") && sheets.includes("前回の設定をそのまま出している"), "設定を残して前回の設定を出す");
+  assert.ok(sheets.includes("pairDraftKey") && sheets.includes("jointDraftKey"), "相手と選挙ごと・共闘の組み合わせごとに残す");
+  // 持ちかける直前に保存する（断られても同じ設定で再度申請できる）
+  const negGo = sheets.slice(sheets.indexOf("negGo()"));
+  assert.ok(negGo.indexOf("savePactDraft(f)") >= 0 && negGo.indexOf("savePactDraft(f)") < negGo.indexOf('UI.game.exec("negotiate"'), "持ちかける前に設定を残す");
+  // 区を直す操作でも保存する
+  for (const h of ["pactToggle", "pactSuggest", "pactIncumbent", "pactClear", "jointPick", "jointSuggest", "jointIncumbent", "jointClear"])
+    assert.ok(sheets.slice(sheets.indexOf(h + "("), sheets.indexOf(h + "(") + 400).includes("savePactDraft(f)"), h + " で設定を残す");
+  // 保存データに残り、読み直しても消えない。古い保存データ（項目なし）でも開ける
+  const S = Sim.state.newGame("center", { seed: 7 });
+  assert.strictEqual(Object.keys(S.player.pactDrafts).length, 0, "初めは空");
+  const [, opp] = Sim.elections.bigTwo(S);
+  S.player.pactDrafts = { last: { party: opp, house: "lower", joint: false, jointParties: [opp], n: 10, negTypes: ["pact"] },
+    ["pair:" + opp + ":lower"]: { party: opp, house: "lower", theyDrop: ["北海道"], weDrop: ["福島県"], incumbent: true, n: 10 } };
+  const back = Sim.state.deserialize(Sim.state.serialize(S));
+  assert.strictEqual(JSON.stringify(back.player.pactDrafts), JSON.stringify(S.player.pactDrafts), "保存して読み直しても設定が残る");
+  const old = JSON.parse(Sim.state.serialize(S)); delete old.state.player.pactDrafts;
+  assert.ok(Sim.state.deserialize(JSON.stringify(old)), "項目のない古い保存データも読める");
+});
+
 ok("共闘・選挙協力は与党間・野党間の枠組み（28.5）", () => {
   const S = Sim.state.newGame("center", { seed: 7 });
   for (const id of Sim.state.rivals(S)) S.player.ties[id] = 100;
