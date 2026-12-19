@@ -692,6 +692,8 @@ details.dres summary{cursor:pointer}
 .pact-pick{grid-column:1/-1;margin-top:6px}
 .pact-suggest{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
 .pact-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--paper-hi);border:1.5px solid var(--ink);padding:7px 10px}
+.pact-chance{font-size:12.5px}.pact-chance small{margin-left:4px}
+.lock-mark{display:inline-flex;align-items:center;gap:2px;color:var(--me);font-weight:700;vertical-align:middle}.lock-mark svg{flex:none}
 .pact-filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .pact-filter{font:inherit;font-size:12.5px;border:1.5px solid var(--ink);background:var(--paper-hi);color:var(--ink);padding:4px 10px;cursor:pointer}
 .pact-filter.on{background:var(--ink);color:var(--paper);font-weight:700}

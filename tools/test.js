@@ -1197,14 +1197,14 @@ ok("選挙協力の区選びは1区1行（28.5）", () => {
   assert.ok(sheets.includes("一本化で勝てる区") && sheets.includes("選択中（") && sheets.includes("pactFilter"), "絞り込みがある");
   assert.ok(sheets.includes("多く求めている") && sheets.includes("多く譲っている"), "区数の差を出す");
   const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
-  assert.ok(css.includes(".pact-bar{position:sticky"), "区数とおすすめは一覧の上に固定する");
+  assert.ok(css.includes(".pact-bar{position:sticky"), "区数と見込みは一覧の上に固定する");
 });
 
 ok("調整を要求する／要求されている（28.5）", () => {
   const fs = require("fs"), path = require("path");
   const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
   const game = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "game.js"), "utf8");
-  assert.ok(sheets.includes("調整を要求する</button>") && sheets.includes("🔒ロック中") && sheets.includes("要求されている"), "ボタンと印の文言");
+  assert.ok(sheets.includes("調整を要求する</button>") && sheets.includes("lockIcon(true)}ロック中") && sheets.includes("要求されている"), "ボタンと印の文言（ロックは候補者リストと同じ鍵マーク）");
   assert.ok(!sheets.includes("自党は降りられない") && !sheets.includes("sn(s, f.party))}が降りる"), "古い文言を残さない");
   assert.ok(game.includes("調整の要求") && game.includes("要求されている"), "本部に申し入れを出す");
   // 相手からの要求：選挙が近いとき、同じ側で協力関係30以上の党から届く
@@ -1341,7 +1341,7 @@ ok("持ちかけの結果・おすすめの数の位置・現職不可侵で選�
   assert.ok(barOf(sheets).length === 2 && barOf(sheets).every(b => !b.includes("おすすめの数")), "おすすめの数は固定バーに入れない");
   assert.ok((sheets.match(/class="pact-suggest"/g) || []).length === 2, "おすすめの数は2党・共闘とも固定バーの上にある");
   assert.ok(css.includes(".pact-suggest{") && !/\.pact-suggest\{[^}]*sticky/.test(css), "おすすめの数の行は固定しない");
-  assert.ok(/\.pact-bar\{position:sticky/.test(css), "区数とボタンのバーは固定のまま");
+  assert.ok(/\.pact-bar\{position:sticky/.test(css), "区数と見込みのバーは固定のまま");
   // 現職不可侵を押しても今まで選んだ区は残る（重なった区だけ現職不可侵の側にする）
   assert.ok(sheets.includes("[...(f.pactThey || []), ...sg.theyDrop]") && sheets.includes("[...(f.pactWe || []), ...sg.weDrop]"), "2党では今の選択に加える");
   assert.ok(sheets.includes("{ ...(f.jointRun || {}), ...Sim.campaign.incumbentJoint"), "共闘でも今の選択に加える");
@@ -1410,4 +1410,24 @@ ok("選挙協力の合意の段階と、譲る区数の判定（28.5）", () => 
   S2.player.ties[a] = 80; S2.player.ties[b] = 80; Sim.campaign.autoPlace(S2);
   const jr = Sim.deals.negotiate(S2, { type: "pactBasic", party: a, house: "lower", jointParties: [a, b] });
   assert.ok(jr.ok && Sim.deals.pactBasic(S2, a, "lower") && Sim.deals.pactBasic(S2, b, "lower"), "共闘の基本合意は参加党すべてと結ぶ");
+});
+ok("区選びの見込みは常に表示・3ボタンは固定しない・ロックは鍵マーク（28.5）", () => {
+  const fs = require("fs"), path = require("path");
+  const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  const sheets = read("src/ui/sheets.js"), common = read("src/ui/common.js"), tabs = read("src/ui/tabs.js"), css = read("style.css");
+  // 固定バー（sticky）の中に見込みがあり、3ボタンは入っていない（2党・共闘とも）
+  const bars = sheets.split('class="pact-bar"').slice(1).map(x => x.split("</div>")[0]);
+  assert.ok(bars.length === 2 && bars.every(b => b.includes("pact-chance") && b.includes("見込み：")), "見込みは固定バーの中にある");
+  assert.ok(bars.every(b => !/おすすめで選び直す|現職不可侵を要求する|空にする/.test(b)), "3ボタンは固定バーに入れない");
+  // 3ボタンは固定しない pact-suggest の行にある
+  const suggests = sheets.split('class="pact-suggest"').slice(1).map(x => x.split("</div>")[0]);
+  assert.ok(suggests.length === 2 && suggests.every(x => x.includes("おすすめで選び直す") && x.includes("現職不可侵を要求する") && x.includes("空にする")), "3ボタンはスクロールで消える行にある");
+  assert.ok(/\.pact-bar\{position:sticky/.test(css) && !/\.pact-suggest\{[^}]*sticky/.test(css), "固定するのは見込みのバーだけ");
+  // 見込みは選んだ区で計算する（2党は理由つき、共闘は参加党ごと）
+  assert.ok(sheets.includes("const pactEv = Sim.deals.evaluate") && sheets.includes("pactEv.reasons"), "2党の見込みを理由つきで出す");
+  assert.ok(sheets.includes("const jChance = f.jointParties.map"), "共闘の見込みを参加党ごとに出す");
+  // ロックマークは候補者リストと同じ鍵マーク（共通部品）で、絵文字を使わない
+  assert.ok(common.includes("const lockIcon") && tabs.includes("lockIcon") && !tabs.includes("const lockIcon"), "鍵マークは共通部品を候補者リストと共用する");
+  assert.ok(sheets.includes("lockIcon(true)}ロック中") && sheets.includes("lockIcon(false)}ロックを解除"), "区選びのロック中・解除も鍵マーク");
+  assert.ok(!sheets.includes("🔒") && !sheets.includes("🔓"), "絵文字のロックを使わない");
 });

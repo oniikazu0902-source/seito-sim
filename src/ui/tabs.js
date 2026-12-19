@@ -1,7 +1,7 @@
 "use strict";
 // タブ：党勢（23.10, 23.11, 29.7）、国会・他党（23.3）、国の指標（23.4, 8.5）、選挙（23.13）、選挙制度
 (() => {
-  const { esc, fmt, money, pct, V, H, col, sn, leverText, seatBadge, AXES, csel } = UI.c;
+  const { esc, fmt, money, pct, V, H, col, sn, leverText, seatBadge, lockIcon, AXES, csel } = UI.c;
   const S = () => UI.c.S;
   const kv = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
   function line(values, { w = 640, h = 180, color = UI.c.ME, label = "" } = {}) {
@@ -138,8 +138,7 @@
     const n = Sim.schedule.upcoming(s, 60).find(e => e.kind === "lower" || e.kind === "upper");
     return n ? n.kind : "lower";
   }
-  // 28.3 ロックは鍵マークで出す。押すと固定／解除が切り替わる
-  const lockIcon = on => `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 11V8a5 5 0 0 1 ${on ? "10 0v3" : "9.9-1.6"}"/><rect x="5" y="11" width="14" height="9" rx="1.5" fill="${on ? "currentColor" : "none"}"/></svg>`;
+  // 28.3 ロックは鍵マークで出す（共通部品）。押すと固定／解除が切り替わる
   const lockBtn = (c, kind, value, label) => { if (!c) return ""; const on = !!Sim.campaign.locksOf(c)[kind]; const what = `${c.name}の${label}`; return `<button class="lockbtn ${on ? "on" : ""}" data-act="lockToggle" data-id="${c.id}" data-k="${kind}" data-v="${esc(value || "")}" aria-pressed="${on}" aria-label="${esc(what)}を${on ? "固定中。押すと外れる" : "固定する"}" title="${esc(what)}を${on ? "固定中（押すと外れる）" : "固定する"}">${lockIcon(on)}</button>`; };
   const blockName = b => b === "nation" ? "全国" : Data.blocks[b]?.[0] || "";
   // 選挙タブで見せる院。選んでいなければ、次の国政選挙の院
