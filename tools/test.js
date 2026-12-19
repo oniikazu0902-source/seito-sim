@@ -1736,3 +1736,28 @@ ok("支持率の伸びの鈍化は遅い（5章、18.2）", () => {
   assert.ok(third / N > .1, `毎月SNSの3か月目の伸びが月0.1pt超 (${(third / N).toFixed(3)})`);
   assert.ok(total / N > 1.4, `毎月SNSを12か月続けた伸びの合計が1.4pt超 (${(total / N).toFixed(2)})`);
 });
+
+ok("党員・信頼・注目は増え続けない（5章）：上限と離脱、50への回帰、注目の冷却", () => {
+  const step = (S, id) => Sim.month.STEPS.find(x => x.id === id).run(S);
+  const capAt = (sup, lp) => { const S = Sim.state.newGame("minsha", { seed: 3 }); S.parties.player.support = sup; S.parties.player.local.localPower = lp; return Sim.state.memberCapacity(S); };
+  assert.ok(capAt(10, 40) > 90000 && capAt(10, 40) < 130000, `支持率10%の上限 cap=${capAt(10, 40)}`);
+  assert.ok(capAt(35, 80) < 500000, `支持率35%でも上限は50万人未満 cap=${capAt(35, 80)}`);
+  const S = Sim.state.newGame("minsha", { seed: 3 });
+  S.parties.player.support = 15; S.parties.player.local.localPower = 60; S.player.trust = 50;
+  let prev = 0;
+  for (let m = 1; m <= 240; m++) { step(S, "members"); if (m === 228) prev = S.player.members; }
+  assert.ok(S.player.members > 50000 && S.player.members < 130000, `20年後の党員 members=${S.player.members}`);
+  assert.ok(Math.abs(S.player.members - prev) < prev * .05, `最後の1年はほぼ横ばい ${prev}->${S.player.members}`);
+  const S2 = Sim.state.newGame("minsha", { seed: 3 });
+  S2.player.members = 1200000; S2.parties.player.support = 10;
+  for (let m = 0; m < 12; m++) step(S2, "members");
+  assert.ok(S2.player.members < 1100000, `120万人は1年で減る members=${S2.player.members}`);
+  const S3 = Sim.state.newGame("minsha", { seed: 3 }); S3.player.funds = 1e9;
+  for (let m = 0; m < 36; m++) { S3.ap = 2; Sim.actions.execute(S3, m % 2 ? "quickDeposit" : "quickEVote"); Sim.actions.execute(S3, m % 2 ? "quickEVote" : "quickDeposit"); step(S3, "style"); S3.t++; }
+  assert.ok(S3.player.trust > 65 && S3.player.trust < 90, `信頼は上がるが張り付かない trust=${S3.player.trust.toFixed(1)}`);
+  const S4 = Sim.state.newGame("minsha", { seed: 3 }); S4.player.funds = 1e9;
+  for (let m = 0; m < 36; m++) { S4.ap = 2; Sim.actions.execute(S4, "sns"); Sim.actions.execute(S4, "rally"); step(S4, "style"); S4.t++; }
+  assert.ok(S4.player.attention > 45 && S4.player.attention < 85, `注目は上がるが張り付かない attention=${S4.player.attention.toFixed(1)}`);
+  const tabs = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src/ui/tabs.js"), "utf8");
+  assert.ok(tabs.includes("受け入れ上限の目安") && tabs.includes("放っておくと戻る"), "党勢タブに上限と回帰が出る");
+});

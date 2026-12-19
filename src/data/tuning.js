@@ -11,6 +11,14 @@ Data.TUNING = {
   IDEAL_SPREAD: 2.5,          // 9.2
   PLAYER_SUPPORT_REVERSION: 0.10, // 5章 均衡へ戻る力（上向き）
   PLAYER_SUPPORT_REVERSION_DOWN: 0.04, // 5章 均衡へ戻る力（下向きは緩やかにする）
+  // 5章 党員・信頼・注目の伸び方。どれも上限へ近づくほど伸びにくく、放っておくと戻る
+  MEMBER_CAP_BASE: 6000,      // 5章 党員の受け入れ上限の基礎（人）
+  MEMBER_CAP_PER_SUPPORT: 8500, // 5章 支持率1%あたりの受け入れ上限（人）
+  MEMBER_CHURN: 0.008,        // 5章 党員が毎月離れる割合（信頼50のとき）
+  MEMBER_CHURN_LOW_TRUST: 0.0002, // 5章 信頼が50を1下回るごとに増える離れる割合
+  TRUST_REVERSION: 0.03,      // 5章 信頼が毎月50へ戻る割合
+  ATTENTION_DECAY_BASE: 2,    // 5章 注目の毎月の減り方の基礎
+  ATTENTION_DECAY_RATE: 0.07, // 5章 注目が高いほど余分に減る割合
   BILL_SUBMIT_SUPPORT: 0.30,  // 7.6、10.5 法案を提出したときの支持率の動き（注目度1・評価1のときのpt）
   BILL_COSPONSOR_CREDIT: 0.6, // 10.5 連名した党の取り分（提出党を1とする）
   SUPPORT_GAIN_FREE: 10,      // 5章 支持率がこの値までは行動の伸びを逓減させない（%）

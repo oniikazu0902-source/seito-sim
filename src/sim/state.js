@@ -141,6 +141,15 @@
   const isOpen = S => S.player.membership === "open";
   const memberWord = S => isOpen(S) ? "サポーター" : "党員";
   const orgK = (S, key) => isOpen(S) ? Data.TUNING[key] : 1;
+  // 5章 党員（サポーター）の受け入れ上限。支持率と地方組織で決まり、近づくほど増えにくい。
+  // 支持率35%・地方組織80でも約42万人で、現実の最大政党の党員数を超える形にはならない
+  function memberCapacity(S) {
+    const T = Data.TUNING, me = S.parties.player;
+    return Math.round((T.MEMBER_CAP_BASE + me.support * T.MEMBER_CAP_PER_SUPPORT)
+      * (1 + (me.local.localPower || 0) / 200) * orgK(S, "OPEN_GROWTH"));
+  }
+  // 上限に対する空きの割合（0〜1）。行動・選挙・毎月の入党に掛ける
+  const memberRoom = S => clamp(1 - S.player.members / Math.max(1, memberCapacity(S)), 0, 1);
   const serialize = S => JSON.stringify({ version: SCHEMA, state: S });
   function migrate(data) {
     if (!data || !data.state || !data.state.parties || !(data.version >= 2)) throw new Error("以前の版の保存データは読み込めません");
@@ -152,5 +161,5 @@
   }
   const deserialize = json => migrate(typeof json === "string" ? JSON.parse(json) : json).state;
 
-  Sim.state = { SCHEMA, MIGRATIONS, rules, isOpen, memberWord, orgK, newGame, customPreset, party, alive, rivals, upper, mpCount, upperQuota, lowerQuota, half, favorability, shiftFav, addTies, serialize, deserialize, migrate };
+  Sim.state = { SCHEMA, MIGRATIONS, rules, isOpen, memberWord, orgK, newGame, customPreset, party, alive, rivals, upper, mpCount, upperQuota, lowerQuota, half, favorability, shiftFav, addTies, memberCapacity, memberRoom, serialize, deserialize, migrate };
 })();

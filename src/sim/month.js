@@ -67,13 +67,22 @@
     { id: "style", spec: "4.6, 10.2, 10.3", run: S => {
       if (P(S).styleLog.length) { P(S).style = clamp(.9 * P(S).style + .1 * sum(P(S).styleLog) / P(S).styleLog.length, 0, 100); P(S).styleLog = []; }
       const pr = Sim.people.officer(S, "pr");
-      P(S).attention = clamp(P(S).attention - 3 * (1 - (P(S).style - 50) / 250) * (pr ? 1 - pr.popularity / 400 : 1) * Sim.state.orgK(S, "OPEN_ATTENTION_DECAY"), 0, 100);
+      // 5章 注目は高いほど速く冷める。信頼は50へ少しずつ戻る（上げ続ければ保てるが、張り付きはしない）
+      const decay = Data.TUNING.ATTENTION_DECAY_BASE + P(S).attention * Data.TUNING.ATTENTION_DECAY_RATE;
+      P(S).attention = clamp(P(S).attention - decay * (1 - (P(S).style - 50) / 250) * (pr ? 1 - pr.popularity / 400 : 1) * Sim.state.orgK(S, "OPEN_ATTENTION_DECAY"), 0, 100);
+      P(S).trust = clamp(P(S).trust + (50 - P(S).trust) * Data.TUNING.TRUST_REVERSION, 0, 100);
       for (const k of Object.keys(P(S).segBonus)) P(S).segBonus[k] *= .9;
       Sim.supporters.monthly(S); // 4.8 基盤との関係は路線との近さへ寄る
       if (P(S).trustDrag) { P(S).trust -= P(S).trustDrag.amount; if (--P(S).trustDrag.months <= 0) P(S).trustDrag = null; }
       if (Sim.review.drift(S) > 20) P(S).trust = clamp(P(S).trust - .5, 0, 100);
     } },
-    { id: "members", spec: "22.3", run: S => { P(S).members += Math.round(me(S).support * Sim.rng.range(S, 20, 70) * (1 + me(S).local.localPower / 200) * Sim.state.orgK(S, "OPEN_GROWTH")); } },
+    // 5章 党員は入る分と離れる分の差で動く。入る分は受け入れ上限への空きで細り、
+    // 離れる分は人数に比例する（信頼が低いほど多い）。支持率が下がれば上限も下がり、人数も減っていく
+    { id: "members", spec: "5章, 22.3", run: S => {
+      const inflow = me(S).support * Sim.rng.range(S, 30, 100) * (1 + me(S).local.localPower / 200) * Sim.state.orgK(S, "OPEN_GROWTH") * Sim.state.memberRoom(S);
+      const churnRate = (Data.TUNING.MEMBER_CHURN + Math.max(0, 50 - P(S).trust) * Data.TUNING.MEMBER_CHURN_LOW_TRUST) * Sim.state.orgK(S, "OPEN_GROWTH");
+      P(S).members = Math.max(0, Math.round(P(S).members + inflow - P(S).members * churnRate));
+    } },
     { id: "partyFinance", spec: "29章", run: S => Sim.partyFinance.monthly(S) },
     { id: "stronghold", spec: "22.7", run: S => Sim.stronghold.monthly(S) },
     { id: "playerSupport", spec: "5章", run: S => playerSupport(S) },

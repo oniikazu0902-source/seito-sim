@@ -558,7 +558,7 @@
         candidate.house = "lower"; candidate.seatType = "smd"; candidate.district = d.id; candidate.terms = (candidate.terms || 0) + 1; candidate.loyalty = 60;
         S.player.candidateList = S.player.candidateList.filter(c => c.id !== candidate.id);
         S.player.legislators.push(candidate);
-        S.parties.player.support += 1.1; S.player.members += 3300;
+        S.parties.player.support += 1.1; S.player.members += Math.round(3300 * Sim.state.memberRoom(S)); // 5章 受け入れ上限に近いほど増えにくい
       }
       results.push({ district: d.id, pref: d.pref, incumbent, winner: winner.party, won, candidate: candidate?.name || null });
       districtResults.push(r);

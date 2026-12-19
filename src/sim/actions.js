@@ -263,6 +263,9 @@
     const logLen = S.log.length;
     const fxBefore = new Map(S.bills.map(b => [b, b.supportFx?.player])); // 10.5 補正前の記録を後でそろえる
     a.run(S, args);
+    // 5章 上限へ近づくほど伸びにくい。信頼・注目は高いほど、党員は受け入れ上限に近いほど、増える分が細る
+    const sat = { trust: clamp((110 - before.trust) / 70, .1, 1), attention: clamp((110 - before.attention) / 80, .1, 1), members: Sim.state.memberRoom(S) };
+    for (const key of keys) { const d = P(S)[key] - before[key]; if (d > 0) P(S)[key] = before[key] + d * sat[key]; }
     const rawSupport = me(S).support;
     if (recent >= 1 && !REPEAT_EXEMPT.includes(id)) {
       const k = recent === 1 ? Data.TUNING.REPEAT_2ND : Data.TUNING.REPEAT_3RD;
