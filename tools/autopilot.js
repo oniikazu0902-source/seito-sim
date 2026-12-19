@@ -38,6 +38,7 @@ function makeAuto(Sim, strategy = "mixed") {
       if (id === "branch") args.pref = Sim.stronghold.suggestPref(S); // 22.7 支部は都道府県を選ぶ
       if (id === "koenkai") args.id = [...S.player.candidateList, ...S.player.legislators].find(c => c.district)?.id;
       if (id === "localPlan") { const c = Sim.local.caps(S); args.pref = c.pref; args.muni = c.muni; }
+      if (id === "localToNational") args.pref = Sim.local.byPrefList(S.parties.player).find(x => x.prefAssembly > 0)?.pref;
       Sim.actions.execute(S, id, args);
     }
     if (i % 6 === 0 && S.player.legislators.length && !Object.keys(S.player.officers).length) Sim.people.autoOfficers(S);

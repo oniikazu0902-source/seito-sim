@@ -23,6 +23,18 @@
     return shell("支部を作る都道府県", `支部のある県は、地域の支持者が活動を続け、地盤が毎月育つ（支部1つで下限15、さらに毎月+0.8）。費用 ${money(1000)}円・行動枠1。${why ? `<b class="warn">${esc(why)}</b>` : ""}`, `<div class="pick-list flat">${rows}</div>`);
   }
 
+
+  // 地方議員を国政に送る：引き上げる県を選ぶ（22.2、28.2）
+  function localPref() {
+    const s = S(), P = s.player, g = G(); g.ensure(s);
+    const rows = Sim.local.byPrefList(s.parties.player).filter(x => x.prefAssembly > 0)
+      .map(x => `<button class="pick-card" data-act="localPrefGo" data-k="${esc(x.pref)}">
+        <span class="pc-main"><b>${esc(x.pref)}</b><em class="home">地元は${esc(x.pref)}</em></span>
+        <span class="pc-stats"><span>県議 <b>${x.prefAssembly}人</b></span><span>市町村議 <b>${x.muniAssembly}人</b></span><span>地盤 ${bar(P.prefBase[x.pref] || 0)}<b>${Math.round(P.prefBase[x.pref] || 0)}</b></span><span>支部 <b>${g.branchesIn(s, x.pref)}</b></span></span></button>`).join("");
+    const why = Sim.actions.lock(s, Sim.actions.byId("localToNational"));
+    return shell("引き上げる県", `選んだ県の県議1人が候補者になり、地元はその県になる（地元の選挙区で得票が上がる）。その県の県議が1人減る。費用 ${money(100)}円・行動枠1。県議の多い順。${why ? `<b class="warn">${esc(why)}</b>` : ""}`, `<div class="pick-list flat">${rows || `<p class="note">自党の県議がいない。</p>`}</div>`);
+  }
+
   // 重点地域を決める
   const KINDS = [["pref", "都道府県"], ["block", "比例ブロック"], ["type", "地域の種類"], ["district", "衆院の選挙区"]];
   function focus() {
@@ -84,11 +96,12 @@
 
   Object.assign(H, {
     branchGo(d) { UI.game.exec("branch", { _fromSheet: true, pref: d.k }); V.sheet = null; UI.c.draw(); },
+    localPrefGo(d) { UI.game.exec("localToNational", { _fromSheet: true, pref: d.k }); V.sheet = null; UI.c.draw(); },
     koenkaiGo(d) { UI.game.exec("koenkai", { _fromSheet: true, id: d.k }); V.sheet = null; UI.c.draw(); },
     focusKind(d) { F().kind = d.k; UI.c.draw(); },
     focusToggle(d) { const f = F(), i = f.list.findIndex(x => x.kind === f.kind && x.key === d.k); if (i >= 0) f.list.splice(i, 1); else f.list.push({ kind: f.kind, key: d.k }); UI.c.draw(); },
     focusRemove(d) { F().list.splice(+d.k, 1); UI.c.draw(); },
     focusGo() { const f = F(); UI.game.exec("focus", { _fromSheet: true, list: f.list }); V.sheet = null; UI.c.draw(); },
   });
-  UI.ground = { branchPref, focus, koenkai, section };
+  UI.ground = { branchPref, localPref, focus, koenkai, section };
 })();

@@ -65,7 +65,7 @@
   }
   function html() {
     const k = V.sheet.kind;
-    return ({ billBuilder, systemBill, negotiate, budget, talks, cabinet, personnel, local, demand, review, manifesto, branchPref: () => UI.ground.branchPref(), focus: () => UI.ground.focus(), koenkai: () => UI.ground.koenkai(), result: () => UI.election.detailSheet() })[k]?.() || "";
+    return ({ billBuilder, systemBill, negotiate, budget, talks, cabinet, personnel, local, demand, review, manifesto, branchPref: () => UI.ground.branchPref(), localPref: () => UI.ground.localPref(), focus: () => UI.ground.focus(), koenkai: () => UI.ground.koenkai(), result: () => UI.election.detailSheet() })[k]?.() || "";
   }
 
   // 23.6 法案作成

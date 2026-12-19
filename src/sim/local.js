@@ -2,6 +2,82 @@
 // 仕様 22章 地方選挙と地方組織
 (() => {
   const { clamp, sum, ym, tOf } = Sim.util;
+  // 22.2 県議・市町村議は都道府県ごとに何人いるかを持つ（byPref）。
+  // prefAssembly / muniAssembly はその合計で、常に内訳と一致させる
+  const PREFS = Data.prefTable.map(r => r[0]);
+  const emptyByPref = () => Object.fromEntries(PREFS.map(x => [x, { prefAssembly: 0, muniAssembly: 0 }]));
+  // 合計 total を重みで配る（最大剰余法。同点は都道府県の順）
+  function allocate(total, weights) {
+    total = Math.max(0, Math.round(total || 0));
+    const out = Object.fromEntries(PREFS.map(x => [x, 0]));
+    if (!total) return out;
+    const w = PREFS.map(x => Math.max(0, weights?.[x] || 0));
+    const tw = sum(w);
+    if (!tw) return allocate(total, Object.fromEntries(PREFS.map(x => [x, Data.prefPop[x] || 0])));
+    const raw = PREFS.map((x, i) => total * w[i] / tw);
+    let left = total;
+    PREFS.forEach((x, i) => { out[x] = Math.floor(raw[i]); left -= out[x]; });
+    const order = PREFS.map((x, i) => i).sort((a, b) => (raw[b] - Math.floor(raw[b])) - (raw[a] - Math.floor(raw[a])) || a - b);
+    for (let i = 0; left > 0; i++, left--) out[PREFS[order[i % order.length]]]++;
+    return out;
+  }
+  const popWeights = () => Object.fromEntries(PREFS.map(x => [x, Data.prefPop[x] || 0]));
+  // 重点県があるときは当選者の7割が重点県に寄り、残りは全国に人口比で散る
+  function focusWeights(focus) {
+    const list = cleanFocus(focus), w = popWeights();
+    if (!list.length) return w;
+    const totalPop = sum(Object.values(w)), focusPop = sum(list.map(x => w[x]));
+    return Object.fromEntries(PREFS.map(x => [x, w[x] / totalPop * .3 + (list.includes(x) ? w[x] / focusPop * .7 : 0)]));
+  }
+  function syncTotals(p) {
+    p.local.prefAssembly = sum(PREFS.map(x => p.local.byPref[x].prefAssembly));
+    p.local.muniAssembly = sum(PREFS.map(x => p.local.byPref[x].muniAssembly));
+  }
+  // 内訳がない（古い保存データ）ときは、合計を人口比で県に配る
+  function ensure(p) {
+    if (!p.local) p.local = { prefAssembly: 0, muniAssembly: 0, governors: 0, mayors: 0, localPower: 0 };
+    const l = p.local;
+    if (!l.byPref || typeof l.byPref !== "object") {
+      const a = allocate(l.prefAssembly, popWeights()), b = allocate(l.muniAssembly, popWeights());
+      l.byPref = Object.fromEntries(PREFS.map(x => [x, { prefAssembly: a[x], muniAssembly: b[x] }]));
+    } else {
+      for (const x of PREFS) { const e = l.byPref[x] || (l.byPref[x] = { prefAssembly: 0, muniAssembly: 0 });
+        e.prefAssembly = Math.max(0, Math.round(e.prefAssembly || 0)); e.muniAssembly = Math.max(0, Math.round(e.muniAssembly || 0)); }
+      for (const x of Object.keys(l.byPref)) if (!PREFS.includes(x)) delete l.byPref[x];
+      syncTotals(p);
+    }
+    return l;
+  }
+  const ensureAll = S => { for (const p of Object.values(S.parties)) ensure(p); };
+  function makeLocal(prefAssembly = 0, muniAssembly = 0, governors = 0, mayors = 0) {
+    const p = { local: { prefAssembly, muniAssembly, governors, mayors, localPower: 0 } };
+    ensure(p); return p.local;
+  }
+  // 合計を決め直して県に配り直す。focus があれば重点県に寄せ、なければ今の内訳の比を保つ
+  function setCounts(p, prefTotal, muniTotal, focus) {
+    ensure(p);
+    const cur = key => Object.fromEntries(PREFS.map(x => [x, p.local.byPref[x][key] + (Data.prefPop[x] || 0) / 1000]));
+    const w = focus && cleanFocus(focus).length ? focusWeights(focus) : null;
+    const a = allocate(prefTotal, w || cur("prefAssembly")), b = allocate(muniTotal, w || cur("muniAssembly"));
+    for (const x of PREFS) p.local.byPref[x] = { prefAssembly: a[x], muniAssembly: b[x] };
+    syncTotals(p);
+  }
+  // 合併・解党・合流で地方議員を移す（県ごとの内訳もそのまま足す）
+  function addLocal(dst, src) {
+    ensure(dst); ensure(src);
+    for (const x of PREFS) { dst.local.byPref[x].prefAssembly += src.local.byPref[x].prefAssembly; dst.local.byPref[x].muniAssembly += src.local.byPref[x].muniAssembly; }
+    dst.local.governors += src.local.governors; dst.local.mayors += src.local.mayors;
+    syncTotals(dst);
+  }
+  // 県ごとの内訳（多い順。0人の県は出さない）
+  const byPrefList = p => { ensure(p); return PREFS.map(x => ({ pref: x, prefAssembly: p.local.byPref[x].prefAssembly, muniAssembly: p.local.byPref[x].muniAssembly }))
+    .filter(x => x.prefAssembly || x.muniAssembly).sort((a, b) => b.prefAssembly - a.prefAssembly || b.muniAssembly - a.muniAssembly); };
+  // 国政に引き上げる県議を1人減らす。その県に県議がいなければ false
+  function takePrefAssembly(p, pref) {
+    ensure(p);
+    if (!PREFS.includes(pref) || p.local.byPref[pref].prefAssembly < 1) return false;
+    p.local.byPref[pref].prefAssembly--; syncTotals(p); return true;
+  }
   // 22.2 地方組織（自党は支部の項に活動の傾向の係数、4.6）
   function powerOf(S, p) {
     const L = Data.LOCAL_TOTAL, l = p.local;
@@ -109,18 +185,21 @@
   function unifiedElection(S) {
     const me = S.parties.player, plan = S.player.localPlan || { pref: 0, muni: 0, focus: [] }, ex = expected(S, plan.pref, plan.muni, plan.focus);
     const pref = Math.round(ex.prefWin * Sim.rng.range(S, .85, 1.1)), muni = Math.round(ex.muniWin * Sim.rng.range(S, .85, 1.1));
+    ensure(me);
     const before = { pref: me.local.prefAssembly, muni: me.local.muniAssembly };
-    me.local.prefAssembly = pref; me.local.muniAssembly = muni;
+    setCounts(me, pref, muni, ex.list); // 当選者を県ごとに配る（重点県に寄る）
     // 他党：改選分（約3割）を支持率と地方組織で配り直す
-    const ids = Sim.state.rivals(S);
+    const ids = Sim.state.rivals(S), nextTotals = {};
     for (const key of ["prefAssembly", "muniAssembly"]) {
       const total = key === "prefAssembly" ? Data.LOCAL_TOTAL.pref : Data.LOCAL_TOTAL.muni;
       const rest = Math.max(0, total - me.local[key]);
       const cur = sum(ids.map(id => S.parties[id].local[key])) || 1;
       const w = ids.map(id => Math.max(.01, S.parties[id].support) * (1 + S.parties[id].local.localPower / 100));
       const tw = sum(w);
-      ids.forEach((id, i) => { const p = S.parties[id]; p.local[key] = Math.max(0, Math.round((p.local[key] / cur * rest) * .7 + rest * .3 * w[i] / tw)); });
+      ids.forEach((id, i) => { const p = S.parties[id]; ensure(p);
+        (nextTotals[id] = nextTotals[id] || {})[key] = Math.max(0, Math.round((p.local[key] / cur * rest) * .7 + rest * .3 * w[i] / tw)); });
     }
+    for (const id of ids) setCounts(S.parties[id], nextTotals[id].prefAssembly, nextTotals[id].muniAssembly);
     S.player.localPlan = null;
     // 重点県で当選した地方議員は、その県の地盤（22.7）を押し上げる
     if (ex.list.length && (pref || muni)) {
@@ -159,6 +238,6 @@
     mayorsMonthly(S);
     governorElections(S);
   }
-  Sim.local = { applications, respondApplication, powerOf, initGovernors, syncGovernorCounts, governorsAt, ownChance, rideChance, planGovernor, upcomingGovernorT, isUnified, caps, rates, expected, focusInfo, cleanFocus, LOCAL_FOCUS_MAX, planLocal, unifiedElection, monthly };
+  Sim.local = { PREFS, ensure, ensureAll, makeLocal, setCounts, addLocal, byPrefList, takePrefAssembly, applications, respondApplication, powerOf, initGovernors, syncGovernorCounts, governorsAt, ownChance, rideChance, planGovernor, upcomingGovernorT, isUnified, caps, rates, expected, focusInfo, cleanFocus, LOCAL_FOCUS_MAX, planLocal, unifiedElection, monthly };
   void tOf;
 })();

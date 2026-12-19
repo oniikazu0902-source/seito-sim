@@ -11,7 +11,7 @@
       lower: init.lower, lowerSmd: 0, upperA: init.upperA, upperB: init.upperB,
       base: def.base, stance: def.base, smdShare: def.base, upperSmdShare: .6, upperStance: def.base,
       favDelta: 0, trustInUs: .7, flagship: def.flagship.map(f => ({ ...f })),
-      local: { prefAssembly: loc[0], muniAssembly: loc[1], governors: loc[2], mayors: loc[3], localPower: 0 },
+      local: Sim.local.makeLocal(loc[0], loc[1], loc[2], loc[3]), // 22.2 県ごとの内訳つき
       spread: def.spread, faultAxis: def.faultAxis, bloc: null, blocSince: null,
       smdCandidates: init.smd || 0, reqFail: 0, organized: !!def.organized, independent: !!def.independent,
       alive: true,
@@ -51,7 +51,7 @@
     const name = (opts.name || "").trim() || preset.name, short = (opts.short || "").trim() || preset.short;
     const me = makeParty("player", { name, short, color: "#df3f26", axes, base: clamp(.5 - (axes[4] - 50) / 200, 0, 1), vol: 0, spread: 0, faultAxis: 0, flagship: [] },
       { support: preset.support, lower: 0, upperA: 0, upperB: 0, smd: 0 });
-    me.local = { prefAssembly: 0, muniAssembly: 0, governors: 0, mayors: 0, localPower: 10 };
+    me.local = Sim.local.makeLocal(0, 0, 0, 0); me.local.localPower = 10;
     S.parties.player = me; S.order.unshift("player");
     S.player = {
       leader: (opts.leader || "").trim() || "党首", membership: opts.membership || preset.membership || "dues", membershipAt: null, manifesto: [...axes], style: clamp(opts.style ?? preset.style ?? 50, 0, 100), styleLog: [],
@@ -122,12 +122,14 @@
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
   // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
-  const SCHEMA = 8;
+  const SCHEMA = 9;
   const MIGRATIONS = {
     // 22.7 支部を都道府県ごとに持つ。地盤と重点地域を加える
     6: st => { Sim.stronghold.initBranches(st, st.player.branches || 3); st.version = 7; return st; },
     // 28.2 落選した議員が、議員の印を持ったまま候補者になっていたのを直す
     7: st => { for (const c of st.player.candidateList) { delete c.house; delete c.seatType; delete c.upperCohort; } st.version = 8; return st; },
+    // 22.2 県議・市町村議を都道府県ごとに持つ。合計を人口比で県に配る
+    8: st => { Sim.local.ensureAll(st); st.version = 9; return st; },
     2: st => { delete st._fcCache; st.rev = 0; st.scenario = st.scenario || st.difficulty; st.version = 3; return st; },
     3: st => { st.player.membership = st.player.membership || "dues"; st.player.membershipAt = null; st.version = 4; return st; },
     4: st => { st.population = { voters: Object.fromEntries(Data.districts.map(d => [d.id, d.voters])) }; delete st.courts.gapLower; delete st.courts.gapUpper; st.levers.decentral = st.levers.decentral || { value: 0, salience: .5, lastChanged: null }; st.version = 5; return st; },

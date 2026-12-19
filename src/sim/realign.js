@@ -38,7 +38,7 @@
     if (to !== "ind" && A2(p.axes, S.parties[to].axes) < .65) to = "ind";
     const q = S.parties[to];
     q.lower += p.lower; q.upperA += p.upperA; q.upperB += p.upperB; q.support += p.support * .7;
-    for (const k of Object.keys(p.local)) if (k !== "localPower") q.local[k] += p.local[k];
+    Sim.local.addLocal(q, p); // 県ごとの内訳も移す（22.2）
     kill(S, id, to);
     S.log.push({ type: "dissolvedParty", party: p.name, to });
   }
@@ -66,7 +66,7 @@
     a.support = (a.support + b.support) * .9; a.anchor = (a.anchor + b.anchor) * .9;
     a.lower += b.lower; a.upperA += b.upperA; a.upperB += b.upperB;
     a.favDelta = (a.favDelta * wa + b.favDelta * wb) / w; a.trustInUs = (a.trustInUs * wa + b.trustInUs * wb) / w;
-    for (const k of Object.keys(a.local)) if (k !== "localPower") a.local[k] += b.local[k];
+    Sim.local.addLocal(a, b);
     const fl = [...a.flagship, ...b.flagship].sort((x, y) => Math.abs(Sim.votes.idealPlain(a.axes, x.lever) - x.target) - Math.abs(Sim.votes.idealPlain(a.axes, y.lever) - y.target));
     a.flagship = fl.filter((f, i) => fl.findIndex(g => g.lever === f.lever) === i).slice(0, 2);
     a.spread = Math.min(30, Math.max(a.spread, b.spread) + Math.abs(a.axes[a.faultAxis] - b.axes[a.faultAxis]) / 2);
@@ -79,7 +79,7 @@
     const id = "new" + (++S.seq.party);
     const def = { name: o.name || pickName(S), short: "", color: ["#7b8f6a", "#a8777a", "#6f8fa8", "#a99468", "#8a7aa8"][S.seq.party % 5], axes, base: .30, vol: 1.5, spread: 8, faultAxis: 0, flagship: [] };
     def.short = def.name.slice(0, 3);
-    const p = { ...JSON.parse(JSON.stringify(Object.assign({}, def))), id, support: o.support ?? .5, anchor: o.support ?? .5, vol: 1.5, lastPrShare: 0, lower: o.lower || 0, lowerSmd: 0, upperA: o.upperA || 0, upperB: o.upperB || 0, base: .3, stance: .3, smdShare: .3, upperSmdShare: .5, upperStance: .3, favDelta: 0, trustInUs: .7, local: { prefAssembly: 0, muniAssembly: 0, governors: 0, mayors: 0, localPower: 0 }, spread: 8, faultAxis: 0, bloc: null, blocSince: null, smdCandidates: Math.round((o.support ?? .5) * 15), reqFail: 0, organized: false, independent: false, alive: true, flagship: [] };
+    const p = { ...JSON.parse(JSON.stringify(Object.assign({}, def))), id, support: o.support ?? .5, anchor: o.support ?? .5, vol: 1.5, lastPrShare: 0, lower: o.lower || 0, lowerSmd: 0, upperA: o.upperA || 0, upperB: o.upperB || 0, base: .3, stance: .3, smdShare: .3, upperSmdShare: .5, upperStance: .3, favDelta: 0, trustInUs: .7, local: Sim.local.makeLocal(0, 0, 0, 0), spread: 8, faultAxis: 0, bloc: null, blocSince: null, smdCandidates: Math.round((o.support ?? .5) * 15), reqFail: 0, organized: false, independent: false, alive: true, flagship: [] };
     const gaps = Object.keys(Data.levers).map(l => ({ lever: l, ideal: Sim.votes.idealPlain(axes, l), cur: S.levers[l].value })).sort((x, y) => Math.abs(y.ideal - y.cur) / (Data.levers[y.lever].max - Data.levers[y.lever].min) - Math.abs(x.ideal - x.cur) / (Data.levers[x.lever].max - Data.levers[x.lever].min));
     p.flagship = gaps.slice(0, 2).map(g => ({ lever: g.lever, dir: Math.sign(g.ideal - g.cur) || 1, target: Sim.votes.snap(g.lever, g.ideal) }));
     S.parties[id] = p; S.order.push(id);
@@ -173,7 +173,7 @@
   function playerMerge(S, id) {
     const p = S.parties[id], me = S.parties.player;
     me.lower += p.lower; me.upperA += p.upperA; me.upperB += p.upperB; me.support += p.support * .9;
-    for (const k of Object.keys(me.local)) if (k !== "localPower") me.local[k] += p.local[k];
+    Sim.local.addLocal(me, p);
     const before = S.player.legislators.length;
     Sim.people.syncCount(S);
     for (const m of S.player.legislators.slice(before)) m.loyalty = 40;

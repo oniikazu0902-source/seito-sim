@@ -38,9 +38,11 @@
     { id: "recruit", cat: "org", name: "候補者をネット公募", desc: "2〜4人の候補者が増える。人気の幅が大きい。", cost: () => 500, style: 80,
       avail: S => P(S).candidateList.length + 2 > Sim.campaign.cap(S) ? `候補者の上限は支部の数×10（${Sim.campaign.cap(S)}人）` : null,
       run: S => { const n = Sim.rng.int(S, 2, 4); for (let i = 0; i < n; i++) Sim.campaign.addCandidate(S, { origin: "new", popularity: Math.round(R(S, 0, 80)) }); P(S).attention += 6; P(S).members += Math.round(R(S, 150, 420)); P(S).trust += 3; } },
-    { id: "localToNational", cat: "org", name: "地方議員を国政に送る", desc: "自党の県議1人が候補者になる。地元で強い。県議が1人減る。", cost: () => 100,
+    { id: "localToNational", cat: "org", name: "地方議員を国政に送る", desc: "都道府県を選んで、その県の自党の県議1人を候補者にする。地元はその県になる。県議が1人減る。", cost: () => 100, screen: "localPref",
       avail: S => me(S).local.prefAssembly < 1 ? "自党の県議がいない" : P(S).candidateList.length >= Sim.campaign.cap(S) ? "候補者の上限" : null,
-      run: S => { me(S).local.prefAssembly--; const c = Sim.campaign.addCandidate(S, { origin: "local", avg: 6 }); if (c) c.popularity = Math.max(c.popularity, 35); } },
+      run: (S, a) => { if (!a.pref) { S.log.push({ type: "fail", reason: "引き上げる県を選んでいない" }); return; }
+        if (!Sim.local.takePrefAssembly(me(S), a.pref)) { S.log.push({ type: "fail", reason: `${a.pref}に自党の県議がいない` }); return; }
+        const c = Sim.campaign.addCandidate(S, { origin: "local", avg: 6, home: a.pref }); if (c) c.popularity = Math.max(c.popularity, 35); } },
     { id: "celebrity", cat: "org", name: "著名人を擁立する", desc: "人気の高い候補者を1人立てる。政策の能力は低め。12か月に1回。", cost: () => 1000,
       avail: S => P(S).lastCelebrityAt !== null && S.t - P(S).lastCelebrityAt < 12 ? "12か月に1回まで" : P(S).candidateList.length >= Sim.campaign.cap(S) ? "候補者の上限" : null,
       run: S => { const c = Sim.campaign.addCandidate(S, { origin: "celebrity" }); if (c) { c.popularity = Math.round(R(S, 60, 90)); c.policy = Math.min(c.policy, 4); } P(S).lastCelebrityAt = S.t; } },
@@ -171,7 +173,7 @@
     newBase: [["基盤", "+1つ（初期値は路線との近さによる）"]],
     candidates: [["候補者", "+2人"], ["毎月の支出", "−60万円"]],
     recruit: [["候補者", "+2〜4人"], ["注目", "+6"], ["信頼", "+3"], ["党員", "+150〜420人"]],
-    localToNational: [["候補者", "+1人（地元に強い）"], ["県議", "−1人"]],
+    localToNational: [["候補者", "+1人（地元は選んだ県）"], ["選んだ県の県議", "−1人"]],
     celebrity: [["候補者", "+1人（人気60〜90）"]],
     training: [["全候補者の選挙の能力", "+1"]],
     officers: [["結束", "±（実力者の起用で+3）"]],

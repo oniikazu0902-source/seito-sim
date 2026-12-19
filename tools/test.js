@@ -175,6 +175,52 @@ ok("統一地方選の擁立の重点地域（22.4）", () => {
   assert.ok(S.player.prefBase["大阪府"] > before, "重点県の地盤が上がる");
   assert.strictEqual(S.player.localPlan, null);
 });
+ok("県議・市町村議は県ごとに持ち、県を指定して国政に引き上げる（22.2、28.2）", () => {
+  const S = Sim.state.newGame("minsha", { seed: 1 });
+  const sumBy = (p, k) => Object.values(p.local.byPref).reduce((a, e) => a + e[k], 0);
+  // 全党で内訳の合計が総数と一致し、47都道府県ぶんある
+  for (const id of S.order) { const p = S.parties[id];
+    assert.strictEqual(Object.keys(p.local.byPref).length, 47);
+    assert.strictEqual(sumBy(p, "prefAssembly"), p.local.prefAssembly, `${id} 県議の内訳と合計`);
+    assert.strictEqual(sumBy(p, "muniAssembly"), p.local.muniAssembly, `${id} 市町村議の内訳と合計`); }
+  assert.ok(S.parties.ldp.local.byPref["東京都"].prefAssembly > S.parties.ldp.local.byPref["鳥取県"].prefAssembly, "初期値は人口比で配る");
+  // 統一地方選：重点県に当選者が寄り、合計と内訳が一致する
+  S.player.funds = 100000;
+  assert.ok(Sim.local.planLocal(S, 60, 200, ["大阪府"]).ok);
+  Sim.local.unifiedElection(S);
+  const me = S.parties.player;
+  assert.strictEqual(sumBy(me, "prefAssembly"), me.local.prefAssembly);
+  assert.strictEqual(sumBy(me, "muniAssembly"), me.local.muniAssembly);
+  assert.ok(me.local.byPref["大阪府"].prefAssembly > me.local.prefAssembly / 2, "重点県に当選者が寄る");
+  for (const id of Sim.state.rivals(S)) assert.strictEqual(sumBy(S.parties[id], "prefAssembly"), S.parties[id].local.prefAssembly, `${id} 統一地方選のあとも一致`);
+  // 県を指定して引き上げると、その県の県議が減り、地元はその県になる
+  const beforePref = me.local.byPref["大阪府"].prefAssembly, beforeTotal = me.local.prefAssembly, nCand = S.player.candidateList.length;
+  S.ap = 2;
+  assert.ok(Sim.actions.execute(S, "localToNational", { pref: "大阪府" }).ok);
+  assert.strictEqual(me.local.byPref["大阪府"].prefAssembly, beforePref - 1);
+  assert.strictEqual(me.local.prefAssembly, beforeTotal - 1);
+  assert.strictEqual(S.player.candidateList.length, nCand + 1);
+  const c = S.player.candidateList[S.player.candidateList.length - 1];
+  assert.strictEqual(c.origin, "local"); assert.strictEqual(c.home, "大阪府", "地元は引き上げた県");
+  // 県議のいない県からは引き上げられず、県を選ばない持ちかけも止まる（行動枠と費用は戻る）
+  const empty = Sim.local.PREFS.find(x => me.local.byPref[x].prefAssembly === 0);
+  const ap = S.ap, funds = S.player.funds;
+  assert.ok(!Sim.actions.execute(S, "localToNational", { pref: empty }).ok);
+  assert.ok(!Sim.actions.execute(S, "localToNational", {}).ok);
+  assert.strictEqual(S.ap, ap); assert.strictEqual(S.player.funds, funds);
+  // 古い保存データ（版8、内訳なし）は合計を人口比で県に配る
+  const old = JSON.parse(Sim.state.serialize(S)); old.version = 8; old.state.version = 8;
+  for (const p of Object.values(old.state.parties)) delete p.local.byPref;
+  const st = Sim.state.deserialize(JSON.stringify(old));
+  assert.strictEqual(st.version, Sim.state.SCHEMA);
+  assert.strictEqual(sumBy(st.parties.player, "prefAssembly"), st.parties.player.local.prefAssembly);
+  // 画面：引き上げる県を選ぶ画面と、党勢タブの県ごとの内訳
+  const fs = require("fs"), path = require("path");
+  const ground = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "stronghold.js"), "utf8");
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  assert.ok(ground.includes("localPrefGo") && ground.includes("引き上げる県"), "県を選ぶ画面がある");
+  assert.ok(tabs.includes("県ごとの県議・市町村議"), "党勢タブに県ごとの内訳が出る");
+});
 ok("保存の移行（4.8）：労組20以上は労組の基盤、それ以外は基盤なし", () => {
   const S = Sim.state.newGame("center", { seed: 4 });
   const mk = union => { const d = JSON.parse(Sim.state.serialize(S)); d.version = 5; d.state.version = 5; delete d.state.player.bases; d.state.player.union = union; d.state.player.youth = 50; d.state.player.elder = 50; return Sim.state.deserialize(JSON.stringify(d)); };
