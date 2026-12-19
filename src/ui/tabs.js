@@ -8,7 +8,7 @@
     if (!values.length) return "";
     const L = 38, R = 12, T = 12, B = 22, min = Math.min(0, ...values), max = Math.max(...values, min + 1) * 1.1;
     const X = i => L + i / Math.max(1, values.length - 1) * (w - L - R), Y = v => h - B - (v - min) / (max - min) * (h - B - T);
-    const grid = [0, .5, 1].map(t => { const v = min + (max - min) * t; return `<line x1="${L}" x2="${w - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#d3c9b2"/><text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#857e6c">${v.toFixed(Math.abs(max) < 10 ? 1 : 0)}</text>`; }).join("");
+    const grid = [0, .5, 1].map(t => { const v = min + (max - min) * t; return `<line x1="${L}" x2="${w - R}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end" font-size="11" class="axis-t">${v.toFixed(Math.abs(max) < 10 ? 1 : 0)}</text>`; }).join("");
     return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${grid}<polyline points="${values.map((v, i) => `${X(i)},${Y(v)}`).join(" ")}" fill="none" stroke="${color}" stroke-width="2.5"/><circle cx="${X(values.length - 1)}" cy="${Y(values[values.length - 1])}" r="4" fill="${color}"/></svg>`;
   }
   // 議席の半円図
@@ -22,7 +22,7 @@
     pts.sort((a, b) => b.th - a.th);
     const dot = Math.max(1.8, Math.min(dr, Math.PI * ri / Math.max(1, counts[0])) * .4);
     const owner = []; parties.forEach((p, i) => { for (let k = 0; k < p.seats; k++) owner.push(i); });
-    return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="議席の配置">${pts.map((pt, i) => { const p = parties[owner[i]]; return `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${dot.toFixed(1)}" fill="${p.color}" ${p.hatch ? 'opacity=".55"' : ""} ${anim ? `class="dot-in" style="animation-delay:${(i / pts.length * 1.6).toFixed(2)}s"` : ""}><title>${esc(p.name)}</title></circle>`; }).join("")}${split ? `<line x1="${cx}" x2="${cx}" y1="${cy - ro}" y2="${cy}" stroke="#1d1b17" stroke-dasharray="4 4"/>` : ""}</svg>`;
+    return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="議席の配置">${pts.map((pt, i) => { const p = parties[owner[i]]; return `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${dot.toFixed(1)}" fill="${p.color}" ${p.hatch ? 'opacity=".55"' : ""} ${anim ? `class="dot-in" style="animation-delay:${(i / pts.length * 1.6).toFixed(2)}s"` : ""}><title>${esc(p.name)}</title></circle>`; }).join("")}${split ? `<line x1="${cx}" x2="${cx}" y1="${cy - ro}" y2="${cy}" class="split-line" stroke-dasharray="4 4"/>` : ""}</svg>`;
   }
   const houseParties = (s, house) => Sim.state.alive(s).map(id => { const p = s.parties[id]; return { id, name: p.name, seats: house === "upper" ? p.upperA + p.upperB : p.lower, color: col(s, id), x: p.axes[0] }; }).filter(p => p.seats > 0).sort((a, b) => a.x - b.x);
   const legend = (list) => `<div class="legend">${[...list].sort((a, b) => b.seats - a.seats).map(p => `<span class="${p.id === "player" ? "me" : ""}"><i style="background:${p.color}"></i>${esc(sn(S(), p.id))} ${p.seats}</span>`).join("")}</div>`;
@@ -105,17 +105,17 @@
     const s = S(), { x, y } = V.compass, w = 520, h = 380, L = 40, R = 20, T = 22, B = 40;
     const X = v => L + v / 100 * (w - L - R), Y = v => h - B - v / 100 * (h - B - T);
     const ids = Sim.state.alive(s).filter(id => !s.parties[id].independent);
-    const lines = ids.filter(id => s.parties[id].bloc && s.parties[id].bloc > id).map(id => { const a = s.parties[id], b = s.parties[a.bloc]; return `<line x1="${X(a.axes[x])}" y1="${Y(a.axes[y])}" x2="${X(b.axes[x])}" y2="${Y(b.axes[y])}" stroke="#1d1b17" stroke-dasharray="3 3"/>`; }).join("");
-    const dots = ids.map(id => { const p = s.parties[id], rad = id === "player" ? 9 : 4 + Math.sqrt(p.support) * 2.4; return `<g><circle cx="${X(p.axes[x])}" cy="${Y(p.axes[y])}" r="${rad}" fill="${col(s, id)}" ${id === "player" ? 'stroke="#1d1b17" stroke-width="2.5"' : 'opacity=".85"'}><title>${esc(p.name)}</title></circle><text x="${X(p.axes[x]) + rad + 3}" y="${Y(p.axes[y]) + 4}" font-size="11.5" font-weight="700" stroke="#f8f4ea" stroke-width="3" paint-order="stroke">${esc(p.short)}</text></g>`; }).join("");
-    return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="政党の位置"><rect x="${L}" y="${T}" width="${w - L - R}" height="${h - B - T}" fill="#f8f4ea" stroke="#1d1b17" stroke-width="1.5"/>
-     <text x="${L}" y="${h - 22}" font-size="11.5" fill="#4b463c" font-weight="700">← ${AXES[x].lo}</text><text x="${w - R}" y="${h - 22}" font-size="11.5" text-anchor="end" fill="#4b463c" font-weight="700">${AXES[x].hi} →</text>
-     <text transform="translate(12 ${h - B}) rotate(-90)" font-size="11.5" fill="#4b463c" font-weight="700">← ${AXES[y].lo}</text><text transform="translate(12 ${T}) rotate(-90)" text-anchor="end" font-size="11.5" fill="#4b463c" font-weight="700">${AXES[y].hi} →</text>${lines}${dots}</svg>`;
+    const lines = ids.filter(id => s.parties[id].bloc && s.parties[id].bloc > id).map(id => { const a = s.parties[id], b = s.parties[a.bloc]; return `<line x1="${X(a.axes[x])}" y1="${Y(a.axes[y])}" x2="${X(b.axes[x])}" y2="${Y(b.axes[y])}" class="bloc-line" stroke-dasharray="3 3"/>`; }).join("");
+    const dots = ids.map(id => { const p = s.parties[id], rad = id === "player" ? 9 : 4 + Math.sqrt(p.support) * 2.4; return `<g><circle cx="${X(p.axes[x])}" cy="${Y(p.axes[y])}" r="${rad}" fill="${col(s, id)}" ${id === "player" ? 'stroke="currentColor" stroke-width="2.5"' : 'opacity=".85"'}><title>${esc(p.name)}</title></circle><text x="${X(p.axes[x]) + rad + 3}" y="${Y(p.axes[y]) + 4}" font-size="11.5" font-weight="700" class="compass-label" stroke-width="3" paint-order="stroke">${esc(p.short)}</text></g>`; }).join("");
+    return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="政党の位置"><rect x="${L}" y="${T}" width="${w - L - R}" height="${h - B - T}" class="compass-bg" stroke-width="1.5"/>
+     <text x="${L}" y="${h - 22}" font-size="11.5" class="compass-t" font-weight="700">← ${AXES[x].lo}</text><text x="${w - R}" y="${h - 22}" font-size="11.5" text-anchor="end" class="compass-t" font-weight="700">${AXES[x].hi} →</text>
+     <text transform="translate(12 ${h - B}) rotate(-90)" font-size="11.5" class="compass-t" font-weight="700">← ${AXES[y].lo}</text><text transform="translate(12 ${T}) rotate(-90)" text-anchor="end" font-size="11.5" class="compass-t" font-weight="700">${AXES[y].hi} →</text>${lines}${dots}</svg>`;
   }
   // 国の指標と財政
   function country() {
     const s = S(), i = s.indicators, f = s.fiscal, first = s.firstSnapshot.ind, r = Sim.budget.ratios(f);
     const IND = [["tfr", "合計特殊出生率", 2], ["growth", "実質GDP成長率", 1, "%"], ["realWage", "実質賃金の伸び", 1, "%"], ["inflation", "物価上昇率", 1, "%"], ["unemployment", "完全失業率", 1, "%"], ["longRate", "長期金利", 2, "%"], ["turnout", "国政選挙の投票率", 0, "%"]];
-    const cards = IND.map(([k, n, d, u = ""]) => `<div class="card"><h3>${n}</h3><div class="big"><b>${(+i[k]).toFixed(d)}${u}</b><span>結党時 ${(+first[k]).toFixed(d)}${u}</span></div>${line(s.history.map(h => h.ind[k]), { h: 90, w: 320, color: "#1d1b17", label: n })}</div>`).join("");
+    const cards = IND.map(([k, n, d, u = ""]) => `<div class="card"><h3>${n}</h3><div class="big"><b>${(+i[k]).toFixed(d)}${u}</b><span>結党時 ${(+first[k]).toFixed(d)}${u}</span></div>${line(s.history.map(h => h.ind[k]), { h: 90, w: 320, color: "currentColor", label: n })}</div>`).join("");
     const sp = Object.entries(f.spend), rv = Object.entries(f.revenue);
     const SN = { social: "社会保障", child: "子育て・教育", defense: "防衛", public: "公共事業・地方", industry: "産業・研究", localTax: "地方交付税", other: "その他", debtService: "国債費" }, RN = { income: "所得税", corp: "法人税", vat: "消費税", otherTax: "その他の税", nonTax: "税外収入", bonds: "国債の発行" };
     return `<div class="sec"><div class="sec-h"><h2>国の指標</h2><span class="meta">政策の効果は時間差で現れる（15.2）</span></div><div class="grid3">${cards}</div>
@@ -123,7 +123,7 @@
      <div class="sec"><div class="sec-h"><h2>財政</h2><span class="meta">健全度 ${f.health.toFixed(0)}・市場の信認 ${f.confidence.toFixed(0)}</span></div>
       <div class="grid2"><div><h3>歳出（兆円/年）</h3><dl class="kv">${sp.map(([k, v]) => kv(SN[k], v.toFixed(1))).join("")}${kv("合計", r.spend.toFixed(1))}</dl></div><div><h3>歳入（兆円/年）</h3><dl class="kv">${rv.map(([k, v]) => kv(RN[k], v.toFixed(1))).join("")}</dl></div></div>
       <dl class="kv">${kv("基礎的財政収支（GDP比）", r.pb.toFixed(2) + "%")}${kv("国債残高（GDP比）", r.debt.toFixed(0) + "%")}${kv("税収のうち国債費", r.service.toFixed(0) + "%")}${kv("名目GDP", f.gdp.toFixed(0) + "兆円")}${kv("国債の平均金利", f.avgRate.toFixed(2) + "%")}</dl>
-      ${line(s.history.map(h => h.health), { h: 120, color: "#1d1b17", label: "財政の健全度" })}
+      ${line(s.history.map(h => h.health), { h: 120, color: "currentColor", label: "財政の健全度" })}
       ${s.budget ? `<p>予算：${s.budget.fy}年度予算は${{ draft: "作成中", deliberation: "審議中", enacted: "成立", interim: "暫定予算" }[s.budget.stage]}。${s.budget.stage === "draft" && s.government.pm === "player" ? `<button class="btn" data-act="goto" data-id="budget">予算を組む →</button>` : ""}</p>` : ""}</div>`;
   }
   // 衆院選だけの準備中・選挙ターン中は、参院選の配置を出さない（衆参同日は出す）
@@ -283,7 +283,7 @@
       const r = res.districts.find(x => x.id === d.id), me = r?.candidates.find(c => c.party === "player"), top = r?.candidates[0];
       const st = me ? (me.won ? "win" : me.ratio > .85 ? "close" : "lose") : "";
       const inc = s.districtState[d.id]?.incumbent;
-      return `<button class="dcell ${st} ${V.pickD === d.id ? "on" : ""}" data-act="pickD" data-id="${esc(d.id)}" title="${esc(d.id)}"><b>${esc(d.id.replace(/^\D+/, ""))}</b><i style="background:${inc ? col(s, inc) : "#ccc"}"></i><small>${me ? esc(me.name.split(" ")[0]) : top ? esc(sn(s, top.party)) : ""}</small></button>`;
+      return `<button class="dcell ${st} ${V.pickD === d.id ? "on" : ""}" data-act="pickD" data-id="${esc(d.id)}" title="${esc(d.id)}"><b>${esc(d.id.replace(/^\D+/, ""))}</b><i style="background:${inc ? col(s, inc) : "var(--paper-3)"}"></i><small>${me ? esc(me.name.split(" ")[0]) : top ? esc(sn(s, top.party)) : ""}</small></button>`;
     }).join("");
     const unplaced = P.candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr);
     const prOf = c => Object.entries(P.prList).find(([, l]) => l.some(e => e.id === c.id))?.[0] || (c.seatType === "pr" ? c.prBlock : null) || (c.district ? Sim.campaign.blockOfDistrict(c.district) : null); // 重複立候補は選挙区のブロック

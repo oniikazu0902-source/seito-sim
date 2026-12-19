@@ -289,9 +289,9 @@
     const trustLoss = Math.min(8, moved * .4);
     const mark = (v, label, color) => `<span title="${label} ${Math.round(v)}" style="position:absolute;left:${v}%;top:-3px;width:3px;height:14px;background:${color};transform:translateX(-50%)"></span>`;
     const rows = AXES.map((a,i) => `<div class="axis"><b>${a.name}</b><div class="poles"><span>${a.lo}</span><span>${a.hi}</span></div>
-      <div style="position:relative;height:8px;margin:2px 0"><span style="position:absolute;left:0;right:0;top:3px;height:2px;background:#ddd"></span>${mark(me[i],"今の党","#df3f26")}${mark(sup[i],"支持層","#2a7f62")}</div>
+      <div style="position:relative;height:8px;margin:2px 0"><span style="position:absolute;left:0;right:0;top:3px;height:2px;background:var(--paper-3)"></span>${mark(me[i],"今の党","var(--me-text)")}${mark(sup[i],"支持層","var(--up)")}</div>
       <input type="range" min="0" max="100" step="1" value="${f.mf[i]}" data-f="mf-${i}" aria-label="${a.name}">
-      <div class="mut">公約 ${Math.round(s.player.manifesto[i])} → ${Math.round(f.mf[i])}　<span style="color:#df3f26">■今の党 ${Math.round(me[i])}</span>　<span style="color:#2a7f62">■支持層 ${Math.round(sup[i])}</span></div></div>`).join("");
+      <div class="mut">公約 ${Math.round(s.player.manifesto[i])} → ${Math.round(f.mf[i])}　<span style="color:var(--me-text)">■今の党 ${Math.round(me[i])}</span>　<span style="color:var(--up)">■支持層 ${Math.round(sup[i])}</span></div></div>`).join("");
     const body = `<p class="note">つまみで公約の位置を決める。赤い目印が今の党、緑の目印が支持層（自党に近い年代ほど重く数えた位置）。</p><div class="axes">${rows}</div>
       <div class="info"><div class="row"><span>変える幅</span><span>${moved.toFixed(1)}</span></div><div class="row"><span>信頼の低下</span><span>−${trustLoss.toFixed(1)}</span></div></div>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("reviseManifesto"));

@@ -384,7 +384,7 @@ ok("比例・区選出の白抜きバッジ（23章）", () => {
   assert.ok((tabs.match(/seatBadge\(/g) || []).length >= 6, "議員一覧・候補者表・比例名簿・参院表・擁立状況・選び手で使う");
   assert.ok(stronghold.includes("seatBadge(c)"), "後援会の候補者選びでも使う");
   assert.ok(!tabs.includes("現職（比例）"), "文字だけの現職（比例）表示は残っていない");
-  assert.ok(/\.seat-badge\{[^}]*background:var\(--ink\);color:#fff/.test(css), "区選出は墨地に白文字");
+  assert.ok(/\.seat-badge\{[^}]*background:var\(--inv-bg\);color:#fff/.test(css), "区選出は墨地に白文字");
   assert.ok(/\.seat-badge\.pr\{background:var\(--me\)\}/.test(css), "比例選出は朱地に白文字");
 });
 ok("候補者表・議員一覧・比例名簿・参院選の表・擁立状況は内側スクロール＋折り返しなし（23章）", () => {
@@ -859,7 +859,7 @@ ok("配分の計算表で自党の当選した商が分かる（23.15）", () =>
   const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
   const ui = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "election.js"), "utf8");
   // 自党の行（.ptable tr.me td）の色に負けない指定で、当選した商の緑を出す
-  assert.ok(/\.ptable\.alloc tr\.me td\.won\{background:#cdeccd;box-shadow:inset 0 0 0 2px var\(--me\)\}/.test(css), "自党の当選分は緑に赤枠");
+  assert.ok(/\.ptable\.alloc tr\.me td\.won\{background:var\(--won-me-bg\);box-shadow:inset 0 0 0 2px var\(--me\)\}/.test(css), "自党の当選分は緑に赤枠");
   assert.ok(ui.includes("自党の当選分は緑に赤枠を付ける"), "読み方を画面に出す");
 });
 ok("公示段階の選挙協力（28.5）", () => {
@@ -1798,4 +1798,39 @@ ok("大義がなくても解散できる（13.2）：大義は看板政策の発
   assert.ok(Sim.cabinet.hasCause(S4), "古い保存データの causeLog でも大義になる");
   const game = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "ui", "game.js"), "utf8");
   assert.ok(game.includes("causeReason") && game.includes("大義"), "解散の画面に大義の有無が出る");
+});
+
+ok("ダークモード（23章）：端末の設定に追従し、視認性を保つ", () => {
+  const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, "..");
+  const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
+  const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const tabs = fs.readFileSync(path.join(root, "src", "ui", "tabs.js"), "utf8");
+  const sheets = fs.readFileSync(path.join(root, "src", "ui", "sheets.js"), "utf8");
+  const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
+  assert.ok(css.includes("@media (prefers-color-scheme:dark)"), "端末のダーク設定に追従する");
+  assert.ok(css.includes("color-scheme:light dark"), "入力欄とスクロールバーも追従する");
+  assert.ok(index.includes('media="(prefers-color-scheme: dark)"'), "ブラウザのバーの色をダーク用に分ける");
+  assert.ok(spec.includes("ダークモード"), "仕様書に決まりがある");
+  // 反転表示の面は専用変数で持ち、ダークで大きな面が明るくならない
+  for (const sel of [".bar{", ".dock{", ".ev{"]) {
+    const rule = css.slice(css.indexOf(sel), css.indexOf("}", css.indexOf(sel)));
+    assert.ok(rule.includes("background:var(--inv-bg)"), `${sel} は反転表示の変数を使う`);
+  }
+  assert.ok(!css.includes("background:#fff"), "白背景の固定色が残っていない（ダークで明るい文字が白地に乗らない）");
+  assert.ok(!tabs.includes('"#1d1b17"') && !tabs.includes('fill="#f8f4ea"'), "図の墨色・紙色が固定色で残っていない");
+  assert.ok(tabs.includes('color: "currentColor"'), "指標と財政の線は文字色に追従する");
+  assert.ok(!sheets.includes("#2a7f62") && !sheets.includes("background:#ddd"), "公約の図の色が固定色で残っていない");
+  // ダークの変数を読み、文字と背景のコントラスト比を計算する
+  const dark = css.slice(css.indexOf("@media (prefers-color-scheme:dark)"));
+  const vars = {};
+  for (const m of dark.matchAll(/--([a-z0-9-]+):(#[0-9a-f]{6})/g)) vars[m[1]] = m[2];
+  const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+  const ratio = (a, b) => { const x = lum(vars[a]), y = lum(vars[b]); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  for (const fg of ["ink", "ink-2", "mute", "me-text", "up", "down", "accent-text"])
+    for (const bg of ["paper", "paper-hi", "paper-2", "raise", "field"])
+      assert.ok(ratio(fg, bg) >= 4.5, `${fg} / ${bg} = ${ratio(fg, bg).toFixed(2)}（4.5以上）`);
+  assert.ok(ratio("inv-text", "inv-bg") >= 7, `反転表示 ${ratio("inv-text", "inv-bg").toFixed(2)}（7以上）`);
+  assert.ok(ratio("line", "paper") >= 3 && ratio("line", "paper-hi") >= 3, "枠線が背景とカードのどちらでも見える");
+  for (const bg of ["win-bg", "close-bg", "lose-bg", "me-row", "won-me-bg"])
+    assert.ok(ratio("ink", bg) >= 4.5, `ink / ${bg} = ${ratio("ink", bg).toFixed(2)}（4.5以上）`);
 });
