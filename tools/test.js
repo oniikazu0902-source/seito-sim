@@ -1146,6 +1146,33 @@ ok("選挙タブは衆院選・参院選・補欠選挙の3つ（23.13）", () =
   assert.ok(!placement.includes("byeVacancies") && !placement.includes("補欠選挙"), "衆院選の配置の中に補欠選挙を入れない");
   assert.ok(tabs.includes("空席はない"), "空席がないときも補欠選挙タブで表示する");
 });
+ok("選挙協力：順位・定数と、一本化しなくても両党当選圏の区（28.5）", () => {
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const [, opp] = Sim.elections.bigTwo(S); S.player.ties[opp] = 60; Sim.campaign.autoPlace(S);
+  const list = Sim.campaign.pactDistricts(S, opp, "lower");
+  assert.ok(list.length && list.every(x => x.seats >= 1 && x.meRank >= 1 && x.thRank >= 1), "定数と順位が出る");
+  assert.ok(list.every(x => x.safe === (x.meRank <= x.seats && x.thRank <= x.seats)), "両党とも定数以内なら当選圏");
+  const sg = Sim.campaign.suggestPact(S, opp, 50, "lower"), safe = new Set(list.filter(x => x.safe).map(x => x.id));
+  assert.ok([...sg.weDrop, ...sg.theyDrop].every(id => !safe.has(id)), "おすすめに当選圏の区を入れない");
+});
+ok("選挙協力：3党以上の共闘（28.5）", () => {
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const [a, b] = Sim.elections.bigTwo(S); S.player.ties[a] = 60; S.player.ties[b] = 60; Sim.campaign.autoPlace(S);
+  const jl = Sim.campaign.jointDistricts(S, [a, b], "lower");
+  assert.ok(jl.length, "共闘の対象の区がある");
+  const run = Sim.campaign.suggestJoint(S, [a, b], 3, "lower");
+  assert.ok(Object.keys(run).length, "おすすめが出る");
+  const pcs = Sim.campaign.makeJoint(S, [a, b], "lower", run);
+  const ids = Object.keys(run);
+  for (const id of ids) {
+    const drops = pcs.filter(pc => pc.theyDrop.includes(id)).length + (run[id] === "player" ? 0 : 0);
+    const weDrops = pcs.filter(pc => pc.weDrop.includes(id)).length;
+    assert.ok(run[id] === "player" ? weDrops === 0 : weDrops === 1, "立てる党以外の自党は降りる");
+    assert.ok(drops >= (run[id] === "player" ? 1 : 0), "ほかの党は降りる");
+  }
+  const r = Sim.elections.forecastLower(S);
+  assert.ok(r && r.res, "共闘のあとも見込みが計算できる");
+});
 ok("選挙協力の区を選ぶ（28.5）", () => {
   const S = Sim.state.newGame("center", { seed: 7 });
   const [, opp] = Sim.elections.bigTwo(S); S.player.ties[opp] = 60; Sim.campaign.autoPlace(S);
