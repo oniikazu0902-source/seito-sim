@@ -14,6 +14,8 @@ Data.TUNING = {
   BILL_COSPONSOR_CREDIT: 0.6, // 10.5 連名した党の取り分（提出党を1とする）
   SUPPORT_GAIN_SCALE: 0.85,   // 5章
   RIVAL_REVERSION: 0.06,      // 4.7
+  ANCHOR_LONG_RUN: 20,        // 4.7 基準の支持率が長く保てる上限の目安（%）
+  ANCHOR_EXCESS_KEEP_YEAR: 0.85, // 4.7 上限を超えた分が1年で残る割合
   STRATEGIC_VOTE: 0.02,       // 4.7
   INCUMBENT_BONUS: 1.15,      // 12.4
   PARTNER_TRANSFER: 0.7,      // 12.4, 28.5

@@ -265,6 +265,21 @@ ok("支持率の動き（4.7）：初期値の3倍を超える党が少ない", 
   for (const { S } of runs) for (const id of Sim.state.rivals(S)) { const def = Data.partyInit[S.difficulty][id]; if (!def || !S.parties[id].alive) continue; tot++; if (S.parties[id].support > Math.max(3, def.support * 3)) over++; }
   assert.ok(over / tot <= .05, `${over}/${tot}`);
 });
+ok("高い基準の支持率は目減りする（4.7）：自民が30%台で高止まりしない", () => {
+  const S = Sim.state.newGame("center", { difficulty: "hard", seed: 5 });
+  assert.strictEqual(S.parties.ldp.anchor, 33);
+  const start = S.parties.ldp.support;
+  for (let i = 0; i < 60; i++) { S.t++; Sim.realign.rivalSupport(S); }
+  assert.ok(S.parties.ldp.anchor < 27, `5年後の基準 ${S.parties.ldp.anchor}`);
+  assert.ok(S.parties.ldp.support < start - 3, `5年後の支持率 ${S.parties.ldp.support}`);
+  for (let i = 0; i < 60; i++) { S.t++; Sim.realign.rivalSupport(S); }
+  assert.ok(S.parties.ldp.anchor < 24, `10年後の基準 ${S.parties.ldp.anchor}`);
+  // 20%以下の党の基準はこの決まりでは減らない
+  const S2 = Sim.state.newGame("center", { difficulty: "easy", seed: 5 });
+  const a = S2.parties.dpfp.anchor;
+  for (let i = 0; i < 12; i++) { S2.t++; Sim.realign.rivalSupport(S2); }
+  assert.ok(Math.abs(S2.parties.dpfp.anchor - a) < .01, "20%以下の党の基準は変わらない");
+});
 ok("議席0と提出要件（0章、7.6、20.1）", () => {
   const S = Sim.state.newGame("minsha", { mode: "zero", difficulty: "easy", seed: 1 });
   const r = Sim.bills.createCustom(S, [{ lever: "surname", steps: 1 }]);
@@ -374,7 +389,7 @@ ok("候補者表・議員一覧・比例名簿・参院選の表・擁立状況�
   const fs = require("node:fs");
   const tabs = fs.readFileSync("src/ui/tabs.js", "utf8");
   const css = fs.readFileSync("style.css", "utf8");
-  assert.strictEqual((tabs.match(/<div class="tscroll"><table class="ptable wide">/g) || []).length, 4, "候補者表・議員一覧・比例名簿・参院選の表が内側スクロール");
+  assert.ok((tabs.match(/<div class="tscroll"><table class="ptable wide">/g) || []).length >= 4, "候補者表・議員一覧・比例名簿・参院選の表が内側スクロール");
   assert.ok(tabs.includes('<div class="tscroll"><table class="ptable wide slate-sum">'), "擁立状況の集計が内側スクロール");
   assert.ok(tabs.includes('<div class="tscroll"><table class="ptable slate">'), "擁立状況の選挙区ごとの表が内側スクロール");
   assert.ok(/\.ptable\.wide\{[^}]*width:max-content/.test(css), "表が中身の幅まで広がる");

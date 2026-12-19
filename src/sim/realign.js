@@ -12,6 +12,8 @@
     for (const id of ids) {
       const p = S.parties[id];
       if (m === 1 && p.organized) p.anchor *= .98;
+      // 4.7 30%超えのような高い基準は長く保てない。上限を超えた分は年ごとに目減りする
+      if (m === 1 && p.anchor > T().ANCHOR_LONG_RUN) p.anchor = T().ANCHOR_LONG_RUN + (p.anchor - T().ANCHOR_LONG_RUN) * T().ANCHOR_EXCESS_KEEP_YEAR;
       const req = Sim.partyFinance.meetsRequirement(S, p);
       if (!req && !p.independent) { p.anchor *= .99; p.reqFail++; } else p.reqFail = 0;
       p.support += T().RIVAL_REVERSION * (p.anchor - p.support) + p.vol * Sim.rng.range(S, -.15, .15);
