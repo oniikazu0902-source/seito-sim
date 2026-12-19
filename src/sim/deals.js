@@ -49,10 +49,12 @@
         if (offer.theyDrop || offer.weDrop) {
           const info = Object.fromEntries(Sim.campaign.pactDistricts(S, id, offer.house).map(x => [x.id, x]));
           const they = (offer.theyDrop || []).filter(k => info[k]), we = (offer.weDrop || []).filter(k => info[k]);
-          const theirWins = they.filter(k => info[k].thWon).length, ourWins = we.filter(k => info[k].meWon).length;
-          sc += -.06 * (they.length - we.length) - .12 * theirWins + .08 * ourWins;
-          if (they.length > we.length) reasons.push("降りてほしい区が、自党が降りる区より多い");
-          if (theirWins) reasons.push(`相手が勝つ見込みの区を${theirWins}区ふくむ`);
+          // 相手の損得を議席で見積もる：相手が降りる区で、相手が勝つ見込みだった分を失う。
+          // 自党が降りる区で、一本化すれば相手が勝てる分を得る（もともと勝つ区は増えない）
+          const lose = they.filter(k => info[k].thWon).length;
+          const gain = we.filter(k => !info[k].thWon && info[k].thWinsIfWeDrop).length;
+          sc += .15 * (gain - lose);
+          reasons.push(`相手の見込み：${gain}議席増え、${lose}議席失う`);
           if (!they.length && !we.length) return { accept: false, score: -1, need, reasons: ["降ろす区を選んでいない"] };
         }
         break;
