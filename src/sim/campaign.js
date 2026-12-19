@@ -19,7 +19,7 @@
   // 別のブロックの選挙区に立っている人を、そのブロックの名簿には数えない
   // （選挙区と比例で二重に当選し、人数の合わない議席が生まれるため）
   function eligibleLowerPr(p, block, districts = []) {
-    if (!p || (p.house && p.house !== "lower") || p.upperDistrict || p.upperPr) return false;
+    if (!p || p.noEndorse || (p.house && p.house !== "lower") || p.upperDistrict || p.upperPr) return false;
     if (p.district && block !== "nation" && blockOfDistrict(p.district, districts) !== block) return false;
     return true;
   }
@@ -125,7 +125,7 @@
   // 比例現職は選挙区へ移すと名簿から外れる。区選出現職は比例へ移したときだけ
   // （upperPr が立っているときだけ）名簿に入り、自分の選挙区に立つあいだは入らない
   function upperPrList(S) {
-    return [...P(S).candidateList.filter(c => c.upperPr && !c.district && !c.upperDistrict), ...P(S).legislators.filter(m => !m.upperDistrict && !m.district && (isUpperPrIncumbent(S, m) || (isUpperDistrictIncumbent(S, m) && m.upperPr)))];
+    return [...P(S).candidateList.filter(c => c.upperPr && !c.district && !c.upperDistrict && !c.noEndorse), ...P(S).legislators.filter(m => !m.noEndorse && !m.upperDistrict && !m.district && (isUpperPrIncumbent(S, m) || (isUpperDistrictIncumbent(S, m) && m.upperPr)))];
   }
   // 区選出現職が戻れる選挙区（比例へ移す前の自分の選挙区）
   const upperDistrictHome = c => c?.upperDistrictHome || c?.upperDistrict || null;
@@ -142,14 +142,14 @@
   function lowerPlacement(S, districts) {
     const ids = new Set(districts.map(d => d.id)), out = {};
     const add = (did, c) => { if (ids.has(did)) (out[did] = out[did] || []).push(c); };
-    for (const c of P(S).candidateList) if (c.district) add(c.district, c);
-    for (const m of P(S).legislators) if (m.house === "lower" && m.district && !(out[m.district] || []).includes(m)) add(m.district, m);
+    for (const c of P(S).candidateList) if (c.district && !c.noEndorse) add(c.district, c);
+    for (const m of P(S).legislators) if (m.house === "lower" && m.district && !m.noEndorse && !(out[m.district] || []).includes(m)) add(m.district, m);
     return out;
   }
   function upperPlacement(S) {
     const out = {}, cohort = Sim.elections.upperCohort(S);
     for (const c of P(S).candidateList) if (c.upperDistrict) (out[c.upperDistrict] = out[c.upperDistrict] || []).push(c);
-    for (const m of P(S).legislators) if (m.house === "upper" && m.upperCohort === cohort && m.upperDistrict) (out[m.upperDistrict] = out[m.upperDistrict] || []).push(m);
+    for (const m of P(S).legislators) if (m.house === "upper" && m.upperCohort === cohort && m.upperDistrict && !m.noEndorse) (out[m.upperDistrict] = out[m.upperDistrict] || []).push(m);
     return out;
   }
   // 28.4 比例名簿。重複立候補は同じ順位で、惜敗率の高い順

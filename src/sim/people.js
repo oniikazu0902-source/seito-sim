@@ -107,6 +107,7 @@
   const officer = (S, key) => { const id = P(S).officers[key]; return id ? P(S).legislators.find(m => m.id === id) : null; };
   function canHold(S, m, key) {
     if (!m) return "議員がいない";
+    if ((m.suspendedUntil || 0) > S.t) return "党員資格停止の処分中"; // 26.6 不祥事の処分
     if (Object.entries(P(S).officers).some(([k, id]) => id === m.id && k !== key)) return "ほかの党役員を兼ねている";
     if (S.government?.cabinet && Object.values(S.government.cabinet).some(x => x.memberId === m.id)) return "閣僚と党役員は兼ねられない";
     if (key === "uc" && m.house !== "upper") return "参院議員会長は参院議員から選ぶ";
@@ -159,6 +160,7 @@
     // 離党：結束25未満が3か月
     pl.lowCohesion = pl.cohesion < 25 ? (pl.lowCohesion || 0) + 1 : 0;
     if (pl.lowCohesion >= 3) { defectParty(S); pl.lowCohesion = 0; }
+    scandalInvestigationsMonthly(S);
     scandals(S);
   }
   // 26.3 造反の人数
@@ -209,26 +211,121 @@
       if (x.profile && Sim.rng.chance(S, (x.profile.risk || .1) * .03)) { Sim.deals.offer(S, { type: "scandal", from: x.party === "civilian" ? "player" : x.party, post, role: "partnerMinister", dueAt: S.t + 1 }); break; }
     }
   }
-  // accept=true：更迭・交代・離党を求める。false：続投
-  function respondScandal(S, o, accept) {
-    const pl = P(S), gov = S.government, m = pl.legislators.find(x => x.id === o.personId);
-    if (o.role === "minister") {
-      if (accept) { gov.approval = clamp(gov.approval - 3, 0, 100); Sim.cabinet.removeMinister(S, m?.id); }
-      else { gov.scandalDrag = (gov.scandalDrag || 0) + 1; }
-    } else if (o.role === "partnerMinister") {
-      if (accept) { gov.approval = clamp(gov.approval - 3, 0, 100); gov.satisfaction[o.from] = clamp((gov.satisfaction[o.from] ?? 60) - 5, 0, 100); delete gov.cabinet[o.post]; }
-      else pl.trust = clamp(pl.trust - 3, 0, 100);
-    } else if (o.role === "officer") {
-      if (accept) { S.parties.player.support = Math.max(.2, S.parties.player.support - .3); for (const [k, id] of Object.entries(pl.officers)) if (id === o.personId) { delete pl.officers[k]; if (m) { m.post = null; m.postSince = null; } } }
-      else pl.trustDrag = { months: 3, amount: 2 };
-    } else if (o.role === "member" && accept && m) {
-      pl.legislators = pl.legislators.filter(x => x !== m);
-      if (m.house === "lower") S.parties.player.lower--; else S.parties.player[m.upperCohort === "A" ? "upperA" : "upperB"]--;
-      S.parties.ind.lower += m.house === "lower" ? 1 : 0;
-      pl.trust = clamp(pl.trust + 2, 0, 100);
+  // 26.6 不祥事の対処。現実の政党と同じく、説明・調査・処分の段階から選ぶ。
+  // 離党は一番重い処分の1つでしかない。action は文字列。旧い真偽値も受ける
+  // （true＝更迭・交代・離党勧告、false＝静観。期限切れも静観になる）
+  function scandalActions(o) {
+    const base = [
+      { id: "explain", label: "本人に説明・謝罪させる", desc: "記者会見と国会での説明で幕引きを図る。信頼が少し戻るが、本人は不満を持つ" },
+      ...(o.investigated ? [] : [{ id: "investigate", label: "党内調査して判断を保留する", desc: "翌月に結果が出る。問題なしなら信頼が戻り、事実なら改めて処分を決める" }]),
+      { id: "reprimand", label: "厳重注意する", desc: "戒告の処分。議席も役職もそのままで、信頼が少し戻る" },
+    ];
+    if (o.role === "partnerMinister") return [
+      { id: "explain", label: "説明・謝罪を求める", desc: "連立相手に説明責任を果たさせる。満足度が少し下がる" },
+      ...(o.investigated ? [] : [{ id: "investigate", label: "調査を求めて判断を保留する", desc: "翌月に結果が出る。事実なら改めて更迭を決める" }]),
+      { id: "dismiss", label: "更迭する", desc: "内閣支持率が下がり、連立相手の満足度も下がる" },
+      { id: "defend", label: "続投させる", desc: "連立相手をかばう。満足度は下がらないが、自党の信頼が下がる" },
+      { id: "silent", label: "静観する", desc: "何もしない。信頼が下がり、批判が長引く" },
+    ];
+    const out = [...base];
+    if (o.role === "minister") out.push({ id: "dismiss", label: "更迭する", desc: "閣僚を辞めさせる。議員の議席は残る" });
+    if (o.role === "officer") out.push({ id: "replace", label: "党役員を交代させる", desc: "役職だけ外す。議員の議席は残る" });
+    out.push(
+      { id: "suspend", label: "党員資格停止にする（6か月）", desc: "役職も外れる。処分のあいだ党役員には就けない。結束が下がる" },
+      { id: "noEndorse", label: "次回選挙で公認しない", desc: "議席は任期まで残るが、次の選挙では自党の候補にならない" },
+      { id: "expel", label: "離党勧告・除名する", desc: "党を離れる。議席は無所属として残り、自党の議席が1減る" },
+      { id: "resign", label: "議員辞職を求める", desc: "議席そのものを空ける。選挙区なら補欠選挙、比例なら繰り上げになる" },
+      { id: "defend", label: o.role === "member" ? "かばう" : "続投させる", desc: "本人を擁護する。本人の忠誠は上がるが、信頼が下がる" },
+      { id: "silent", label: "静観する", desc: "何もしない。信頼が下がり、批判が長引く" },
+    );
+    return out;
+  }
+  const scandalActionOf = (o, accept) => typeof accept === "string" ? accept
+    : accept ? ({ minister: "dismiss", partnerMinister: "dismiss", officer: "replace", member: "expel" })[o.role] : "silent";
+  function stripPosts(S, m) {
+    const pl = P(S);
+    for (const [k, id] of Object.entries(pl.officers)) if (id === m.id) delete pl.officers[k];
+    if (S.government?.cabinet && Object.values(S.government.cabinet).some(x => x.memberId === m.id)) Sim.cabinet.removeMinister(S, m.id);
+    m.post = null; m.postSince = null;
+  }
+  // 離党勧告・除名：議席は無所属として残る
+  function expelMember(S, m) {
+    const pl = P(S), me = S.parties.player;
+    stripPosts(S, m);
+    pl.legislators = pl.legislators.filter(x => x !== m);
+    if (m.house === "lower") { me.lower = Math.max(0, me.lower - 1); if (m.seatType === "smd") me.lowerSmd = Math.max(0, (me.lowerSmd || 0) - 1); S.parties.ind.lower++; if (m.seatType === "smd") S.parties.ind.lowerSmd = (S.parties.ind.lowerSmd || 0) + 1; if (m.district && S.districtState[m.district]) S.districtState[m.district].incumbent = "ind"; }
+    else { const k = m.upperCohort === "A" ? "upperA" : "upperB"; me[k] = Math.max(0, me[k] - 1); S.parties.ind[k]++; }
+  }
+  // 議員辞職：議席を空ける。衆院選挙区は空席になって補欠選挙、比例は繰り上げで議席が残る
+  function resignMember(S, m) {
+    const pl = P(S), me = S.parties.player;
+    stripPosts(S, m);
+    pl.legislators = pl.legislators.filter(x => x !== m);
+    if (m.house === "lower" && m.seatType === "smd" && m.district) {
+      me.lower = Math.max(0, me.lower - 1); me.lowerSmd = Math.max(0, (me.lowerSmd || 0) - 1);
+      delete S.districtState[m.district];
+      const byeAt = (() => { for (let t = S.t + 1; t <= S.t + 12; t++) { const mo = Sim.util.ym(t).m; if (mo === 4 || mo === 10) return t; } return S.t + 6; })();
+      const d = Data.districts.find(x => x.id === m.district);
+      (S.schedule.byeVacancies = S.schedule.byeVacancies || []).push({ district: m.district, pref: d?.pref || m.home, block: d?.block || m.prBlock, incumbent: "player", name: m.name, at: S.t, byeAt });
+      S.schedule.nextBye = Math.min(...S.schedule.byeVacancies.map(x => x.byeAt ?? byeAt));
+      S.log.push({ type: "resignation", district: m.district, party: "player", name: m.name, byeAt });
+    } else if (m.house === "upper" && m.seatType === "smd") {
+      const k = m.upperCohort === "A" ? "upperA" : "upperB"; me[k] = Math.max(0, me[k] - 1);
     }
-    S.log.push({ type: "scandalHandled", role: o.role, accept, name: m?.name || null });
+    // 比例は繰り上げ当選で議席が残るので、人数をそろえる
+    syncCount(S);
+  }
+  function respondScandal(S, o, accept) {
+    const pl = P(S), gov = S.government, me = S.parties.player, m = pl.legislators.find(x => x.id === o.personId);
+    const action = scandalActionOf(o, accept);
+    const trust = d => { pl.trust = clamp(pl.trust + d, 0, 100); };
+    const support = d => { me.support = Math.max(.2, me.support + d); };
+    if (action === "investigate") {
+      // 調査のあいだ批判は続く。結果は翌月の monthly で出す
+      trust(-1);
+      (pl.scandalInvestigations = pl.scandalInvestigations || []).push({ personId: o.personId || null, post: o.post || null, from: o.from, role: o.role, name: m?.name || null, dueAt: S.t + 1 });
+    } else if (o.role === "partnerMinister") {
+      if (action === "dismiss") { gov.approval = clamp(gov.approval - 3, 0, 100); gov.satisfaction[o.from] = clamp((gov.satisfaction[o.from] ?? 60) - 5, 0, 100); delete gov.cabinet[o.post]; }
+      else if (action === "explain") { trust(1); gov.satisfaction[o.from] = clamp((gov.satisfaction[o.from] ?? 60) - 2, 0, 100); }
+      else if (action === "defend") trust(-3);
+      else { trust(-2); gov.scandalDrag = (gov.scandalDrag || 0) + 1; } // 静観
+    } else if (m) {
+      if (action === "explain") { trust(1); support(.1); m.loyalty = clamp(m.loyalty - 5, 0, 100); m.risk = Math.max(.01, m.risk * .8); if (o.role === "minister") gov.approval = clamp(gov.approval - 1, 0, 100); }
+      else if (action === "reprimand") { trust(1); pl.cohesion = clamp(pl.cohesion - 1, 0, 100); m.loyalty = clamp(m.loyalty - 10, 0, 100); m.discipline = "reprimand"; m.disciplineAt = S.t; }
+      else if (action === "dismiss") { gov.approval = clamp(gov.approval - 3, 0, 100); trust(1); m.loyalty = clamp(m.loyalty - 15, 0, 100); Sim.cabinet.removeMinister(S, m.id); }
+      else if (action === "replace") { support(-.3); trust(1); m.loyalty = clamp(m.loyalty - 15, 0, 100); stripPosts(S, m); }
+      else if (action === "suspend") { trust(2); support(.1); pl.cohesion = clamp(pl.cohesion - 3, 0, 100); m.loyalty = clamp(m.loyalty - 20, 0, 100); m.discipline = "suspend"; m.disciplineAt = S.t; m.suspendedUntil = S.t + 6; stripPosts(S, m); if (o.role === "minister") gov.approval = clamp(gov.approval - 3, 0, 100); }
+      else if (action === "noEndorse") { trust(1); pl.cohesion = clamp(pl.cohesion - 2, 0, 100); m.loyalty = clamp(m.loyalty - 25, 0, 100); m.noEndorse = true; m.discipline = "noEndorse"; m.disciplineAt = S.t; }
+      else if (action === "expel") { trust(2); pl.cohesion = clamp(pl.cohesion - 2, 0, 100); expelMember(S, m); if (o.role === "minister") gov.approval = clamp(gov.approval - 3, 0, 100); }
+      else if (action === "resign") { trust(3); support(.2); pl.cohesion = clamp(pl.cohesion - 2, 0, 100); resignMember(S, m); if (o.role === "minister") gov.approval = clamp(gov.approval - 3, 0, 100); }
+      else if (action === "defend") { trust(-2); m.loyalty = clamp(m.loyalty + 10, 0, 100); pl.cohesion = clamp(pl.cohesion + 1, 0, 100); if (o.role === "minister") gov.scandalDrag = (gov.scandalDrag || 0) + 1; if (o.role === "officer") pl.trustDrag = { months: 3, amount: 2 }; }
+      else { // 静観
+        trust(-2); support(-.2);
+        if (o.role === "minister") gov.scandalDrag = (gov.scandalDrag || 0) + 1;
+        if (o.role === "officer") pl.trustDrag = { months: 3, amount: 2 };
+      }
+    }
+    S.log.push({ type: "scandalHandled", role: o.role, action, accept: action !== "silent" && action !== "defend", name: m?.name || o.name || null });
     return true;
   }
-  Sim.people = { OFFICERS, SPECIALTIES, makePerson, ability, shownAbility, addLegislator, initLegislators, syncCount, officer, canHold, setOfficers, autoOfficers, heavies, monthly, defectors, defectParty, respondScandal, allPeople };
+  // 党内調査の結果。問題なしなら幕引き、事実なら処分を改めて決める（調査は重ねられない）
+  function scandalInvestigationsMonthly(S) {
+    const pl = P(S), list = pl.scandalInvestigations || [];
+    if (!list.length) return;
+    pl.scandalInvestigations = list.filter(x => x.dueAt > S.t);
+    for (const x of list.filter(x => x.dueAt <= S.t)) {
+      const m = pl.legislators.find(z => z.id === x.personId);
+      if (x.role !== "partnerMinister" && !m) continue;
+      const risk = m ? m.risk : (S.government.cabinet?.[x.post]?.profile?.risk || .1);
+      if (Sim.rng.chance(S, clamp(.75 - risk, .35, .7))) {
+        pl.trust = clamp(pl.trust + 2, 0, 100);
+        S.log.push({ type: "scandalCleared", role: x.role, name: m?.name || x.name || null });
+      } else {
+        pl.trust = clamp(pl.trust - 3, 0, 100); S.parties.player.support = Math.max(.2, S.parties.player.support - .3);
+        S.log.push({ type: "scandalConfirmed", role: x.role, name: m?.name || x.name || null });
+        Sim.deals.offer(S, { type: "scandal", from: x.from, personId: x.personId, post: x.post, role: x.role, investigated: true, dueAt: S.t + 1 });
+      }
+    }
+  }
+  Sim.people = { OFFICERS, SPECIALTIES, makePerson, ability, shownAbility, addLegislator, initLegislators, syncCount, officer, canHold, setOfficers, autoOfficers, heavies, monthly, defectors, defectParty, respondScandal, scandalActions, allPeople };
 })();

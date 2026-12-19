@@ -1480,3 +1480,55 @@ ok("擁立状況に選挙協力の合意が出る（23.13、28.5）", () => {
   for (const id of pc.theyDrop) assert.ok(!res.districts.find(d => d.id === id).candidates.some(c => c.party === opp), `${id}では相手が降りている`);
   for (const id of pc.weDrop) assert.ok(!res.districts.find(d => d.id === id).candidates.some(c => c.party === "player"), `${id}では自党が降りている`);
 });
+ok("不祥事の対処は離党だけではない（26.6）", () => {
+  const fs = require("fs"), path = require("path");
+  const game = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "game.js"), "utf8");
+  assert.ok(game.includes("scandalActions(o)") && game.includes("離党は一番重い処分の1つ"), "画面に対処の選択肢を並べる");
+  // 議員：説明・調査・厳重注意・資格停止・非公認・離党勧告・辞職・かばう・静観から選べる
+  const ids = Sim.people.scandalActions({ role: "member" }).map(a => a.id);
+  assert.strictEqual(ids.join(","), "explain,investigate,reprimand,suspend,noEndorse,expel,resign,defend,silent");
+  assert.ok(!Sim.people.scandalActions({ role: "member", investigated: true }).some(a => a.id === "investigate"), "調査は重ねられない");
+  assert.ok(Sim.people.scandalActions({ role: "minister" }).some(a => a.id === "dismiss"), "閣僚は更迭できる");
+  assert.ok(Sim.people.scandalActions({ role: "officer" }).some(a => a.id === "replace"), "党役員は交代できる");
+  assert.ok(!Sim.people.scandalActions({ role: "partnerMinister" }).some(a => a.id === "expel"), "連立相手の閣僚は除名できない");
+  const setup = () => { const S = Sim.state.newGame("center", { seed: 7 }); const m = S.player.legislators.find(x => x.house === "lower" && x.seatType === "smd" && !x.post); return [S, m]; };
+  // 厳重注意：議席は残り、信頼が戻る
+  { const [S, m] = setup(); const seats = S.parties.player.lower, trust = S.player.trust;
+    Sim.people.respondScandal(S, { role: "member", personId: m.id }, "reprimand");
+    assert.strictEqual(S.parties.player.lower, seats); assert.ok(S.player.legislators.includes(m));
+    assert.strictEqual(S.player.trust, trust + 1); assert.strictEqual(m.discipline, "reprimand"); }
+  // 党員資格停止：役職に就けなくなる
+  { const [S, m] = setup(); Sim.people.respondScandal(S, { role: "member", personId: m.id }, "suspend");
+    assert.ok(m.suspendedUntil > S.t); assert.ok(Sim.people.canHold(S, m, "sg"), "処分中は党役員に就けない"); }
+  // 次回非公認：次の選挙の配置に入らない
+  { const [S, m] = setup(); Sim.people.respondScandal(S, { role: "member", personId: m.id }, "noEndorse");
+    assert.ok(m.noEndorse && S.player.legislators.includes(m), "議席は任期まで残る");
+    const placement = Sim.campaign.lowerPlacement(S, Sim.elections.buildDistricts(S));
+    assert.ok(!Object.values(placement).flat().includes(m), "選挙区の配置に入らない"); }
+  // 離党勧告・除名：議席は無所属として残る
+  { const [S, m] = setup(); const seats = S.parties.player.lower, ind = S.parties.ind.lower;
+    Sim.people.respondScandal(S, { role: "member", personId: m.id }, "expel");
+    assert.strictEqual(S.parties.player.lower, seats - 1); assert.strictEqual(S.parties.ind.lower, ind + 1);
+    assert.ok(!S.player.legislators.includes(m)); }
+  // 議員辞職（選挙区）：空席になって補欠選挙の対象になる
+  { const [S, m] = setup(); const seats = S.parties.player.lower, did = m.district;
+    Sim.people.respondScandal(S, { role: "member", personId: m.id }, "resign");
+    assert.strictEqual(S.parties.player.lower, seats - 1);
+    assert.ok((S.schedule.byeVacancies || []).some(v => v.district === did), "空席が補欠選挙になる"); }
+  // 議員辞職（比例）：繰り上げで議席が残る
+  { const S = Sim.state.newGame("center", { seed: 7 }); const m = S.player.legislators.find(x => x.house === "lower" && x.seatType === "pr");
+    const seats = S.parties.player.lower; Sim.people.respondScandal(S, { role: "member", personId: m.id }, "resign");
+    assert.strictEqual(S.parties.player.lower, seats, "比例は繰り上げで議席が残る"); assert.ok(!S.player.legislators.includes(m)); }
+  // 党内調査：翌月に結果が出て、問題なしか、処分を改めて決める申し入れになる
+  { const [S, m] = setup(); m.risk = .02;
+    Sim.people.respondScandal(S, { role: "member", personId: m.id }, "investigate");
+    assert.strictEqual(S.player.scandalInvestigations.length, 1);
+    S.t++; Sim.people.monthly(S);
+    assert.ok(S.log.some(e => e.type === "scandalCleared" || e.type === "scandalConfirmed"), "調査の結果が出る");
+    const again = S.offers.find(o => o.type === "scandal" && o.personId === m.id);
+    if (again) assert.ok(again.investigated, "事実が確認されれば調査なしで改めて決める"); }
+  // 旧い真偽値と期限切れ：true は離党勧告、false は静観
+  { const [S, m] = setup(); const trust = S.player.trust;
+    Sim.people.respondScandal(S, { role: "member", personId: m.id }, false);
+    assert.ok(S.player.legislators.includes(m) && S.player.trust === trust - 2, "false は静観"); }
+});
