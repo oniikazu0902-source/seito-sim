@@ -13,7 +13,12 @@ Data.TUNING = {
   PLAYER_SUPPORT_REVERSION_DOWN: 0.04, // 5章 均衡へ戻る力（下向きは緩やかにする）
   BILL_SUBMIT_SUPPORT: 0.30,  // 7.6、10.5 法案を提出したときの支持率の動き（注目度1・評価1のときのpt）
   BILL_COSPONSOR_CREDIT: 0.6, // 10.5 連名した党の取り分（提出党を1とする）
-  SUPPORT_GAIN_SCALE: 0.85,   // 5章
+  SUPPORT_GAIN_FREE: 10,      // 5章 支持率がこの値までは行動の伸びを逓減させない（%）
+  SUPPORT_GAIN_SPAN: 25,      // 5章 上の値を超えた分がこの幅で伸びを細らせる
+  SUPPORT_GAIN_MIN: 0.2,      // 5章 伸びの倍率の下限
+  REPEAT_2ND: 0.8,           // 18.2 3か月以内のくり返し2回目の倍率
+  REPEAT_3RD: 0.6,           // 18.2 3か月以内のくり返し3回目以降の倍率
+  AD_REPEAT: 0.8,            // 5章 広告を6か月以内にくり返したときの倍率（1回ごとに掛ける）
   RIVAL_REVERSION: 0.06,      // 4.7
   ANCHOR_LONG_RUN: 20,        // 4.7 基準の支持率が長く保てる上限の目安（%）
   ANCHOR_EXCESS_KEEP_YEAR: 0.85, // 4.7 上限を超えた分が1年で残る割合

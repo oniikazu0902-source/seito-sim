@@ -105,7 +105,7 @@
     { id: "appeal", cat: "voice", name: "政策を訴える", desc: "選んだ政策の水準の注目度を+0.15する。議席がなくても行える。", cost: () => 300, needs: "lever",
       run: (S, a) => { const l = a.lever || me(S).flagship[0]?.lever; if (l) S.levers[l].salience = clamp(S.levers[l].salience + .15, 0, 1); P(S).attention += 6; me(S).support += R(S, .02, .08); } },
     { id: "ad", cat: "voice", name: "テレビCM・ネット広告", desc: "注目と支持率を上げる。6か月以内にくり返すと効果が下がる。", cost: (S, a) => a?.size || 5000, needs: "adSize",
-      run: (S, a) => { const k = Math.sqrt((a.size || 5000) / 5000), n = P(S).adLog.filter(t => S.t - t < 6).length, d = Math.pow(.6, n); P(S).attention += 10 * k * d; me(S).support += .20 * k * d; P(S).adLog.push(S.t); } },
+      run: (S, a) => { const k = Math.sqrt((a.size || 5000) / 5000), n = P(S).adLog.filter(t => S.t - t < 6).length, d = Math.pow(Data.TUNING.AD_REPEAT, n); P(S).attention += 10 * k * d; me(S).support += .20 * k * d; P(S).adLog.push(S.t); } },
     { id: "quickDeposit", cat: "voice", name: "供託金の引き下げを訴える", desc: "すぐ効く訴え。候補者を立てやすくする主張で、信頼が上がり、候補者が1人増える。", cost: () => 300,
       run: S => { P(S).trust += 3; Sim.campaign.addCandidate(S, { origin: "new" }); } },
     { id: "quickAge", cat: "voice", name: "被選挙権年齢の引き下げを訴える", desc: "すぐ効く訴え。若年ネットの基盤があれば、その関係が伸びる。", cost: () => 300,
@@ -220,11 +220,13 @@
     fundsAlloc: [["選んだ選挙区の得票", "+1%/1,000万円（上限+3%）"]],
     prAppeal: [["比例の得票", "+2%"]],
   };
-  // 18.2 3か月以内のくり返しで効果が下がる倍率（なければ1）
+  // 18.2 3か月以内のくり返しで効果が下がる倍率（なければ1）。
+  // 広告は6か月以内のくり返しを run の中で数えるので、ここでは重ねて下げない
+  const REPEAT_EXEMPT = ["fund", "negotiate", "leverBill", "systemBill", "officers", "budget", "reshuffle", "demand", "localPlan", "governor", "repay", "survey", "corporate", "ad"];
   function repeatFactor(S, id) {
-    if (["fund", "negotiate", "leverBill", "systemBill", "officers", "budget", "reshuffle", "demand", "localPlan", "governor", "repay", "survey", "corporate"].includes(id)) return 1;
+    if (REPEAT_EXEMPT.includes(id)) return 1;
     const n = (P(S).actionHistory[id] || []).filter(t => S.t - t < 3).length;
-    return n === 0 ? 1 : n === 1 ? .6 : .36;
+    return n === 0 ? 1 : n === 1 ? Data.TUNING.REPEAT_2ND : Data.TUNING.REPEAT_3RD;
   }
   const byId = id => LIST.find(a => a.id === id);
   // 公示段階の選挙協力は行動枠を使わない（28.5）
@@ -262,13 +264,14 @@
     const fxBefore = new Map(S.bills.map(b => [b, b.supportFx?.player])); // 10.5 補正前の記録を後でそろえる
     a.run(S, args);
     const rawSupport = me(S).support;
-    if (recent >= 1 && !["fund", "negotiate", "leverBill", "systemBill", "officers", "budget", "reshuffle", "demand", "localPlan", "governor", "repay", "survey", "corporate"].includes(id)) {
-      const k = recent === 1 ? .6 : .36;
+    if (recent >= 1 && !REPEAT_EXEMPT.includes(id)) {
+      const k = recent === 1 ? Data.TUNING.REPEAT_2ND : Data.TUNING.REPEAT_3RD;
       for (const key of keys) P(S)[key] = before[key] + (P(S)[key] - before[key]) * k;
       for (const b of Sim.supporters.held(S)) b.value = (basesBefore[b.id] || 0) + (b.value - (basesBefore[b.id] || 0)) * k;
       me(S).support = sb + (me(S).support - sb) * k;
     }
-    if (me(S).support > sb) me(S).support = sb + (me(S).support - sb) * Data.TUNING.SUPPORT_GAIN_SCALE * clamp(1 - sb / 25, .15, 1);
+    // 5章 支持率が高いほど伸びにくい。ただし10%までは細らせず、超えた分だけを細らせる
+    if (me(S).support > sb) me(S).support = sb + (me(S).support - sb) * clamp(1 - Math.max(0, sb - Data.TUNING.SUPPORT_GAIN_FREE) / Data.TUNING.SUPPORT_GAIN_SPAN, Data.TUNING.SUPPORT_GAIN_MIN, 1);
     clampPlayer(S);
     // 10.5 法案提出で上がった分は上の補正で薄まる。文に出る数字と取り下げで戻す記録を、
     // 補正後に実際に動いた数字にそろえる（下がった分には補正が掛からないのでそのまま）

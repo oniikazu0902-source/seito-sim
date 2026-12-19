@@ -1696,3 +1696,43 @@ ok("発信を続けても支持率が下がり続けない（5章）：均衡に
   assert.ok(voice > 9, `発信を続ければ支持率は上がる voice=${voice.toFixed(2)}`);
   assert.ok(voiceOrg > voice + .5, `組織があるとさらに上がる voiceOrg=${voiceOrg.toFixed(2)}`);
 });
+ok("支持率の伸びの鈍化は遅い（5章、18.2）", () => {
+  // くり返しの倍率：2回目0.8、3回目以降0.6。広告は二重に下げない
+  const S0 = Sim.state.newGame("center", { seed: 1 });
+  assert.strictEqual(Sim.actions.repeatFactor(S0, "sns"), 1);
+  S0.player.actionHistory.sns = [S0.t - 1];
+  assert.strictEqual(Sim.actions.repeatFactor(S0, "sns"), .8, "2回目は0.8倍");
+  S0.player.actionHistory.sns = [S0.t - 2, S0.t - 1];
+  assert.strictEqual(Sim.actions.repeatFactor(S0, "sns"), .6, "3回目以降は0.6倍");
+  S0.player.actionHistory.ad = [S0.t - 2, S0.t - 1];
+  assert.strictEqual(Sim.actions.repeatFactor(S0, "ad"), 1, "広告はくり返しの倍率を重ねない");
+  // 支持率10%までは伸びを細らせず、超えた分だけ細らせる
+  const avgGainAt = sup => {
+    let sum = 0; const N = 100;
+    for (let seed = 1; seed <= N; seed++) {
+      const S = Sim.state.newGame("center", { seed });
+      S.player.funds = 1000000; S.ap = 99; S.parties.player.support = sup;
+      assert.ok(Sim.actions.execute(S, "sns").ok);
+      sum += S.parties.player.support - sup;
+    }
+    return sum / N;
+  };
+  const g2 = avgGainAt(2), g9 = avgGainAt(9), g20 = avgGainAt(20);
+  assert.ok(g9 > g2 * .9, `支持率9%でも伸びは細らない (${g2.toFixed(3)} -> ${g9.toFixed(3)})`);
+  assert.ok(g20 < g9 * .75 && g20 > g9 * .4, `支持率20%では伸びが細る (${g20.toFixed(3)})`);
+  // 毎月同じ発信を続けても、3か月目以降の伸びが月0.1ptを保つ
+  let total = 0, third = 0; const N = 50;
+  for (let seed = 1; seed <= N; seed++) {
+    const S = Sim.state.newGame("center", { seed });
+    S.player.funds = 1000000;
+    for (let m = 0; m < 12; m++) {
+      S.ap = 99; const before = S.parties.player.support;
+      assert.ok(Sim.actions.execute(S, "sns").ok);
+      total += S.parties.player.support - before;
+      if (m === 2) third += S.parties.player.support - before;
+      S.t++;
+    }
+  }
+  assert.ok(third / N > .1, `毎月SNSの3か月目の伸びが月0.1pt超 (${(third / N).toFixed(3)})`);
+  assert.ok(total / N > 1.4, `毎月SNSを12か月続けた伸びの合計が1.4pt超 (${(total / N).toFixed(2)})`);
+});
