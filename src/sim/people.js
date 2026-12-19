@@ -37,7 +37,7 @@
       loyalty: 60, post: null, postSince: null, revealed: false, checked: false, home: Sim.rng.pick(S, Data.prefTable)[0],
     };
     // 26.2 見えている能力は3段階（8以上・5〜7・4以下）で、30%の確率で1段階ずれる。
-    // 表示は数字に統一し、段階の真ん中の値（9・6・3）に「約」を付けて出す
+    // 表示は顔で出し、段階の真ん中の値（9・6・3）を内部の目安として持つ
     p.shown = {};
     for (const k of ["policy", "debate", "coord", "campaign"]) {
       const g = p[k] >= 8 ? 0 : p[k] >= 5 ? 1 : 2;
@@ -47,9 +47,13 @@
     return p;
   }
   const ability = (m, k) => k === "popularity" ? (m.popularity || 0) / 10 : (m[k] ?? 5);
-  // 能力の表示は1〜10の数字に統一する。確かに分かっていない人は「約9・約6・約3」。
-  // 古い保存データの A・B・C も数字に直して出す
-  const shownAbility = (m, k) => m.revealed ? String(m[k]) : "約" + ({ A: 9, B: 6, C: 3 }[m.shown?.[k]] ?? m.shown?.[k] ?? 6);
+  // 確かに分かっていない人の能力は顔で出す（😊高い・😐ふつう・😖低い）。
+  // 分かっている人は正確な数字（1〜10）。古い保存データの A・B・C も顔に直して出す
+  const shownAbility = (m, k) => {
+    if (m.revealed) return String(m[k]);
+    const v = { A: 9, B: 6, C: 3 }[m.shown?.[k]] ?? m.shown?.[k] ?? 6;
+    return v >= 8 ? "😊" : v >= 5 ? "😐" : "😖";
+  };
 
   function addLegislator(S, o) {
     const m = makePerson(S, { avg: o.avg ?? 5, ...o });

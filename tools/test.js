@@ -283,7 +283,7 @@ ok("候補者のロック（28.3）：比例と選挙区をそれぞれ固定で
   assert.ok(!c2.district || Sim.campaign.canPlaceDistrict(S, c2, c2.district), "自動配置もロックに従う");
   assert.ok(!(S.player.prList.kinki || []).some(e => e.id === c2.id), "自動配置で別のブロックの名簿に入れない");
 });
-ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マーク、能力は数字", () => {
+ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マーク、能力は顔", () => {
   const fs = require("node:fs");
   const tabs = fs.readFileSync("src/ui/tabs.js", "utf8");
   assert.ok(tabs.includes("<th>比例ブロック</th>"), "候補者表に比例ブロックの列がある");
@@ -294,10 +294,11 @@ ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マ�
   const S = Sim.state.newGame("minsha", { seed: 6 });
   const c = S.player.candidateList[0];
   c.revealed = false; c.shown = { policy: "A", debate: "B", coord: "C", campaign: 9 };
-  assert.strictEqual(Sim.people.shownAbility(c, "policy"), "約9", "古い保存のAは約9");
-  assert.strictEqual(Sim.people.shownAbility(c, "debate"), "約6");
-  assert.strictEqual(Sim.people.shownAbility(c, "coord"), "約3");
-  assert.strictEqual(Sim.people.shownAbility(c, "campaign"), "約9");
+  assert.strictEqual(Sim.people.shownAbility(c, "policy"), "😊", "古い保存のAは高い顔");
+  assert.strictEqual(Sim.people.shownAbility(c, "debate"), "😐", "古い保存のBはふつうの顔");
+  assert.strictEqual(Sim.people.shownAbility(c, "coord"), "😖", "古い保存のCは低い顔");
+  assert.strictEqual(Sim.people.shownAbility(c, "campaign"), "😊");
+  assert.ok(!["policy", "debate", "coord", "campaign"].some(k => Sim.people.shownAbility(c, k).includes("約")), "約3・約6のような表示は残っていない");
   c.revealed = true; c.campaign = 7;
   assert.strictEqual(Sim.people.shownAbility(c, "campaign"), "7", "分かっている人は正確な数字");
   assert.strictEqual(Sim.campaign.blockOfDistrict("福島1区"), "tohoku", "重複立候補のブロックが分かる");
