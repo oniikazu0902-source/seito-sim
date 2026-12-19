@@ -898,6 +898,31 @@ ok("組閣の候補のプール（26.5）：他党が首相のときは自党議
   assert.strictEqual(Sim.cabinet.checkCabinet(T, { region: { party: "ldp", profileId: noms[0].id }, rec: { party: "ldp", profileId: noms[1].id } }), null, "連立相手のポストには相手の候補を入れられる");
   assert.ok(Sim.cabinet.checkCabinet(T, { region: { party: "ldp", profileId: noms[0].id }, rec: { party: "ldp", profileId: noms[0].id } }), "同じ候補を2つの役職には入れられない");
 });
+ok("組閣で固まらない（23章、26.5）：内閣改造の下書き、候補の遅延描画、おまかせの重複なし", () => {
+  const fs = require("fs"), path = require("path");
+  const read = p => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
+  // 議員が少なく全役職を埋められないときも、おまかせは同じ民間人を繰り返さず、確定できる形になる
+  const S = Sim.state.newGame("center", { seed: 1 });
+  Sim.cabinet.newGovernment(S, "player", ["player"], [], { player: 18 }, []);
+  const plan = Sim.cabinet.autoCabinet(S);
+  const ids = Object.values(plan).map(x => x.memberId || x.profileId);
+  assert.strictEqual(new Set(ids).size, ids.length, "同じ人を2つの役職に起用しない");
+  assert.strictEqual(Sim.cabinet.checkCabinet(S, plan), null, "おまかせの顔ぶれで確定できる");
+  assert.strictEqual(Sim.cabinet.setCabinet(S, plan).ok, true);
+  assert.strictEqual(S.cabinetDraft, null, "組閣が終わると下書きは消える");
+  // 内閣改造は実行して下書きを作る。画面だけ開いて下書きがない状態にしない
+  const ap = S.ap;
+  assert.strictEqual(Sim.actions.execute(S, "reshuffle", {}).ok, true);
+  assert.ok(S.cabinetDraft, "内閣改造で組閣の下書きができる");
+  assert.strictEqual(S.ap, ap - 1, "内閣改造は行動枠を1つ使う");
+  const game = read("src/ui/game.js"), sheets = read("src/ui/sheets.js"), common = read("src/ui/common.js"), app = read("src/ui/app.js");
+  assert.ok(game.includes('id !== "reshuffle"') && game.includes('V.sheet = { kind: "cabinet", action: id }'), "内閣改造は実行してから組閣画面を開く");
+  assert.ok(sheets.includes('V.sheet?.kind === "cabinet" && s.cabinetDraft'), "組閣が終わっている画面は閉じられる");
+  // 候補が多い組閣画面で固まらないよう、ドロップダウンの候補は開いたときにだけ作る
+  assert.ok(common.includes("fillCsel") && common.includes("data-csel-id"), "候補は開いたときに作る");
+  assert.ok(!/const csel =[\s\S]*?csel-opt[\s\S]*?const fillCsel/.test(common), "閉じたドロップダウンに候補ボタンを描かない");
+  assert.ok(app.includes("UI.c.fillCsel(list)"), "開くときに候補を作る");
+});
 ok("解散の賛否（13.1）：解散風では聞かず、解散が決まったときだけ聞く", () => {
   const mk = approval => {
     const S = Sim.state.newGame("center", { seed: 1 });

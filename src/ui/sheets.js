@@ -360,7 +360,8 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     };
     const val = x => !x ? "" : x.memberId ? `m:${x.memberId}` : x.party === "civilian" ? `c:${x.profileId}` : `p:${x.party}:${x.profileId}`;
     const posts = g.pm === "player" ? Sim.cabinet.NONPM : Sim.cabinet.NONPM.filter(k => f.plan[k] || Object.keys(f.plan).length < (g.posts.player || 0));
-    const rows = posts.map(k => `<tr><td>${esc(Sim.cabinet.POSTS[k].name)}<br><small class="mut">${esc(Sim.cabinet.POSTS[k].levers.map(l => Data.levers[l].name).join("・") || "—")}</small></td><td>${sel("cab-" + k, optsFor(k), val(f.plan[k]))}</td></tr>`).join("");
+    const allOpts = optsFor(); // 候補の一覧は役職ごとに作り直さない
+    const rows = posts.map(k => `<tr><td>${esc(Sim.cabinet.POSTS[k].name)}<br><small class="mut">${esc(Sim.cabinet.POSTS[k].levers.map(l => Data.levers[l].name).join("・") || "—")}</small></td><td>${sel("cab-" + k, allOpts, val(f.plan[k]))}</td></tr>`).join("");
     const why = Sim.cabinet.checkCabinet(s, f.plan);
     const body = `<p class="note">${g.pm === "player" ? `連立相手のポスト：${g.coalition.filter(x => x !== "player").map(x => `${sn(s, x)} ${g.posts[x] || 0}`).join("、") || "なし"}。閣僚の過半数は国会議員（憲法68条）。党役員は閣僚を兼ねられない。` : `自党のポストは${g.posts.player || 0}つ。`}得意分野が役職に合うと政策の能力+2。</p>
      <table class="ptable"><tbody>${rows}</tbody></table>
@@ -473,7 +474,8 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     jointClear() { const f = F(); f.jointRun = {}; f.pactIncumbent = false; savePactDraft(f); UI.c.draw(); },
     negType(d) { const f = F(), set = new Set(f.negTypes || []); set.has(d.k) ? set.delete(d.k) : set.add(d.k); f.negTypes = [...set]; UI.c.draw(); },
     sysGenre(d) { const f = F(); f.genre = d.k; f.key = null; UI.c.draw(); },
-    sheetClose() { if (V.sheet && ["talks", "cabinet"].includes(V.sheet.kind)) return; V.sheet = null; UI.c.draw(); },
+    // 連立交渉・組閣の最中は閉じられない。終わっている（下書きがない）画面は閉じられる
+    sheetClose() { const s = S(); if (V.sheet?.kind === "talks" && s.talks) return; if (V.sheet?.kind === "cabinet" && s.cabinetDraft) return; V.sheet = null; UI.c.draw(); },
     loadDraft(d) { const dr = S().player.drafts[+d.k], f = F(); f.c1 = dr.changes[0].lever; f.s1 = dr.changes[0].steps; f.c2 = dr.changes[1]?.lever || ""; f.s2 = dr.changes[1]?.steps || 1; UI.c.draw(); },
     billGo() {
       const f = F(), a = V.sheet.action || "leverBill";

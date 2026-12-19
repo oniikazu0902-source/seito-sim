@@ -193,14 +193,18 @@
   // 行動を実行する
   function exec(id, args = {}) {
     const s = S(), a = Sim.actions.byId(id);
-    if (a.screen && !args._fromSheet) { V.sheet = { kind: a.screen, action: id }; UI.c.draw(); return; }
+    // 内閣改造は、実行して組閣の下書きを作ってから組閣画面を開く。
+    // 下書きがないまま画面だけ開くと「組閣は終わった。」で閉じられなくなる
+    if (a.screen && !args._fromSheet && id !== "reshuffle") { V.sheet = { kind: a.screen, action: id }; UI.c.draw(); return; }
     const before = snap(s);
     const logLen = s.log.length;
     const r = Sim.actions.execute(s, id, args);
     const lines = UI.text.lines(s, s.log.slice(logLen).filter(x => x.type !== "action"));
     V.dispatch = { tag: r.ok ? "行動の結果" : "できなかった", lines: r.ok ? [`${a.name}を行った。`, ...lines] : [r.reason], chips: r.ok ? chips(before, s) : "" };
-    V.sel = null; V.enter = true; V.confirmEnd = false; UI.c.bump(); UI.c.save(); UI.c.draw();
-    document.getElementById("dispatch")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    V.sel = null; V.enter = true; V.confirmEnd = false;
+    if (id === "reshuffle" && r.ok && s.cabinetDraft) V.sheet = { kind: "cabinet", action: id };
+    UI.c.bump(); UI.c.save(); UI.c.draw();
+    if (!V.sheet) document.getElementById("dispatch")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     return r;
   }
   function snap(s) { const P = s.player, me = s.parties.player; return { support: me.support, trust: P.trust, attention: P.attention, bases: Object.fromEntries(Sim.supporters.held(s).map(b => [b.id, b.value])), funds: P.funds, members: P.members, branches: P.branches, cands: P.candidateList.length, cohesion: P.cohesion, lower: me.lower, upper: me.upperA + me.upperB }; }

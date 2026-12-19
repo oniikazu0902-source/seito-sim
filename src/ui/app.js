@@ -8,7 +8,7 @@
   document.addEventListener("click", e => {
     const opt = e.target.closest(".csel-opt"), btn = e.target.closest(".csel-btn");
     if (opt) { const box = opt.closest(".csel"), input = box.querySelector("input[type=hidden]"); input.value = opt.dataset.v; box.querySelector(".csel-val").textContent = opt.textContent; box.querySelectorAll(".csel-opt").forEach(o => o.setAttribute("aria-selected", String(o === opt))); closeCsel(); input.dispatchEvent(new Event("change", { bubbles: true })); return; }
-    if (btn) { const list = btn.closest(".csel").querySelector(".csel-list"), open = list.hidden; closeCsel(list); list.hidden = !open; btn.setAttribute("aria-expanded", String(open)); if (open) list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); return; }
+    if (btn) { const list = btn.closest(".csel").querySelector(".csel-list"), open = list.hidden; closeCsel(list); if (open) UI.c.fillCsel(list); list.hidden = !open; btn.setAttribute("aria-expanded", String(open)); if (open) list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); return; }
     closeCsel();
     const t = e.target.closest("[data-act]"); if (!t || !document.getElementById("root").contains(t)) return; const f = H[t.dataset.act]; if (f) f(t.dataset, e);
   });

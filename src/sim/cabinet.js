@@ -313,11 +313,20 @@
       }
       mine = [...wanted, ...posts.filter(k => !taken.has(k))].slice(0, g.posts.player || 0);
     }
-    const pool = [...free];
+    const pool = [...free], rest = [];
     for (const k of mine) {
       const best = pool.sort((a, b) => score(b, k) - score(a, k)).shift();
-      if (best) plan[k] = { party: "player", memberId: best.id };
-      else if (g.pm === "player" && d.civilians.length) { const c = d.civilians.shift(); d.civilians.push(c); plan[k] = { party: "civilian", profileId: c.id }; }
+      if (best) plan[k] = { party: "player", memberId: best.id }; else rest.push(k);
+    }
+    if (g.pm === "player" && rest.length) {
+      // 民間人は同じ人を繰り返し起用しない。閣僚の過半数は国会議員（憲法68条）なので、
+      // 国会議員の閣僚の数−1人までにとどめ、足りない役職は空席のままにする
+      const civPool = [...(d.civilians || [])];
+      const cap = Math.max(0, Object.keys(plan).length - 1);
+      for (const k of rest.slice(0, cap)) {
+        const c = civPool.sort((a, b) => score(b, k) - score(a, k)).shift();
+        if (c) plan[k] = { party: "civilian", profileId: c.id };
+      }
     }
     return plan;
   }

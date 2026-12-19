@@ -27,10 +27,19 @@
   const lockIcon = on => `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 11V8a5 5 0 0 1 ${on ? "10 0v3" : "9.9-1.6"}"/><rect x="5" y="11" width="14" height="9" rx="1.5" fill="${on ? "currentColor" : "none"}"/></svg>`;
   // 23章 標準のリスト選択（<select>）は使わず、自前のドロップダウンで選ぶ。
   // 値は hidden input に持ち、選ぶと change を流すので、受け側は今までどおり data-f / data-in で読める。
+  // 候補は開いたときにだけ作る。組閣のように候補が多い画面で、全役職分の候補ボタンを
+  // 最初から描くと画面が固まるため、閉じているあいだは一覧を空にしておく
+  const cselOpts = new Map(); let cselSeq = 0;
   const csel = (attrs, opts, cur) => {
     const o = opts.map(([v, t]) => [String(v), String(t)]);
     const sel = o.find(([v]) => v === String(cur ?? "")) || o[0] || ["", ""];
-    return `<span class="csel"><button type="button" class="csel-btn" data-csel aria-haspopup="listbox" aria-expanded="false"><span class="csel-val">${esc(sel[1])}</span><span class="csel-arrow" aria-hidden="true">▾</span></button><input type="hidden" ${attrs} value="${esc(sel[0])}"><span class="csel-list" role="listbox" hidden>${o.map(([v, t]) => `<button type="button" class="csel-opt" role="option" data-v="${esc(v)}" aria-selected="${v === sel[0]}">${esc(t)}</button>`).join("")}</span></span>`;
+    const id = ++cselSeq; cselOpts.set(id, o);
+    return `<span class="csel"><button type="button" class="csel-btn" data-csel aria-haspopup="listbox" aria-expanded="false"><span class="csel-val">${esc(sel[1])}</span><span class="csel-arrow" aria-hidden="true">▾</span></button><input type="hidden" ${attrs} value="${esc(sel[0])}"><span class="csel-list" role="listbox" data-csel-id="${id}" hidden></span></span>`;
+  };
+  const fillCsel = list => {
+    if (!list || list.childElementCount) return;
+    const cur = list.closest(".csel")?.querySelector("input[type=hidden]")?.value ?? "";
+    list.innerHTML = (cselOpts.get(+list.dataset.cselId) || []).map(([v, t]) => `<button type="button" class="csel-opt" role="option" data-v="${esc(v)}" aria-selected="${v === cur}">${esc(t)}</button>`).join("");
   };
   // 複数選択はドロップダウンにせず、チェックボックスのリストで出す
   const cselMulti = (name, opts, cur) => `<div class="optlist csel-multi">${opts.map(([v, t]) => `<label class="opt"><input type="checkbox" data-f="${name}" value="${esc(v)}" ${(cur || []).map(String).includes(String(v)) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div>`;
@@ -66,6 +75,7 @@
   }
   function draw() {
     const r = root(); if (!r) return;
+    cselOpts.clear(); cselSeq = 0;
     let html;
     if (V.screen === "setup") html = UI.setup.html();
     else if (V.screen === "election") html = UI.election.html();
@@ -79,6 +89,6 @@
     V.enter = false;
   }
   function bump() { V.version++; if (S) Sim.cache.touch(S); }
-  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, seatBadge, lockIcon, csel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
+  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, seatBadge, lockIcon, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
   UI.money = money;
 })();
