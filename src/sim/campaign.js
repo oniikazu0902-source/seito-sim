@@ -322,7 +322,9 @@
     return { weDrop: mine.slice(0, k).map(x => x.id), theyDrop: theirs.slice(0, k).map(x => x.id) };
   }
   // lists：プレイヤーが選んだ区（{weDrop, theyDrop}）。なければおすすめで決める
-  function makePact(S, party, n, house = "lower", lists = null, opts = {}) { Sim.cache.touch(S);
+  function makePact(S, party, n, house = "lower", lists = null, opts = {}) {
+    if (!Sim.deals.sameBloc(S, party)) return null; // 28.5 与党側と野党側のあいだでは結べない
+    Sim.cache.touch(S);
     house = house === "upper" ? "upper" : "lower";
     const valid = pactDistricts(S, party, house), ids = new Set(valid.map(x => x.id)), noDrop = new Set(valid.filter(x => x.cannotDrop).map(x => x.id));
     const pick = lists && (lists.weDrop?.length || lists.theyDrop?.length) ? { weDrop: (lists.weDrop || []).filter(id => ids.has(id) && !noDrop.has(id)), theyDrop: (lists.theyDrop || []).filter(id => ids.has(id)) } : suggestPact(S, party, n, house);
@@ -377,7 +379,7 @@
     for (const p of parties) {
       const weDrop = Object.keys(run).filter(id => run[id] === p), theyDrop = Object.keys(run).filter(id => run[id] !== p);
       if (!weDrop.length && !theyDrop.length) continue;
-      pcs.push(makePact(S, p, 0, house, { weDrop, theyDrop }, { skipRemove: true, runner: run }));
+      const pc = makePact(S, p, 0, house, { weDrop, theyDrop }, { skipRemove: true, runner: run }); if (pc) pcs.push(pc);
     }
     removeDropped(S, house, [...new Set(pcs.flatMap(pc => pc.weDrop))]);
     return pcs;

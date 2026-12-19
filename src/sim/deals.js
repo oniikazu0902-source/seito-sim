@@ -8,6 +8,10 @@
   const dacBonus = S => { const m = Sim.people.officer(S, "dac"); return m ? (Sim.people.ability(m, "coord") - 5) * .01 : 0; };
   const billById = (S, id) => S.bills.find(b => b.id === id);
   const F = (S, r) => (Sim.state.favorability(S, r) - 50) / 50;
+  // 28.5 共闘・選挙協力の枠組み：与党側（連立与党と閣外協力）と野党側に分け、同じ側同士で結ぶことを基本とする
+  const blocOf = (S, id) => (S.government?.coalition.includes(id) || S.government?.outside?.includes(id)) ? "gov" : "opp";
+  const sameBloc = (S, id) => blocOf(S, id) === blocOf(S, "player");
+  const blocReason = "与党側と野党側のあいだでは選挙協力・共闘を結べない（同じ側同士が基本）";
 
   // 11.4 imp
   function importance(S, r, bill) {
@@ -43,6 +47,7 @@
         sc = gain - cost * 2 + .2 * F(S, pm) + dealBias(S) + .15 * tiesOf(S, pm.id) / 100 + dacBonus(S); break;
       }
       case "pact": {
+        if (!sameBloc(S, id)) return { accept: false, score: -1, need, reasons: [blocReason] };
         if (tiesOf(S, id) < 30) return { accept: false, score: -1, reasons: ["協力関係が30未満"] };
         sc = (Sim.util.A2(r.axes, S.parties.player.axes) - .6) + F(S, r) * .3 + dealBias(S); reasons.push("路線の近さと好感度");
         // 28.5 選んだ区の中身：相手が勝つ見込みの区で降ろすほど受けにくく、自党が勝つ見込みの区を譲るほど受けやすい
@@ -93,6 +98,7 @@
     if (["support", "cosponsor", "amend"].includes(o.type) && !bill) return { ok: false, reason: "自党の法案がない" };
     if (o.type === "amend" && !o.changes) return { ok: false, reason: "修正の内容がない" };
     if (o.type === "budgetChange" && !S.budget?.bill) return { ok: false, reason: "審議中の予算がない" };
+    if (o.type === "pact" && !sameBloc(S, o.party)) return { ok: false, reason: blocReason };
     const ev = evaluate(S, o.party, { ...o, bill, theirBill });
     S.log.push({ type: "negotiation", party: o.party, kind: o.type, accepted: ev.accept });
     if (!ev.accept) { Sim.state.shiftFav(r, -1); return { ok: false, reason: "相手が断った", ev }; }
@@ -130,6 +136,7 @@
       if (!S.electionTurn.kinds.includes(house)) return { ok: false, reason: "その選挙は今回行われないので、選挙協力は持ちかけられない" };
     }
     if (!Object.keys(run || {}).length) return { ok: false, reason: "立てる党を決めた区がない" };
+    if (parties.some(id => !sameBloc(S, id))) return { ok: false, reason: blocReason };
     const evs = parties.map(id => {
       const weDrop = Object.keys(run).filter(k => run[k] === id), theyDrop = Object.keys(run).filter(k => run[k] !== id);
       return { id, ev: evaluate(S, id, { type: "pact", house, weDrop, theyDrop }) };
@@ -246,5 +253,5 @@
     Sim.state.addTies(S, d.with, -30);
     S.log.push({ type: "dealBrokenByUs", party: d.with });
   }
-  Sim.deals = { evaluate, chanceText, negotiate, offer, respond, monthly, onBillDone, breakByUs, makeDeal, importance };
+  Sim.deals = { evaluate, chanceText, negotiate, blocOf, sameBloc, offer, respond, monthly, onBillDone, breakByUs, makeDeal, importance };
 })();

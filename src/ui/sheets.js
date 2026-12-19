@@ -136,7 +136,13 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
       const key = `${f.party}:${f.pactHouse}`;
       f.jointParties = (f.jointParties || [f.party]).filter(id => rivalsAlive().includes(id)); if (!f.jointParties.includes(f.party)) f.jointParties.unshift(f.party);
       fields += `<div class="field"><label><input type="checkbox" data-f="joint" ${f.joint ? "checked" : ""}> 3党以上で協議する（共闘）</label><small class="note">左の「相手」で、参加する党を複数選ぶ。区ごとに立てる党を1つ決め、ほかの党は降りる。参加党がすべて受けないと合意しない</small></div>`;
-      if (f.joint) {
+      // 28.5 共闘・選挙協力は、与党間・野党間の枠組みでやることが基本（閣外協力は与党側）
+      const mySide = Sim.deals.blocOf(s, "player") === "gov" ? "与党側" : "野党側";
+      fields += `<p class="note">選挙協力・共闘は、与党間・野党間の枠組みでやることが基本。自党は${mySide}なので、${mySide}の党とだけ結べる（閣外協力は与党側）。</p>`;
+      const crossParties = (f.joint ? f.jointParties : [f.party]).filter(id => !Sim.deals.sameBloc(s, id));
+      if (crossParties.length) {
+        fields += `<p class="note warn-note">${crossParties.map(id => esc(sn(s, id))).join("・")}は反対側なので、選挙協力・共闘は結べない。同じ側の党を選ぶ。</p>`;
+      } else if (f.joint) {
         const jk = f.jointParties.slice().sort().join(",") + ":" + f.pactHouse;
         if (f.jointKey !== jk) { f.jointRun = f.jointKey ? Object.fromEntries(Object.entries(f.jointRun || {}).filter(([, v]) => v === "player" || f.jointParties.includes(v))) : {}; f.jointKey = jk; }
         const jl = Sim.campaign.jointDistricts(s, f.jointParties, f.pactHouse);
@@ -165,7 +171,10 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     const p = s.parties[f.party];
     const fav = Sim.state.favorability(s, p);
     const partyList = rivalsAlive().sort((a, b) => Sim.state.mpCount(s.parties[b]) - Sim.state.mpCount(s.parties[a])).map(id => { const q = s.parties[id], fv = Sim.state.favorability(s, q);
-      return `<button class="neg-party ${id === f.party || (jointOn() && (f.jointParties || []).includes(id)) ? "on" : ""}" data-act="negParty" data-k="${id}" aria-pressed="${id === f.party || (jointOn() && (f.jointParties || []).includes(id))}" style="--pc:${UI.c.col(s, id)}"><b>${esc(sn(s, id))}</b><small>衆${q.lower}・参${q.upperA + q.upperB}</small><i title="好感度 ${fv}"><em style="width:${Math.max(0, Math.min(100, fv))}%"></em></i></button>`; }).join("");
+      const side = s.government.coalition.includes(id) ? "与党" : s.government.outside?.includes(id) ? "閣外協力" : "野党";
+      // 公示段階（選挙協力だけ）と共闘の参加党選びでは、反対側の党を選べない。共闘に既に入っている反対側の党は、外すために押せる
+      const dis = has("pact") && !Sim.deals.sameBloc(s, id) && (kokuji || (jointOn() && !(f.jointParties || []).includes(id)));
+      return `<button class="neg-party ${id === f.party || (jointOn() && (f.jointParties || []).includes(id)) ? "on" : ""}" data-act="negParty" data-k="${id}" aria-pressed="${id === f.party || (jointOn() && (f.jointParties || []).includes(id))}" ${dis ? `disabled title="反対側なので選挙協力・共闘は結べない"` : ""} style="--pc:${UI.c.col(s, id)}"><b>${esc(sn(s, id))}</b><small>衆${q.lower}・参${q.upperA + q.upperB}・${side}</small><i title="好感度 ${fv}"><em style="width:${Math.max(0, Math.min(100, fv))}%"></em></i></button>`; }).join("");
     const typeList = types.map(([k, t, d]) => `<button class="neg-type ${has(k) ? "on" : ""}" data-act="negType" data-k="${k}" aria-pressed="${has(k)}"><span class="box">${has(k) ? "✓" : ""}</span><b>${t}</b><small>${d}</small></button>`).join("");
     const chances = evs.map(({ t, ev, label }) => `<div class="row"><span>${esc(label || ALL.find(x => x[0] === t)[1])}</span><span><b>${Sim.deals.chanceText(ev)}</b></span></div>`).join("");
     const body = `<div class="neg">
@@ -178,8 +187,9 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
         <div class="info">${chances || `<p class="note">${!f.negTypes.length ? "内容を選ぶと、見込みが出る。" : "条件の法案を選ぶと、見込みが出る。"}</p>`}</div>
         ${has("trade") ? `<p class="note warn-note">取引に応じると、相手の法案に賛成する約束になる。破ると、その党の好感度−20、各党の自党への信用が下がる。</p>` : ""}</section></div>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("negotiate"), kokuji ? { items: [{ type: "pact" }] } : undefined);
-    const need = why || (!f.negTypes.length ? "内容を1つ以上選ぶ" : f.joint && has("pact") && !Object.keys(f.jointRun || {}).length ? "立てる党を決めた区がない" : !ok ? (has("budgetChange") && !s.budget?.bill ? "予算案がまだ出ていない" : "自党の法案を選ぶ") : "");
-    return shell(kokuji ? "選挙協力を持ちかける（公示段階）" : "他党と交渉する", (kokuji ? `<p class="note">公示段階では、候補を確定する前に選挙協力だけ持ちかけられる。行動枠は使わない。合意すると、互いに降りる選挙区の候補が外れる（現職の区は降ろせない）。</p>` : "") + body, `<button class="btn primary" data-act="negGo" ${why || !ok ? "disabled" : ""}>${esc(sn(s, f.party))}に持ちかける</button>${need ? `<span class="why">${esc(need)}</span>` : ""}`, true);
+    const pactCross = has("pact") && (jointOn() ? (f.jointParties || [f.party]) : [f.party]).some(id => !Sim.deals.sameBloc(s, id));
+    const need = why || (!f.negTypes.length ? "内容を1つ以上選ぶ" : pactCross ? "選挙協力・共闘は同じ側（与党間・野党間）の党とだけ結べる" : f.joint && has("pact") && !Object.keys(f.jointRun || {}).length ? "立てる党を決めた区がない" : !ok ? (has("budgetChange") && !s.budget?.bill ? "予算案がまだ出ていない" : "自党の法案を選ぶ") : "");
+    return shell(kokuji ? "選挙協力を持ちかける（公示段階）" : "他党と交渉する", (kokuji ? `<p class="note">公示段階では、候補を確定する前に選挙協力だけ持ちかけられる。行動枠は使わない。合意すると、互いに降りる選挙区の候補が外れる（現職の区は降ろせない）。</p>` : "") + body, `<button class="btn primary" data-act="negGo" ${why || !ok || pactCross ? "disabled" : ""}>${esc(sn(s, f.party))}に持ちかける</button>${need ? `<span class="why">${esc(need)}</span>` : ""}`, true);
   }
 
   // 公約の修正：5軸のつまみで調整し、今の党と支持層の位置を目印に出す
@@ -366,7 +376,7 @@ const faceSVG=(level)=>{const c=["#ff69a0","#ff963c","#f5c83c","#5a96eb","#9678c
     pactSuggest() { const f = F(), sg = Sim.campaign.suggestPact(S(), f.party, +f.n, f.pactHouse); f.pactThey = sg.theyDrop; f.pactWe = sg.weDrop; UI.c.draw(); },
     pactClear() { const f = F(); f.pactThey = []; f.pactWe = []; UI.c.draw(); },
     negParty(d) { const f = F(); f.their = "";
-      if (f.joint && (f.negTypes || []).includes("pact")) { const set = new Set(f.jointParties || [f.party]); if (set.has(d.k)) { if (set.size > 1) set.delete(d.k); } else set.add(d.k); f.jointParties = [...set]; if (!set.has(f.party)) f.party = f.jointParties[0]; }
+      if (f.joint && (f.negTypes || []).includes("pact")) { const set = new Set(f.jointParties || [f.party]); if (set.has(d.k)) { if (set.size > 1) set.delete(d.k); } else if (Sim.deals.sameBloc(S(), d.k)) set.add(d.k); f.jointParties = [...set]; if (!set.has(f.party)) f.party = f.jointParties[0]; }
       else { f.party = d.k; f.jointParties = [d.k]; }
       UI.c.draw(); },
     jointPick(d) { const f = F(); f.jointRun = { ...(f.jointRun || {}) }; if (f.jointRun[d.id] === d.k) delete f.jointRun[d.id]; else f.jointRun[d.id] = d.k; UI.c.draw(); },

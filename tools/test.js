@@ -1157,7 +1157,9 @@ ok("選挙協力：順位・定数と、一本化しなくても両党当選圏�
 });
 ok("選挙協力：3党以上の共闘（28.5）", () => {
   const S = Sim.state.newGame("center", { seed: 7 });
-  const [a, b] = Sim.elections.bigTwo(S); S.player.ties[a] = 60; S.player.ties[b] = 60; Sim.campaign.autoPlace(S);
+  // 共闘は同じ側（野党間）で組む。議席の多い野党2党を選ぶ
+  const [a, b] = Sim.state.rivals(S).filter(id => Sim.deals.sameBloc(S, id) && !S.parties[id].independent).sort((x, y) => S.parties[y].lower - S.parties[x].lower);
+  S.player.ties[a] = 60; S.player.ties[b] = 60; Sim.campaign.autoPlace(S);
   const jl = Sim.campaign.jointDistricts(S, [a, b], "lower");
   assert.ok(jl.length, "共闘の対象の区がある");
   const run = Sim.campaign.suggestJoint(S, [a, b], 3, "lower");
@@ -1185,4 +1187,36 @@ ok("選挙協力の区を選ぶ（28.5）", () => {
   const ev = o => Sim.deals.evaluate(S, opp, { type: "pact", house: "lower", ...o }).score;
   const all = Sim.campaign.pactDistricts(S, opp, "lower").map(x => x.id);
   assert.ok(ev({ theyDrop: [], weDrop: sg.weDrop }) >= ev({ theyDrop: all, weDrop: sg.weDrop }), "相手が勝つ区を求めると受けにくい");
+});
+
+ok("共闘・選挙協力は与党間・野党間の枠組み（28.5）", () => {
+  const S = Sim.state.newGame("center", { seed: 7 });
+  for (const id of Sim.state.rivals(S)) S.player.ties[id] = 100;
+  Sim.campaign.autoPlace(S);
+  const ruling = S.government.coalition.find(id => id !== "player");
+  const opp = Sim.state.rivals(S).find(id => Sim.deals.sameBloc(S, id) && !S.parties[id].independent);
+  assert.ok(ruling && opp && !S.government.coalition.includes("player"), "自党は野党側、相手に与党と野党がいる");
+  // 野党の自党は、与党とは2党の選挙協力も共闘も結べない（協力関係100でも）
+  const ev = Sim.deals.evaluate(S, ruling, { type: "pact", house: "lower" });
+  assert.strictEqual(ev.accept, false, "反対側の党は受けない");
+  assert.ok(ev.reasons.join("").includes("与党側と野党側"), "理由が出る");
+  const favBefore = Sim.state.favorability(S, S.parties[ruling]);
+  assert.strictEqual(Sim.deals.negotiate(S, { type: "pact", party: ruling, n: 5 }).ok, false, "反対側への持ちかけは成立しない");
+  assert.strictEqual(Sim.state.favorability(S, S.parties[ruling]), favBefore, "枠組みで弾かれた持ちかけで好感度は下がらない");
+  assert.strictEqual(Sim.campaign.makePact(S, ruling, 5, "lower"), null, "協定そのものも作れない");
+  const run = Sim.campaign.suggestJoint(S, [opp], 3, "lower");
+  assert.strictEqual(Sim.deals.negotiate(S, { type: "pact", party: opp, house: "lower", joint: { parties: [opp, ruling], run } }).ok, false, "共闘に反対側の党は入れない");
+  assert.ok(!S.player.pacts.some(pc => pc.party === ruling), "反対側との協定は残らない");
+  // 同じ側（野党間）では今までどおり判定に進む
+  assert.ok(!Sim.deals.evaluate(S, opp, { type: "pact", house: "lower" }).reasons.join("").includes("与党側と野党側"), "野党間は枠組みで弾かれない");
+  // 自党が与党側に入ると、与党間では結べて野党とは結べない。閣外協力は与党側
+  S.government.coalition.push("player");
+  assert.ok(Sim.deals.sameBloc(S, ruling) && !Sim.deals.sameBloc(S, opp), "与党の自党は与党間だけ");
+  S.government.outside.push(opp);
+  assert.ok(Sim.deals.sameBloc(S, opp), "閣外協力は与党側として数える");
+  // 画面：相手一覧に与党・閣外協力・野党を出し、枠組みを条件の欄に出す
+  const fs = require("fs"), path = require("path");
+  const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
+  assert.ok(sheets.includes("与党間・野党間の枠組みでやることが基本"), "枠組みを画面に出す");
+  assert.ok(sheets.includes('"閣外協力"') && sheets.includes("反対側なので選挙協力・共闘は結べない"), "相手の側と、選べない理由を出す");
 });
