@@ -79,7 +79,7 @@
   function pickName(S) { const used = new Set(Object.values(S.parties).map(p => p.name)); return Data.partyNames.find(n => !used.has(n)) || `新党${++S.seq.party}`; }
   function newParty(S, axes, o = {}) {
     const id = "new" + (++S.seq.party);
-    const def = { name: o.name || pickName(S), short: "", color: ["#7b8f6a", "#a8777a", "#6f8fa8", "#a99468", "#8a7aa8"][S.seq.party % 5], axes, base: .30, vol: 1.5, spread: 8, faultAxis: 0, flagship: [] };
+    const def = { name: o.name || pickName(S), short: "", color: ["#00897b", "#6d4c41", "#827717", "#546e7a", "#5e35b1"][S.seq.party % 5], axes, base: .30, vol: 1.5, spread: 8, faultAxis: 0, flagship: [] };
     def.short = def.name.slice(0, 3);
     const p = { ...JSON.parse(JSON.stringify(Object.assign({}, def))), id, support: o.support ?? .5, anchor: o.support ?? .5, vol: 1.5, lastPrShare: 0, lower: o.lower || 0, lowerSmd: 0, upperA: o.upperA || 0, upperB: o.upperB || 0, base: .3, stance: .3, smdShare: .3, upperSmdShare: .5, upperStance: .3, favDelta: 0, trustInUs: .7, local: Sim.local.makeLocal(0, 0, 0, 0), spread: 8, faultAxis: 0, bloc: null, blocSince: null, smdCandidates: Math.round((o.support ?? .5) * 15), reqFail: 0, organized: false, independent: false, alive: true, flagship: [] };
     const gaps = Object.keys(Data.levers).map(l => ({ lever: l, ideal: Sim.votes.idealPlain(axes, l), cur: S.levers[l].value })).sort((x, y) => Math.abs(y.ideal - y.cur) / (Data.levers[y.lever].max - Data.levers[y.lever].min) - Math.abs(x.ideal - x.cur) / (Data.levers[x.lever].max - Data.levers[x.lever].min));

@@ -1904,3 +1904,38 @@ ok("現職の表示と配置（23.13、28.3）：重ねて立てられず、区�
   assert.ok(spec.includes("各マスには、自党の候補者の名前だけを表示し、自党の候補がいない区は空ける"), "仕様書23.13も格子は自党の候補者の名前だけ");
   assert.ok(!tabs.includes("選挙区現職は自分の選挙区から外せない") && !spec.includes("現職は自分の選挙区から外せない") && !spec.includes("現職の議員は、自分の選挙区から外せない"), "外せない決まりが残っていない");
 });
+
+ok("政党の色（23章）：テーマカラーを原則とし、自民は赤・共産は紫、互いに見分けられる", () => {
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const dist = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+  const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; const [r, g, b] = c.map(f); return .2126 * r + .7152 * g + .0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const colors = { player: "#df3f26", ...Object.fromEntries(Object.entries(Data.partyDefs).map(([id, d]) => [id, d.color])) };
+  // 自民は赤、共産は紫（テーマカラーの赤が自民と近いため）
+  const [lr, lg, lb] = rgb(colors.ldp); assert.ok(lr > lg * 2 && lr > lb * 2, "自民は赤");
+  const [jr, jg, jb] = rgb(colors.jcp); assert.ok(jb > jr && jr > jg, "共産は紫");
+  // テーマカラーの色相：立憲・保守・社民は青、維新は緑、国民は黄、参政は橙、公明・れいわはピンク、みらいはミント
+  const hue = h => { const [r, g, b] = rgb(h).map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx === mn) return 0; const d = mx - mn; let x = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (x * 60 + 360) % 360; };
+  for (const id of ["cdp", "hoshu", "sdp"]) assert.ok(hue(colors[id]) > 190 && hue(colors[id]) < 230, `${id}は青`);
+  assert.ok(hue(colors.ishin) > 80 && hue(colors.ishin) < 130, "維新は緑");
+  assert.ok(hue(colors.dpfp) > 35 && hue(colors.dpfp) < 55, "国民は黄");
+  assert.ok(hue(colors.sanseito) > 15 && hue(colors.sanseito) < 35, "参政は橙");
+  for (const id of ["komeito", "reiwa"]) assert.ok(hue(colors[id]) > 320 && hue(colors[id]) < 355, `${id}はピンク`);
+  assert.ok(hue(colors.mirai) > 150 && hue(colors.mirai) < 180, "みらいはミントグリーン");
+  // 互いに見分けられ、札の文字（ライト0.8倍・ダーク1.6倍）として読める
+  const ids = Object.keys(colors);
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++)
+    assert.ok(dist(colors[ids[i]], colors[ids[j]]) >= 50, `${ids[i]}と${ids[j]}の色が近い`);
+  for (const id of ids) {
+    const c = rgb(colors[id]);
+    assert.ok(ratio(c.map(v => v * .8), rgb("#f8f4ea")) >= 3.5, `${id}の文字がライトで読める`);
+    assert.ok(ratio(c.map(v => Math.min(255, v * 1.6)), rgb("#221f1a")) >= 3.3, `${id}の文字がダークで読める`);
+  }
+  // 古い保存データの色も定義の色に合わせ直す
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const data = JSON.parse(Sim.state.serialize(S)); data.state.parties.ldp.color = "#5b6b82";
+  assert.strictEqual(Sim.state.deserialize(JSON.stringify(data)).parties.ldp.color, Data.partyDefs.ldp.color, "古い保存データでも新しい色になる");
+  const fs = require("node:fs"), path = require("node:path");
+  const spec = fs.readFileSync(path.join(__dirname, "..", "docs", "spec.md"), "utf8");
+  assert.ok(spec.includes("政党の色は、原則としてその政党のテーマカラーを使う"), "仕様書23章に政党の色の決まりがある");
+});

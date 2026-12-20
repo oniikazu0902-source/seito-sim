@@ -1,32 +1,36 @@
 "use strict";
 // 仕様 2.3, 2.4, 4.3, 4.5, 4.7, 7.2（看板の目標）, 22.2, 27.4
 // axes = [経済, 社会, 安全保障, 対外姿勢, 組織]
+// 23章 政党の色は、原則としてその政党のテーマカラーを使う。区別しやすさと読みやすさのため調整する。
+// 自民は近年の赤（野党の青と対になる形）、共産はテーマカラーの赤が自民と近いため紫を使う。
+// 黄色・ミントグリーンなど明るいテーマカラーは、札の文字と塗りが読める明るさまで濃くする。
+// 青系（立憲・保守・社民）とピンク系（公明・れいわ・いのち）は、明るさと色相をずらして分ける。
 Data.partyDefs = {
-  ldp:      { name: "自由民主党", short: "自民", color: "#5b6b82", axes: [65, 70, 75, 40, 45], base: 0.85, vol: 0.8, spread: 20, faultAxis: 1,
+  ldp:      { name: "自由民主党", short: "自民", color: "#ad1f2d", axes: [65, 70, 75, 40, 45], base: 0.85, vol: 0.8, spread: 20, faultAxis: 1,
               flagship: [{ lever: "defense", dir: 1, target: 2.0 }] },
-  cdp:      { name: "立憲民主党", short: "立憲", color: "#3a78c2", axes: [35, 30, 35, 30, 40], base: 0.55, vol: 1.0, spread: 18, faultAxis: 2,
+  cdp:      { name: "立憲民主党", short: "立憲", color: "#184589", axes: [35, 30, 35, 30, 40], base: 0.55, vol: 1.0, spread: 18, faultAxis: 2,
               flagship: [{ lever: "minWage", dir: 1, target: 1500 }, { lever: "surname", dir: 1, target: 1 }, { lever: "vatFood", dir: -1, target: 0 }, { lever: "donation", dir: 1, target: 2 }] },
-  ishin:    { name: "日本維新の会", short: "維新", color: "#2f9b78", axes: [75, 55, 70, 45, 65], base: 0.75, vol: 1.0, spread: 12, faultAxis: 3,
+  ishin:    { name: "日本維新の会", short: "維新", color: "#558b2f", axes: [75, 55, 70, 45, 65], base: 0.75, vol: 1.0, spread: 12, faultAxis: 3,
               flagship: [{ lever: "eduFree", dir: 1, target: 3 }, { lever: "socialIns", dir: -1, target: 25 }] },
-  dpfp:     { name: "国民民主党", short: "国民", color: "#d6a622", axes: [50, 45, 70, 35, 35], base: 0.35, vol: 1.2, spread: 10, faultAxis: 4,
+  dpfp:     { name: "国民民主党", short: "国民", color: "#c49000", axes: [50, 45, 70, 35, 35], base: 0.35, vol: 1.2, spread: 10, faultAxis: 4,
               flagship: [{ lever: "taxWall", dir: 1, target: 200 }] },
-  komeito:  { name: "公明党", short: "公明", color: "#8c6bb1", axes: [45, 55, 40, 30, 20], base: 0.15, vol: 0.3, spread: 5, faultAxis: 1, organized: true,
+  komeito:  { name: "公明党", short: "公明", color: "#ef5b82", axes: [45, 55, 40, 30, 20], base: 0.15, vol: 0.3, spread: 5, faultAxis: 1, organized: true,
               flagship: [{ lever: "vatFood", dir: -1, target: 0 }, { lever: "childBen", dir: 1, target: 5 }] },
-  reiwa:    { name: "れいわ新選組", short: "れいわ", color: "#d9709b", axes: [15, 20, 15, 65, 70], base: 0.15, vol: 1.2, spread: 8, faultAxis: 0,
+  reiwa:    { name: "れいわ新選組", short: "れいわ", color: "#d6007f", axes: [15, 20, 15, 65, 70], base: 0.15, vol: 1.2, spread: 8, faultAxis: 0,
               flagship: [{ lever: "vatStd", dir: -1, target: 0 }] },
-  jcp:      { name: "日本共産党", short: "共産", color: "#8a5a44", axes: [10, 15, 10, 70, 30], base: 0.05, vol: 0.5, spread: 5, faultAxis: 1, organized: true,
+  jcp:      { name: "日本共産党", short: "共産", color: "#7b1fa2", axes: [10, 15, 10, 70, 30], base: 0.05, vol: 0.5, spread: 5, faultAxis: 1, organized: true,
               flagship: [{ lever: "minWage", dir: 1, target: 1700 }] },
-  sdp:      { name: "社会民主党", short: "社民", color: "#c05a5a", axes: [20, 20, 10, 65, 30], base: 0.05, vol: 1.0, spread: 8, faultAxis: 0, flagship: [] },
-  sanseito: { name: "参政党", short: "参政", color: "#b9a46b", axes: [45, 85, 80, 90, 70], base: 0.20, vol: 1.5, spread: 12, faultAxis: 0,
+  sdp:      { name: "社会民主党", short: "社民", color: "#039be5", axes: [20, 20, 10, 65, 30], base: 0.05, vol: 1.0, spread: 8, faultAxis: 0, flagship: [] },
+  sanseito: { name: "参政党", short: "参政", color: "#ef6c00", axes: [45, 85, 80, 90, 70], base: 0.20, vol: 1.5, spread: 12, faultAxis: 0,
               flagship: [{ lever: "immigrant", dir: -1, target: 50 }, { lever: "landReg", dir: 1, target: 2 }, { lever: "spyLaw", dir: 1, target: 1 }] },
-  hoshu:    { name: "日本保守党", short: "保守", color: "#4f5f3d", axes: [60, 90, 90, 85, 75], base: 0.20, vol: 1.3, spread: 8, faultAxis: 0,
+  hoshu:    { name: "日本保守党", short: "保守", color: "#1565c0", axes: [60, 90, 90, 85, 75], base: 0.20, vol: 1.3, spread: 8, faultAxis: 0,
               flagship: [{ lever: "spyLaw", dir: 1, target: 1 }, { lever: "landReg", dir: 1, target: 2 }, { lever: "immigrant", dir: -1, target: 50 }] },
-  mirai:    { name: "チームみらい", short: "みらい", color: "#43b5c9", axes: [60, 35, 50, 30, 90], base: 0.25, vol: 1.5, spread: 8, faultAxis: 0,
+  mirai:    { name: "チームみらい", short: "みらい", color: "#00a98f", axes: [60, 35, 50, 30, 90], base: 0.25, vol: 1.5, spread: 8, faultAxis: 0,
               flagship: [{ lever: "digital", dir: 1, target: 3 }, { lever: "donation", dir: 1, target: 2 }] },
-  genzei:   { name: "減税日本・ゆうこく連合", short: "減ゆ", color: "#a8777a", axes: [55, 65, 60, 75, 60], base: 0.45, vol: 1.2, spread: 8, faultAxis: 0, flagship: [] },
-  okinawa:  { name: "沖縄の風", short: "沖風", color: "#6f8fa8", axes: [30, 30, 15, 60, 40], base: 0.30, vol: 1.0, spread: 8, faultAxis: 0, flagship: [] },
-  inochi:   { name: "いのちの党", short: "いのち", color: "#7b8f6a", axes: [50, 50, 50, 50, 50], base: 0.30, vol: 1.0, spread: 8, faultAxis: 0, flagship: [] },
-  ind:      { name: "無所属・その他", short: "無他", color: "#b7b2a5", axes: [50, 50, 50, 50, 50], base: 0.70, vol: 0.5, spread: 30, faultAxis: 0, flagship: [], independent: true },
+  genzei:   { name: "減税日本・ゆうこく連合", short: "減ゆ", color: "#795548", axes: [55, 65, 60, 75, 60], base: 0.45, vol: 1.2, spread: 8, faultAxis: 0, flagship: [] },
+  okinawa:  { name: "沖縄の風", short: "沖風", color: "#546e7a", axes: [30, 30, 15, 60, 40], base: 0.30, vol: 1.0, spread: 8, faultAxis: 0, flagship: [] },
+  inochi:   { name: "いのちの党", short: "いのち", color: "#880e4f", axes: [50, 50, 50, 50, 50], base: 0.30, vol: 1.0, spread: 8, faultAxis: 0, flagship: [] },
+  ind:      { name: "無所属・その他", short: "無他", color: "#a39e93", axes: [50, 50, 50, 50, 50], base: 0.70, vol: 0.5, spread: 30, faultAxis: 0, flagship: [], independent: true },
 };
 // 難易度ごとの初期値。support は比例の投票先の割合（%）として扱う。
 // lower: 衆院、upperA: 2028年改選の組、upperB: 2031年改選の組（19.1）、smd: 衆院の選挙区の擁立数（12.4）

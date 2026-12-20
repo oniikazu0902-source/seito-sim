@@ -157,6 +157,8 @@
     while (v < SCHEMA) { if (!MIGRATIONS[v]) throw new Error("以前の版の保存データは読み込めません"); st = MIGRATIONS[v](st); v++; }
     // 旧版で解散風のたびに出ていた賛否のカードは、解散が決まっていないので残さない（13.1）
     if (Array.isArray(st.offers)) st.offers = st.offers.filter(o => !(o.type === "windStance" && !o.decided));
+    // 23章 政党の色は定義の色に合わせ直す。古い保存データの色のままにならないようにする
+    for (const [id, def] of Object.entries(Data.partyDefs)) if (st.parties[id]) st.parties[id].color = def.color;
     return { version: SCHEMA, state: st };
   }
   const deserialize = json => migrate(typeof json === "string" ? JSON.parse(json) : json).state;
