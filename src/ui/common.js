@@ -7,8 +7,25 @@
   const money = Sim.util.money; // 23章 1億円以上は億で出す
   const sgn = (n, d = 0) => (n > 0 ? "+" : n < 0 ? "−" : "±") + Math.abs(n).toFixed(d);
   const pct = (v, max) => Math.round(Sim.util.clamp((v || 0) / (max || 1), 0, 1) * 100);
-  const ME = "#df3f26";
-  const col = (S, id) => id === "player" ? ME : S.parties[id]?.color || "#b7b2a5";
+  const ME = Data.ownColor.base;
+  // 23章 自党の色は状態に持つ（他党と近いときはずらしてある）。画面の朱色（--me など）も同じ色から作る
+  const col = (S, id) => S.parties[id]?.color || (id === "player" ? ME : "#b7b2a5");
+  const rgbOf = h => [1, 3, 5].map(i => parseInt(String(h).slice(i, i + 2), 16));
+  const hexOf = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+  const shade = (h, f) => hexOf(rgbOf(h).map(v => v * f));
+  const tint = (h, f) => hexOf(rgbOf(h).map(v => v + (255 - v) * f));
+  const mix = (a, b, f) => { const x = rgbOf(a), y = rgbOf(b); return hexOf(x.map((v, i) => v + (y[i] - v) * f)); };
+  const OWN_VARS = ["--me", "--me-d", "--me-text", "--accent", "--accent-text", "--me-row"];
+  function applyOwnColor() {
+    const rootEl = document.documentElement, dark = rootEl.dataset.theme === "dark";
+    const c = S?.parties?.player?.color;
+    if (!c || V.screen === "setup") { for (const k of OWN_VARS) rootEl.style.removeProperty(k); return; }
+    const vars = dark
+      ? { "--me": shade(c, .9), "--me-d": shade(c, .75), "--me-text": tint(c, .45), "--me-row": mix("#221f1a", c, .28) }
+      : { "--me": c, "--me-d": shade(c, .78), "--me-text": shade(c, .72), "--me-row": mix("#f8f4ea", c, .12) };
+    vars["--accent"] = vars["--me"]; vars["--accent-text"] = vars["--me-text"];
+    for (const [k, v] of Object.entries(vars)) rootEl.style.setProperty(k, v);
+  }
   const sn = (S, id) => id === "player" ? S.parties.player.short : S.parties[id]?.short || id;
   const AXES = [
     { name: "経済", lo: "暮らしを守る再分配", hi: "成長と市場" }, { name: "社会", lo: "多様性と変化", hi: "伝統と秩序" },
@@ -99,7 +116,7 @@
   const themeToggle = () => `<button type="button" class="theme-toggle" data-act="themeToggle" aria-pressed="${currentTheme() === "dark"}" aria-label="ダークモード" title="${currentTheme() === "dark" ? "ライトモードに切り替える" : "ダークモードに切り替える"}"><span class="theme-toggle-label">ダーク</span><span class="theme-switch" aria-hidden="true"><span class="theme-knob"></span></span></button>`;
   // 12.3 見込みは重いので、月と操作の回数ごとに1回だけ計算する
   const forecast = () => Sim.elections.forecastLower(S);
-  const H = { themeToggle() { applyTheme(currentTheme() === "dark" ? "light" : "dark", true); } };
+  const H = { themeToggle() { applyTheme(currentTheme() === "dark" ? "light" : "dark", true); applyOwnColor(); } };
   // 描き直しても、押したボタンの位置がずれないようにする。内側のスクロール位置、ページのスクロール位置、押したボタンへの焦点を覚えて戻す。
   // 別の画面や別のシートに変わったときは戻さない
   const scrollKey = () => `${V.screen}:${V.sheet?.kind || ""}:${V.picker ? "p" : ""}`;
@@ -120,6 +137,7 @@
     if (keep.focus) r.querySelector(keep.focus)?.focus({ preventScroll: true });
   }
   function draw() {
+    applyOwnColor();
     const r = root(); if (!r) return;
     cselOpts.clear(); cselSeq = 0;
     let html;
@@ -135,6 +153,6 @@
     V.enter = false;
   }
   function bump() { V.version++; if (S) Sim.cache.touch(S); }
-  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, seatBadge, faceSVG, abilityFace, abilityFaceValue, lockIcon, themeToggle, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
+  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, applyOwnColor, sn, AXES, leverText, seatBadge, faceSVG, abilityFace, abilityFaceValue, lockIcon, themeToggle, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
   UI.money = money;
 })();

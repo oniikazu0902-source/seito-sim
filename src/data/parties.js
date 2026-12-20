@@ -5,6 +5,7 @@
 // 自民は近年の赤（野党の青と対になる形）、共産はテーマカラーの赤が自民と近いため紫を使う。
 // 黄色・ミントグリーンなど明るいテーマカラーは、札の文字と塗りが読める明るさまで濃くする。
 // 青系（立憲・保守・社民）とピンク系（公明・れいわ・いのち）は、明るさと色相をずらして分ける。
+// 自党は朱色を基本とし、他党の色と近いときは候補から離れた色へずらす（Sim.state.ensureOwnColor）。
 Data.partyDefs = {
   ldp:      { name: "自由民主党", short: "自民", color: "#ad1f2d", axes: [65, 70, 75, 40, 45], base: 0.85, vol: 0.8, spread: 20, faultAxis: 1,
               flagship: [{ lever: "defense", dir: 1, target: 2.0 }] },
@@ -31,6 +32,14 @@ Data.partyDefs = {
   okinawa:  { name: "沖縄の風", short: "沖風", color: "#546e7a", axes: [30, 30, 15, 60, 40], base: 0.30, vol: 1.0, spread: 8, faultAxis: 0, flagship: [] },
   inochi:   { name: "いのちの党", short: "いのち", color: "#880e4f", axes: [50, 50, 50, 50, 50], base: 0.30, vol: 1.0, spread: 8, faultAxis: 0, flagship: [] },
   ind:      { name: "無所属・その他", short: "無他", color: "#a39e93", axes: [50, 50, 50, 50, 50], base: 0.70, vol: 0.5, spread: 30, faultAxis: 0, flagship: [], independent: true },
+};
+// 23章 自党の色。朱色を基本とし、生きている他党の色との距離（RGB）が minDistance 未満で
+// 近いときは、candidates を順に試して他党すべてと minDistance 以上離れる最初の色へずらす。
+// 朱色は自民の赤・参政の橙と近いため、鮮紅へずれる。候補はどれも、札の文字として
+// ライト・ダークで読め、白文字を載せても読める明るさにそろえてある
+Data.ownColor = {
+  base: "#df3f26", minDistance: 80,
+  candidates: ["#df3f26", "#f40009", "#007b43", "#6a1b9a", "#00838f", "#827717", "#3949ab"],
 };
 // 難易度ごとの初期値。support は比例の投票先の割合（%）として扱う。
 // lower: 衆院、upperA: 2028年改選の組、upperB: 2031年改選の組（19.1）、smd: 衆院の選挙区の擁立数（12.4）

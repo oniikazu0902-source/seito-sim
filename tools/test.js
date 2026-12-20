@@ -1910,7 +1910,7 @@ ok("政党の色（23章）：テーマカラーを原則とし、自民は赤�
   const dist = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
   const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; const [r, g, b] = c.map(f); return .2126 * r + .7152 * g + .0722 * b; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
-  const colors = { player: "#df3f26", ...Object.fromEntries(Object.entries(Data.partyDefs).map(([id, d]) => [id, d.color])) };
+  const colors = { player: Sim.state.newGame("center", { seed: 1, difficulty: "hard" }).parties.player.color, ...Object.fromEntries(Object.entries(Data.partyDefs).map(([id, d]) => [id, d.color])) };
   // 自民は赤、共産は紫（テーマカラーの赤が自民と近いため）
   const [lr, lg, lb] = rgb(colors.ldp); assert.ok(lr > lg * 2 && lr > lb * 2, "自民は赤");
   const [jr, jg, jb] = rgb(colors.jcp); assert.ok(jb > jr && jr > jg, "共産は紫");
@@ -1938,4 +1938,67 @@ ok("政党の色（23章）：テーマカラーを原則とし、自民は赤�
   const fs = require("node:fs"), path = require("node:path");
   const spec = fs.readFileSync(path.join(__dirname, "..", "docs", "spec.md"), "utf8");
   assert.ok(spec.includes("政党の色は、原則としてその政党のテーマカラーを使う"), "仕様書23章に政党の色の決まりがある");
+});
+
+ok("自党の色（23章）：他党と近いときはずらし、離れていれば変えない", () => {
+  const { ownColorFor, ensureOwnColor, colorDistance } = Sim.state;
+  const base = Data.ownColor.base, min = Data.ownColor.minDistance;
+  // 近い他党がいなければ朱色のまま
+  assert.strictEqual(ownColorFor([]), base, "他党がいなければ朱色");
+  assert.strictEqual(ownColorFor([Data.partyDefs.cdp.color]), base, "離れた他党だけなら朱色");
+  // 朱色は自民の赤・参政の橙と近いので鮮紅へずれる
+  assert.ok(colorDistance(base, Data.partyDefs.ldp.color) < min && colorDistance(base, Data.partyDefs.sanseito.color) < min, "朱色は自民・参政と近い");
+  const shifted = ownColorFor(Object.values(Data.partyDefs).map(d => d.color));
+  assert.strictEqual(shifted, "#f40009", "全党がいる場面では鮮紅へずらす");
+  for (const d of Object.values(Data.partyDefs)) assert.ok(colorDistance(shifted, d.color) >= min, `ずらした色は${d.short}と${min}以上離れる`);
+  // 鮮紅も近い党がいる場面では次の候補へ進む
+  const next = ownColorFor([Data.partyDefs.ldp.color, "#f40009"]);
+  assert.ok(next !== base && next !== "#f40009" && colorDistance(next, "#f40009") >= min, "候補も近いときは次の候補へずらす");
+  // 候補すべてが近いときは最も離れた候補
+  const crowded = ownColorFor(Data.ownColor.candidates);
+  const best = Math.max(...Data.ownColor.candidates.map(c => Math.min(...Data.ownColor.candidates.map(o => colorDistance(c, o)))));
+  assert.strictEqual(Math.min(...Data.ownColor.candidates.map(o => colorDistance(crowded, o))), best, "候補すべてが近いときは最も離れた候補");
+  // いまの色が離れていれば、基本の色でなくても変えない（行き来させない）
+  assert.strictEqual(ownColorFor([Data.partyDefs.ldp.color], "#007b43"), "#007b43", "離れている色は変えない");
+  // 結党時（易しい版・難しい版とも）にずれている
+  for (const difficulty of ["easy", "hard"]) {
+    const S = Sim.state.newGame("center", { seed: 1, difficulty });
+    assert.notStrictEqual(S.parties.player.color, base, `${difficulty}では結党時にずらす`);
+    for (const id of Sim.state.rivals(S)) assert.ok(colorDistance(S.parties.player.color, S.parties[id].color) >= min, `${difficulty}で${id}と離れる`);
+    // もう一度確かめても変わらない
+    const before = S.parties.player.color; ensureOwnColor(S);
+    assert.strictEqual(S.parties.player.color, before, "確かめ直しても色は行き来しない");
+  }
+  // 古い保存データ（朱色のまま）も読み込むときにずらす
+  const S = Sim.state.newGame("center", { seed: 1, difficulty: "hard" });
+  const data = JSON.parse(Sim.state.serialize(S)); data.state.parties.player.color = base; data.state.parties.ldp.color = "#5b6b82";
+  const loaded = Sim.state.deserialize(JSON.stringify(data));
+  assert.strictEqual(loaded.parties.player.color, "#f40009", "古い保存データの自党の色もずらす");
+  // 新党の色が自党と近いときもずらす
+  const T = Sim.state.newGame("center", { seed: 1, difficulty: "hard" });
+  T.parties.player.color = "#00897b"; T.seq.party = 4; // 次の新党の色は #00897b（自党と同じ）
+  const nid = Sim.realign.newParty(T, [50, 50, 50, 50, 50], {});
+  assert.strictEqual(T.parties[nid].color, "#00897b", "新党の色");
+  assert.ok(colorDistance(T.parties.player.color, T.parties[nid].color) >= min, "新党と近ければ自党の色をずらす");
+  // 候補はどれも札の文字として読め、白文字を載せても読める
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; const [r, g, b] = c.map(f); return .2126 * r + .7152 * g + .0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  for (const c of Data.ownColor.candidates.map(rgb)) {
+    assert.ok(ratio(c.map(v => v * .8), rgb("#f8f4ea")) >= 3.5, "候補の文字がライトで読める");
+    assert.ok(ratio(c.map(v => Math.min(255, v * 1.6)), rgb("#221f1a")) >= 3.3, "候補の文字がダークで読める");
+    assert.ok(ratio(rgb("#ffffff"), c) >= 4.3, "候補に白文字を載せても読める");
+    // 画面の文字色（ライトは0.72倍、ダークは白へ0.45寄せる）も読める
+    assert.ok(ratio(c.map(v => v * .72), rgb("#efe9dc")) >= 4.5, "ライトの自党の文字が読める");
+    assert.ok(ratio(c.map(v => v + (255 - v) * .45), rgb("#221f1a")) >= 4.5, "ダークの自党の文字が読める");
+  }
+  // 画面は状態の自党の色を使い、朱色の固定値で上書きしない
+  const fs = require("node:fs"), path = require("node:path");
+  const common = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "common.js"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  const spec = fs.readFileSync(path.join(__dirname, "..", "docs", "spec.md"), "utf8");
+  assert.ok(common.includes("S.parties[id]?.color") && common.includes("applyOwnColor") && common.includes('setProperty(k, v)'), "画面は状態の自党の色から作る");
+  assert.ok(!css.includes("rgba(223,63,38"), "CSSに朱色の固定値が残っていない");
+  assert.ok(spec.includes("自党の色は朱色を基本とし、生きている他党の色と近いときはずらす"), "仕様書23章に自党の色をずらす決まりがある");
+  assert.ok(!spec.includes("自党は朱色のままとする"), "朱色のままという古い決まりが残っていない");
 });

@@ -85,6 +85,7 @@
     const gaps = Object.keys(Data.levers).map(l => ({ lever: l, ideal: Sim.votes.idealPlain(axes, l), cur: S.levers[l].value })).sort((x, y) => Math.abs(y.ideal - y.cur) / (Data.levers[y.lever].max - Data.levers[y.lever].min) - Math.abs(x.ideal - x.cur) / (Data.levers[x.lever].max - Data.levers[x.lever].min));
     p.flagship = gaps.slice(0, 2).map(g => ({ lever: g.lever, dir: Math.sign(g.ideal - g.cur) || 1, target: Sim.votes.snap(g.lever, g.ideal) }));
     S.parties[id] = p; S.order.push(id);
+    Sim.state.ensureOwnColor(S); // 23章 新党の色が自党と近いときは自党の色をずらす
     return id;
   }
   // 27.4 分裂

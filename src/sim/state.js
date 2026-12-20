@@ -18,6 +18,29 @@
     };
   }
 
+  // 23章 自党の色が他党と近いときはずらす。距離はRGBのユークリッド距離で測る。
+  // いまの色が他党すべてと minDistance 以上離れていればそのままにし（途中で色が
+  // 行き来しない）、近いときだけ候補から離れた色を選ぶ。候補すべてが近いときは
+  // 最も離れた候補にする
+  const rgbOf = h => [1, 3, 5].map(i => parseInt(String(h).slice(i, i + 2), 16));
+  const colorDistance = (a, b) => { const x = rgbOf(a), y = rgbOf(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+  function ownColorFor(otherColors, current = Data.ownColor.base) {
+    const min = Data.ownColor.minDistance;
+    const others = (otherColors || []).filter(o => /^#[0-9a-f]{6}$/i.test(o || ""));
+    if (!/^#[0-9a-f]{6}$/i.test(current || "")) current = Data.ownColor.base;
+    const nearest = c => others.length ? Math.min(...others.map(o => colorDistance(c, o))) : Infinity;
+    if (nearest(current) >= min) return current;
+    const scored = Data.ownColor.candidates.map(c => [c, nearest(c)]);
+    const hit = scored.find(([, d]) => d >= min);
+    return hit ? hit[0] : scored.sort((a, b) => b[1] - a[1])[0][0];
+  }
+  function ensureOwnColor(S) {
+    const me = S.parties.player; if (!me) return null;
+    const others = (S.order || Object.keys(S.parties)).filter(id => id !== "player" && S.parties[id]?.alive).map(id => S.parties[id].color);
+    me.color = ownColorFor(others, me.color || Data.ownColor.base);
+    return me.color;
+  }
+
   // 2.1 新党結成、2.2 難易度。opts: {name, short, leader, axes, style, bases, mode, difficulty, seed}。bases は 4.8 の基盤の選択（最大2つ、空も可）
   function newGame(key, opts = {}) {
     const difficulty = opts.difficulty || "easy", mode = opts.mode || "founding";
@@ -49,10 +72,11 @@
     for (const id of Object.keys(init)) { S.parties[id] = makeParty(id, Data.partyDefs[id], init[id]); S.order.push(id); }
     // 自党
     const name = (opts.name || "").trim() || preset.name, short = (opts.short || "").trim() || preset.short;
-    const me = makeParty("player", { name, short, color: "#df3f26", axes, base: clamp(.5 - (axes[4] - 50) / 200, 0, 1), vol: 0, spread: 0, faultAxis: 0, flagship: [] },
+    const me = makeParty("player", { name, short, color: Data.ownColor.base, axes, base: clamp(.5 - (axes[4] - 50) / 200, 0, 1), vol: 0, spread: 0, faultAxis: 0, flagship: [] },
       { support: preset.support, lower: 0, upperA: 0, upperB: 0, smd: 0 });
     me.local = Sim.local.makeLocal(0, 0, 0, 0); me.local.localPower = 10;
     S.parties.player = me; S.order.unshift("player");
+    ensureOwnColor(S); // 23章 他党の色と近いときは自党の色をずらす
     S.player = {
       leader: (opts.leader || "").trim() || "党首", membership: opts.membership || preset.membership || "dues", membershipAt: null, manifesto: [...axes], style: clamp(opts.style ?? preset.style ?? 50, 0, 100), styleLog: [],
       trust: preset.trust, attention: 20, bases: Sim.supporters.initialBases(axes, preset, opts.bases),
@@ -159,9 +183,10 @@
     if (Array.isArray(st.offers)) st.offers = st.offers.filter(o => !(o.type === "windStance" && !o.decided));
     // 23章 政党の色は定義の色に合わせ直す。古い保存データの色のままにならないようにする
     for (const [id, def] of Object.entries(Data.partyDefs)) if (st.parties[id]) st.parties[id].color = def.color;
+    ensureOwnColor(st); // 自党の色が他党と近い保存データもずらす
     return { version: SCHEMA, state: st };
   }
   const deserialize = json => migrate(typeof json === "string" ? JSON.parse(json) : json).state;
 
-  Sim.state = { SCHEMA, MIGRATIONS, rules, isOpen, memberWord, orgK, newGame, customPreset, party, alive, rivals, upper, mpCount, upperQuota, lowerQuota, half, favorability, shiftFav, addTies, memberCapacity, memberRoom, serialize, deserialize, migrate };
+  Sim.state = { SCHEMA, MIGRATIONS, rules, isOpen, memberWord, orgK, newGame, customPreset, party, alive, rivals, upper, mpCount, upperQuota, lowerQuota, half, favorability, shiftFav, addTies, memberCapacity, memberRoom, colorDistance, ownColorFor, ensureOwnColor, serialize, deserialize, migrate };
 })();
