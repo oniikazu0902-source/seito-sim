@@ -116,6 +116,68 @@
     return out;
   }
 
+  // 12.4 野党の候補者統一。他党の野党どうしは、与党候補に勝つために1人区で候補を一本化することがある。
+  // 絶対ではなく、条件と確率で起きる。路線が近いほど、逆転できる区ほど、降りる党が小さいほど、
+  // 立てる党が現職の区ほど調整がまとまりやすい。抽選は区・党の組み合わせで決定的にし、
+  // 見込み（dry）と本番で同じ結果になるようにする（乱数の状態は進めない）。
+  // 自党は対象にしない（自党が加わる調整は選挙協力 28.5 でプレイヤーが決める）。
+  // running: 区ID -> 立てる予定の他党の集合。playerRaw: 区ID -> 自党候補の見込みの強さ（与党側のときだけ相手になる）
+  // 返り値 drops: 区ID -> [{ party, to, rate }]（降りる党、立てる党、票の移りの割合）
+  function oppositionUnification(S, districts, running, playerRaw = {}, opts = {}) {
+    const govSide = new Set([...(S.government?.coalition || []), ...(S.government?.outside || [])]);
+    const isOpp = id => id !== "player" && !govSide.has(id) && !S.parties[id]?.independent && S.parties[id]?.alive !== false;
+    const planned = {};
+    for (const d of districts) for (const id of running[d.id] || []) planned[id] = (planned[id] || 0) + 1;
+    const cap = id => Math.max(1, Math.ceil((planned[id] || 0) * (opts.capRatio ?? T().UNIFY_DROP_CAP)));
+    const rawOf = (id, d) => strength(S, S.parties[id], d) * (S.districtState[d.id]?.incumbent === id ? T().INCUMBENT_BONUS : 1);
+    const chances = [];
+    for (const d of districts) {
+      if (d.seats !== 1) continue; // 一本化が効くのは1人区だけ
+      const ids = [...(running[d.id] || [])];
+      const opp = ids.filter(isOpp);
+      if (opp.length < 2) continue;
+      // 相手は与党側で最も強い候補（自党が与党側で立っている区は自党も含める）
+      let gov = Math.max(0, ...ids.filter(id => govSide.has(id)).map(id => rawOf(id, d)));
+      if (govSide.has("player")) gov = Math.max(gov, playerRaw[d.id] || 0);
+      if (gov <= 0) continue; // 与党候補がいない区では、勝つために寄せる理由がない
+      const inc = S.districtState[d.id]?.incumbent;
+      // 立てる党：野党の現職がいれば現職不可侵でその党、いなければ野党で最も強い党
+      const runner = opp.includes(inc) ? inc : opp.reduce((a, b) => rawOf(b, d) > rawOf(a, d) ? b : a);
+      const runnerRaw = rawOf(runner, d);
+      if (runnerRaw >= gov * T().UNIFY_SAFE) continue; // 単独で勝てる見込みなら調整しない
+      const members = opp.filter(id => id !== runner && id !== inc
+        && A2(S.parties[runner].axes, S.parties[id].axes) >= T().UNIFY_A2
+        && rawOf(id, d) < gov * T().UNIFY_MEMBER_MAX); // 自分でも勝てる見込みのある党は降りない
+      if (!members.length) continue;
+      // 一本化した見込み。降りた党の票は全部は移らない（移りの割合は路線の近さで決まる）
+      const rateOf = id => .5 + .5 * A2(S.parties[runner].axes, S.parties[id].axes);
+      const est = runnerRaw + sum(members.map(id => rawOf(id, d) * T().PARTNER_TRANSFER * rateOf(id)));
+      if (est < gov * T().UNIFY_REACH) continue; // 寄せても届かない区では調整がまとまらない
+      for (const id of members) {
+        const a2 = A2(S.parties[runner].axes, S.parties[id].axes);
+        let w = (a2 - .35) * 1.3; // 路線が近いほどまとまりやすい
+        if (runnerRaw < gov && est >= gov) w += .25; // 一本化で逆転できる区
+        else if (runnerRaw >= gov) w += .05; // すでに先行している区を固める
+        else w -= .05; // 寄せてもまだ届かない区
+        if (rawOf(id, d) > runnerRaw * .5) w -= .10; // 立てる党に近い大きさの党は降りにくい
+        if (inc === runner) w += .15; // 現職不可侵
+        w = clamp(w, .05, .95);
+        chances.push({ district: d.id, party: id, to: runner, rate: rateOf(id), w, flip: est / gov });
+      }
+    }
+    // 逆転に近い区から調整を決める。1つの党が降りる区数には上限がある
+    chances.sort((a, b) => b.flip - a.flip);
+    const drops = {}, droppedCount = {};
+    for (const c of chances) {
+      if ((droppedCount[c.party] || 0) >= cap(c.party)) continue;
+      if (hash(`unify:${c.district}:${c.party}:${c.to}`) >= c.w) continue; // 調整がまとまらなかった区
+      (drops[c.district] = drops[c.district] || []).push({ party: c.party, to: c.to, rate: c.rate });
+      droppedCount[c.party] = (droppedCount[c.party] || 0) + 1;
+    }
+    return drops;
+  }
+  const unifyPartners = (drops, districtId, partyId) => (drops[districtId] || []).filter(x => x.to === partyId);
+
   // 1つの選挙区の計算。noise=false なら乱数なしの見込み
   function runDistrict(S, d, cands, { noise }) {
     const turnout = clamp(Sim.indicators.turnoutRate(S) + (noise ? Sim.rng.range(S, -.04, .04) : 0), .3, .85);
@@ -136,6 +198,9 @@
       const p = S.parties[id], base = strength(S, p, d);
       for (const c of list) {
         const q = S.parties[c.party];
+        // 12.4 候補者統一で降りた党の票は、一本化した候補へそのまま移る（候補の数で割らない。
+        // 割ると一本化の意味がなくなり、野党が割れたまま与党が勝ち続ける）
+        if (c.unifiedWith && c.unifiedWith.includes(id)) { c.raw += base * T().PARTNER_TRANSFER * (c.partnerRate || 1); continue; }
         let share = Math.max(0, A2(p.axes, q.axes) - .5) * .5;
         if (c.partners && c.partners.includes(id)) share = T().PARTNER_TRANSFER * (c.partnerRate || 1);
         c.raw += base * share / Math.max(1, list.length * .5);
@@ -237,6 +302,14 @@
     const placement = Sim.campaign.lowerPlacement(S, districts);
     const pacts = Sim.campaign.activePacts(S, false, "lower");
     const gov = S.government;
+    // 12.4 野党の候補者統一。選挙協力で自党のために降りる党は、統一の対象から外す
+    const running = {}, playerRaw = {};
+    for (const d of districts) {
+      running[d.id] = new Set(Sim.state.rivals(S).filter(id => cand[id].has(d.id) && !pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))));
+      const mine = placement[d.id] || [];
+      if (mine.length) playerRaw[d.id] = Math.max(...mine.map(c => strength(S, S.parties.player, d) * Sim.campaign.quality(S, c, d) * (1 + Sim.campaign.bonus(S, d.id))));
+    }
+    const unify = oppositionUnification(S, districts, running, playerRaw);
     const res = { districts: [], blocks: [], parties: {} };
     for (const id of Sim.state.alive(S)) res.parties[id] = { smd: 0, pr: 0, votesSmd: 0, votesPr: 0 };
     for (const d of districts) {
@@ -244,21 +317,24 @@
       for (const id of Sim.state.rivals(S)) {
         if (!cand[id].has(d.id)) continue;
         if (pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))) continue;
-        const partners = gov && gov.coalition.includes(id) ? gov.coalition.filter(x => x !== id) : [];
+        if ((unify[d.id] || []).some(x => x.party === id)) continue; // 候補者統一で降りた党
+        const uni = unifyPartners(unify, d.id, id);
+        const partners = [...(gov && gov.coalition.includes(id) ? gov.coalition.filter(x => x !== id) : []), ...uni.map(x => x.party)];
         // 現職の党がその区に立てる候補は現職本人。名前を現職とそろえる（別人を作ると「現職：A」と候補「B現」が食い違う）
         const incHere = S.districtState[d.id]?.incumbent === id ? S.districtState[d.id] : null;
-        cands.push({ party: id, name: incHere?.name || fakeName(`${d.id}:${id}:${S.t}`), incumbent: !!incHere?.name, partners, quality: 1 });
+        cands.push({ party: id, name: incHere?.name || fakeName(`${d.id}:${id}:${S.t}`), incumbent: !!incHere?.name, partners, partnerRate: uni.length ? Math.max(...uni.map(x => x.rate)) : undefined, unifiedWith: uni.map(x => x.party), quality: 1 });
       }
       for (const c of placement[d.id] || []) {
         const partners = pacts.filter(pc => pc.weDrop.length === 0 || !pc.weDrop.includes(d.id)).filter(pc => pc.theyDrop.includes(d.id)).map(pc => pc.party);
         cands.push({ party: "player", name: c.name, personId: c.id, quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), partners, partnerRate: .3 + (S.player.ties[partners[0]] || 0) / 100, split: (placement[d.id] || []).length > d.seats ? 1 : 1 });
       }
       // 協定で自党が降りた選挙区：協定の相手に自党の支持者が移る
-      for (const pc of pacts) if (pc.weDrop.includes(d.id)) { const c = cands.find(x => x.party === pc.party); if (c) { c.partners = [...(c.partners || []), "player"]; c.partnerRate = .3 + (S.player.ties[pc.party] || 0) / 100; } }
+      for (const pc of pacts) if (pc.weDrop.includes(d.id)) { const c = cands.find(x => x.party === pc.party); if (c) { c.partners = [...(c.partners || []), "player"]; c.partnerRate = Math.max(c.partnerRate || 0, .3 + (S.player.ties[pc.party] || 0) / 100); } }
       // 共闘で、第三の党が降りた区：その党の票が、立てる党の候補に移る
       for (const pc of pacts) { const to = pc.runner?.[d.id]; if (to && pc.theyDrop.includes(d.id)) { const c = cands.find(x => x.party === to); if (c) { c.partners = [...(c.partners || []), pc.party]; c.partnerRate = c.partnerRate || .3 + (S.player.ties[to] || 0) / 100; } } }
       if (!cands.length) continue;
       const r = runDistrict(S, d, cands, { noise });
+      if (unify[d.id]?.length) r.unifiedDrops = unify[d.id]; // 候補者統一で降りた党（擁立状況に出す）
       res.districts.push(r);
       for (const c of r.candidates) { res.parties[c.party].votesSmd += c.votes; if (c.won) res.parties[c.party].smd++; }
     }
@@ -377,36 +453,62 @@
     while (rest < 0) { const i = list.findIndex(d => d.seats === Math.max(...list.map(x => x.seats))); list[i].seats--; rest++; }
     return list;
   }
-  // 参院の選挙区に他党が立てる人数（19.2）。比較第一党と野党第一党は、どの区にも1人以上立てる
+  // 参院の選挙区に他党が立てる人数（19.2）。比較第一党と野党第一党は、どの区にも1人以上立てる。
+  // 1人区では、支持のある党は候補を立てる（野党どうしは候補者統一で降りることがある。12.4。
+  // 調整がまとまらなければ、そのまま割れて立つ）
   function upperRivalCount(S, d, id, big) {
     const ids = Sim.state.alive(S);
     const share = strength(S, S.parties[id], d) / sum(ids.map(x => strength(S, S.parties[x], d)));
+    if (d.seats === 1) return share >= .055 || big.includes(id) ? 1 : 0;
     return Math.min(d.seats, Math.max(share * d.seats * 1.3 >= .35 || big.includes(id) ? 1 : 0, Math.round(share * d.seats * 1.2)));
   }
   // 28.7 選対委員長の配置用：選挙区ごとに、相手候補の得票の比（raw）を強い順に返す。状態は変えない
   function lowerOpponentRaws(S, districts) {
     const cand = rivalCandidacy(S, districts), pacts = Sim.campaign.activePacts(S, false, "lower"), out = {};
+    const running = {};
+    for (const d of districts) running[d.id] = new Set(Sim.state.rivals(S).filter(id => cand[id].has(d.id) && !pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))));
+    const unify = oppositionUnification(S, districts, running); // 12.4 野党の候補者統一も見込みに入れる
     for (const d of districts) {
       const raws = [];
       for (const id of Sim.state.rivals(S)) {
         if (!cand[id].has(d.id)) continue;
         if (pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))) continue;
+        if ((unify[d.id] || []).some(x => x.party === id)) continue;
         let v = strength(S, S.parties[id], d);
         if (S.districtState[d.id]?.incumbent === id) v *= T().INCUMBENT_BONUS;
+        for (const x of unifyPartners(unify, d.id, id)) v += strength(S, S.parties[x.party], d) * T().PARTNER_TRANSFER * x.rate;
         raws.push(v);
       }
       out[d.id] = raws.sort((a, b) => b - a);
     }
     return out;
   }
+  // 参院の選挙区で他党が立てる党と人数。選挙協力で降りる党と、候補者統一で降りる党を除く
+  function upperRunning(S, districts) {
+    const big = bigTwo(S), pacts = Sim.campaign.activePacts(S, false, "upper"), counts = {}, running = {};
+    for (const d of districts) {
+      counts[d.id] = {}; running[d.id] = new Set();
+      for (const id of Sim.state.rivals(S)) {
+        if (pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))) continue;
+        const n = upperRivalCount(S, d, id, big);
+        if (n > 0) { counts[d.id][id] = n; running[d.id].add(id); }
+      }
+    }
+    return { counts, running };
+  }
   function upperOpponentRaws(S, districts) {
-    const big = bigTwo(S), pacts = Sim.campaign.activePacts(S, false, "upper"), out = {};
+    const { counts, running } = upperRunning(S, districts), out = {};
+    const unify = oppositionUnification(S, districts, running); // 12.4 参院の1人区でも野党が一本化することがある
     for (const d of districts) {
       const raws = [];
-      for (const id of Sim.state.rivals(S)) {
-        if (pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))) continue; // 選挙協力で相手が降りる区
-        const n = upperRivalCount(S, d, id, big);
-        for (let k = 0; k < n; k++) raws.push(strength(S, S.parties[id], d) / n);
+      for (const id of running[d.id]) {
+        if ((unify[d.id] || []).some(x => x.party === id)) continue;
+        const n = counts[d.id][id];
+        for (let k = 0; k < n; k++) {
+          let v = strength(S, S.parties[id], d) / n;
+          if (k === 0) for (const x of unifyPartners(unify, d.id, id)) v += strength(S, S.parties[x.party], d) * T().PARTNER_TRANSFER * x.rate;
+          raws.push(v);
+        }
       }
       out[d.id] = raws.sort((a, b) => b - a);
     }
@@ -427,13 +529,18 @@
       const keys = Object.keys(shares), alloc = allocate(keys.map(k => shares[k]), U.system === "stateGov" ? 94 : U.districtSeats || 74, "dhondt");
       keys.forEach((k, i) => res.parties[k].smd += alloc[i]);
     } else {
-      const big = bigTwo(S), pacts = Sim.campaign.activePacts(S, false, "upper");
-      for (const d of upperDistricts(S)) {
+      const pacts = Sim.campaign.activePacts(S, false, "upper");
+      const districts = upperDistricts(S), { counts, running } = upperRunning(S, districts);
+      const playerRaw = {};
+      for (const d of districts) { const mine = placement[d.id] || []; if (mine.length) playerRaw[d.id] = Math.max(...mine.map(c => strength(S, S.parties.player, d) * Sim.campaign.quality(S, c, d) * (1 + Sim.campaign.bonus(S, d.id)))); }
+      const unify = oppositionUnification(S, districts, running, playerRaw); // 12.4 参院の1人区でも野党が一本化することがある
+      for (const d of districts) {
         const cands = [];
-        for (const id of Sim.state.rivals(S)) {
-          if (pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))) continue; // 選挙協力で相手が降りる区
-          const n = upperRivalCount(S, d, id, big);
-          for (let k = 0; k < n; k++) cands.push({ party: id, name: fakeName(`u${d.id}:${id}:${k}:${S.t}`), split: n, quality: 1 });
+        for (const id of running[d.id]) {
+          if ((unify[d.id] || []).some(x => x.party === id)) continue; // 候補者統一で降りた党
+          const n = counts[d.id][id], uni = unifyPartners(unify, d.id, id);
+          for (let k = 0; k < n; k++) cands.push({ party: id, name: fakeName(`u${d.id}:${id}:${k}:${S.t}`), split: n, quality: 1,
+            partners: k === 0 ? uni.map(x => x.party) : [], partnerRate: k === 0 && uni.length ? Math.max(...uni.map(x => x.rate)) : undefined, unifiedWith: k === 0 ? uni.map(x => x.party) : [] });
         }
         const mine = placement[d.id] || [];
         mine.forEach((c, i) => {
@@ -442,12 +549,13 @@
           cands.push({ party: "player", name: c.name, personId: c.id, quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), split: mine.length, partners, partnerRate: .3 + (S.player.ties[partners[0]] || 0) / 100 });
         });
         // 協定で自党が降りた選挙区：協定の相手の候補1人に自党の支持者が移る
-        for (const pc of pacts) if (pc.weDrop.includes(d.id)) { const c = cands.find(x => x.party === pc.party); if (c) { c.partners = [...(c.partners || []), "player"]; c.partnerRate = .3 + (S.player.ties[pc.party] || 0) / 100; } }
+        for (const pc of pacts) if (pc.weDrop.includes(d.id)) { const c = cands.find(x => x.party === pc.party); if (c) { c.partners = [...(c.partners || []), "player"]; c.partnerRate = Math.max(c.partnerRate || 0, .3 + (S.player.ties[pc.party] || 0) / 100); } }
         // 共闘で、第三の党が降りた区：その党の票が、立てる党の候補に移る
         for (const pc of pacts) { const to = pc.runner?.[d.id]; if (to && pc.theyDrop.includes(d.id)) { const c = cands.find(x => x.party === to); if (c) { c.partners = [...(c.partners || []), pc.party]; c.partnerRate = c.partnerRate || .3 + (S.player.ties[to] || 0) / 100; } } }
         if (!cands.length) continue;
         if (U.system === "stv") for (const c of cands) c.bonus = (c.bonus || 0) + (c.party === "player" ? (avgFav(S) - 50) / 500 : 0);
         const r = runDistrict(S, { ...d, seats: d.seats }, cands, { noise });
+        if (unify[d.id]?.length) r.unifiedDrops = unify[d.id];
         res.districts.push(r);
         for (const c of r.candidates) { res.parties[c.party].votesSmd += c.votes; if (c.won) res.parties[c.party].smd++; }
       }
@@ -547,7 +655,14 @@
     const plans = byePlans(S).filter(pl => (pl.byeAt ?? S.t) <= S.t); if (!plans.length) return null; // 期日の来た空席すべて
     const results = [], districtResults = [];
     for (const { district: d, incumbent, candidate } of plans) {
-      const cands = Sim.state.rivals(S).filter(id => S.parties[id].lower > 0 || id === incumbent).map(id => ({ party: id, name: fakeName(`${d.id}:${id}:bye:${S.t}`), quality: 1 }));
+      // 12.4 補欠選挙でも野党が候補を一本化することがある（1区だけなので降りる区数の上限は付けない）
+      const running = { [d.id]: new Set(Sim.state.rivals(S).filter(id => S.parties[id].lower > 0 || id === incumbent)) };
+      const playerRaw = candidate ? { [d.id]: strength(S, S.parties.player, d) * Sim.campaign.quality(S, candidate, d) } : {};
+      const unify = oppositionUnification(S, [d], running, playerRaw, { capRatio: 1 });
+      const cands = [...running[d.id]].filter(id => !(unify[d.id] || []).some(x => x.party === id)).map(id => {
+        const uni = unifyPartners(unify, d.id, id);
+        return { party: id, name: fakeName(`${d.id}:${id}:bye:${S.t}`), quality: 1, partners: uni.map(x => x.party), partnerRate: uni.length ? Math.max(...uni.map(x => x.rate)) : undefined, unifiedWith: uni.map(x => x.party) };
+      });
       if (candidate) cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d), bonus: Sim.campaign.bonus(S, d.id) + Sim.supporters.byeBonus(S) }); // 4.8 基盤の動員力
       if (candidate) Sim.partyFinance.spend(S, Data.TUNING.DEPOSIT_SMD + Data.TUNING.KOUNIN, "election");
       const r = runDistrict(S, d, cands, { noise: true });
@@ -614,5 +729,5 @@
   }
   function forecastUpper(S) { return Sim.cache.get(S, "forecastUpper", () => { const res = computeUpper(S, { dry: true }); return { seats: res.parties.player.smd + res.parties.player.pr, res }; }); }
 
-  Sim.elections = { bigTwo, buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, byePlan, byePlans, byeVacancies, resignDistrict, resignationsMonthly, initDistricts, forecastLower, forecastUpper, allocate, record, fakeName, strength, regional, lowerOpponentRaws, upperOpponentRaws };
+  Sim.elections = { bigTwo, buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, byePlan, byePlans, byeVacancies, resignDistrict, resignationsMonthly, initDistricts, forecastLower, forecastUpper, allocate, record, fakeName, strength, regional, lowerOpponentRaws, upperOpponentRaws, oppositionUnification };
 })();

@@ -578,21 +578,62 @@ ok("参院の選挙制度のバー（23章）", () => {
   assert.ok(tabs.includes("U.districtSeats / uq * 100") && tabs.includes("`選挙区 ${U.districtSeats}`"), "参院のバーに改選ごとの選挙区を出す");
   assert.ok(tabs.includes("U.prSeats / uq * 100") && tabs.includes("`比例 ${U.prSeats}`"), "参院のバーに改選ごとの比例を出す");
 });
-ok("他党の擁立（12.4）：比較第一党と野党第一党は全区に立て、選挙協力で降りる", () => {
+ok("他党の擁立（12.4）：比較第一党と野党第一党は全区に立て、選挙協力・候補者統一で降りる", () => {
   for (const ks of [[], ["mid"], ["abolishPR"], ["upperPref"], ["upperBlock"]]) {
     const S = Sim.state.newGame("center", { seed: 7 });
     for (const k of ks) Sim.systems.apply(S, k);
     const [first, opp] = Sim.elections.bigTwo(S), gov = S.government.coalition;
     const L = Sim.elections.forecastLower(S).res, U = Sim.elections.forecastUpper(S).res;
     assert.strictEqual(L.districts.length, Sim.elections.buildDistricts(S).length, ks + "：衆院の全区に候補がいる");
-    assert.ok(L.districts.every(d => d.candidates.some(c => c.party === opp)), ks + "：野党第一党は衆院の全区に立てる");
+    assert.ok(L.districts.every(d => d.candidates.some(c => c.party === opp) || (d.unifiedDrops || []).some(x => x.party === opp)), ks + "：野党第一党は衆院の全区に立てる（候補者統一で降りる区を除く）");
     assert.ok(L.districts.every(d => d.candidates.some(c => c.party === first || (gov.includes(first) && gov.includes(c.party)))), ks + "：比較第一党か、その連立相手が衆院の全区に立てる");
-    assert.ok(U.districts.every(d => d.candidates.some(c => c.party === first) && d.candidates.some(c => c.party === opp)), ks + "：参院の全区に2党が立てる");
+    assert.ok(U.districts.every(d => (d.candidates.some(c => c.party === first) || (d.unifiedDrops || []).some(x => x.party === first)) && (d.candidates.some(c => c.party === opp) || (d.unifiedDrops || []).some(x => x.party === opp))), ks + "：参院の全区に2党が立てる（候補者統一で降りる区を除く）");
   }
   const S = Sim.state.newGame("center", { seed: 7 });
   const [, opp] = Sim.elections.bigTwo(S), d0 = Sim.elections.buildDistricts(S)[0].id;
   S.player.pacts = [{ party: opp, weDrop: [], theyDrop: [d0], until: S.t + 24 }]; Sim.cache.touch(S);
   assert.ok(!Sim.elections.forecastLower(S).res.districts.find(d => d.id === d0).candidates.some(c => c.party === opp), "選挙協力の区では野党第一党が降りる");
+});
+ok("野党の候補者統一（12.4）：条件と確率で一本化し、与党の議席が減る", () => {
+  const fs = require("fs"), path = require("path");
+  const setup = () => {
+    const S = Sim.state.newGame("center", { seed: 3, difficulty: "easy", mode: "zero" });
+    S.parties.ldp.support = 16; S.parties.komeito.support = 8; S.parties.cdp.support = 14;
+    S.parties.dpfp.support = 9; S.parties.ishin.support = 8; S.parties.jcp.support = 6;
+    S.parties.reiwa.support = 6; S.parties.sanseito.support = 5;
+    Sim.cache.touch(S); return S;
+  };
+  const S = setup(), gov = [...S.government.coalition, ...(S.government.outside || [])];
+  const r = Sim.elections.computeLower(S, { dry: true });
+  const drops = r.districts.flatMap(d => (d.unifiedDrops || []).map(x => ({ ...x, district: d.id })));
+  assert.ok(drops.length >= 20, `候補者統一が起きる（${drops.length}件）`);
+  for (const x of drops) {
+    assert.ok(!gov.includes(x.party) && !gov.includes(x.to), "降りる党も立てる党も野党");
+    assert.ok(x.party !== "player" && x.to !== "player", "自党は対象にしない");
+    assert.ok(Sim.util.A2(S.parties[x.party].axes, S.parties[x.to].axes) >= Data.TUNING.UNIFY_A2, "路線が近い党どうしだけ一本化する");
+    const d = r.districts.find(y => y.id === x.district);
+    assert.ok(!d.candidates.some(c => c.party === x.party), "降りた党の候補は立たない");
+    assert.ok(d.candidates.find(c => c.party === x.to)?.unifiedWith?.includes(x.party), "一本化した候補に印が付く");
+  }
+  // 絶対ではない：野党が複数立つ区も残る
+  assert.ok(r.districts.some(d => d.candidates.filter(c => !gov.includes(c.party) && c.party !== "player" && c.party !== "ind").length >= 2), "調整がまとまらず割れたままの区も残る");
+  // 見込みと本番で同じ調整になる（決定的）
+  const r2 = Sim.elections.computeLower(setup(), { dry: true });
+  assert.strictEqual(JSON.stringify(r2.districts.map(d => d.unifiedDrops || [])), JSON.stringify(r.districts.map(d => d.unifiedDrops || [])), "同じ条件では同じ調整になる");
+  // 統一を止めると与党の議席が増える（割れたまま与党が勝つ形に戻る）
+  const keep = Data.TUNING.UNIFY_A2; Data.TUNING.UNIFY_A2 = 2;
+  const off = Sim.elections.computeLower(setup(), { dry: true }); Data.TUNING.UNIFY_A2 = keep;
+  const govSeats = x => gov.reduce((a, id) => a + x.parties[id].smd + x.parties[id].pr, 0);
+  assert.ok(govSeats(r) < govSeats(off), `統一で与党の議席が減る（${govSeats(r)} < ${govSeats(off)}）`);
+  // 参院の1人区でも起きる
+  const u = Sim.elections.computeUpper(setup(), { dry: true });
+  assert.ok(u.districts.some(d => d.seats === 1 && d.unifiedDrops?.length), "参院の1人区でも候補者統一が起きる");
+  assert.ok(u.districts.every(d => d.seats === 1 || !d.unifiedDrops?.length), "複数人区では一本化しない");
+  // 画面：擁立状況に統一の印と降りた札が出る
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  assert.ok(tabs.includes("降りる（統一）") && tabs.includes("野党統一：") && tabs.includes("c.unifiedWith"), "擁立状況に統一が出る");
+  const spec = fs.readFileSync(path.join(__dirname, "..", "docs", "spec.md"), "utf8");
+  assert.ok(spec.includes("野党の候補者統一") && spec.includes("絶対ではなく、条件と確率で起きる"), "仕様書に決まりがある");
 });
 ok("地盤（22.7）と後援会（28.2）", () => {
   const S = Sim.state.newGame("center", { seed: 7 });
@@ -631,7 +672,7 @@ ok("落選した議員は元職の候補者になり、配置を外せる（28.2
 ok("比例現職が名簿から消えない（28.4、28.8）", () => {
   const listedIn = (S, id) => Object.keys(Data.blocks).flatMap(b => Sim.campaign.prListView(S, b, []).filter(e => e.id === id).map(e => b));
   // 重複立候補で比例復活した現職は、当選したブロックを持ち、選挙区を外しても単独で名簿に残る
-  const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 25;
+  const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 20;
   Sim.campaign.autoPlace(S); Sim.elections.lowerElection(S);
   const dual = S.player.legislators.find(m => m.house === "lower" && m.seatType === "pr" && m.district);
   assert.ok(dual && dual.prBlock, "重複で復活した比例現職がブロックを持つ");
