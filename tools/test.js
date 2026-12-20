@@ -2216,3 +2216,24 @@ ok("選挙方式を変えると見込みが変わる（12.2、23.6b）：元の�
   assert.ok(sheets.includes("成立した場合の見込み") && sheets.includes("Sim.systems.preview"), "選挙制度の法案画面に成立した場合の見込みが出る");
   assert.ok(spec.includes("選挙制度を変えたら、見込みは新しい制度で計算し直す"), "仕様書に見込みの決まりがある");
 });
+ok("ボタンを押しても元のボタンがずれない（23章）：位置を覚えて合わせ、場所を先に確保する", () => {
+  const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, "..");
+  const read = f => fs.readFileSync(path.join(root, f), "utf8");
+  const common = read("src/ui/common.js"), app = read("src/ui/app.js"), tabs = read("src/ui/tabs.js"),
+    sheets = read("src/ui/sheets.js"), css = read("style.css"), spec = read("docs/spec.md");
+  // 押した要素の位置を覚え、描き直したあとにスクロールを合わせる
+  assert.ok(common.includes("function notePress") && common.includes("anchorPress(r)"), "描き直しで押した要素の位置に合わせる");
+  assert.ok(app.includes("UI.c.notePress(t)") && app.includes("UI.c.notePress(box.querySelector(\".csel-btn\"))"), "ボタンとドロップダウンの両方で位置を覚える");
+  assert.ok(!app.includes("scrollIntoView({ block: \"nearest\" }); return; }") || app.includes("list.scrollTop"), "ドロップダウンを開いてもページをスクロールさせない");
+  // 選挙タブ：補欠選挙でも院の切り替えは右端のまま
+  assert.ok(css.includes(".house-sw{margin-left:auto}"), "院の切り替えは右端に固定する");
+  // 選択で太字にしない（幅が変わって隣がずれる）
+  assert.ok(!/\.pact-choice\.on\{[^}]*font-weight/.test(css) && !/\.pact-filter\.on\{[^}]*font-weight/.test(css), "区選びの選択は太字にしない");
+  // 場所の確保：選挙区の詳細欄、重点地域の札、鍵マークと「外す」、連立交渉の見込み、区選びの印
+  assert.ok(tabs.includes('class="info district-sel"') && tabs.includes("選挙区のマスを選ぶと"), "選挙区の詳細欄は選んでいないときも場所を確保する");
+  assert.ok(css.includes(".district-sel{min-height:") && css.includes(".focus-top .chips{min-height:"), "詳細欄と重点の札の高さを確保する");
+  assert.ok(tabs.includes("lockSlot") && tabs.includes("btnSlot"), "鍵マークと「外す」は場所だけ確保する");
+  assert.ok(sheets.includes('class="talk-ev"') && css.includes(".talk-ev{display:block;min-height:"), "連立交渉の受け入れ見込みの行を確保する");
+  assert.ok(sheets.includes('<span class="pact-tags">${tags}</span>') && css.includes(".pact-tags{flex-basis:100%;min-height:"), "区選びの印の行を確保する");
+  assert.ok(spec.includes("押した元のボタン自体がずれる形にしない"), "仕様書23章に決まりがある");
+});

@@ -675,6 +675,7 @@ details.dres summary{cursor:pointer}
 .cp-pips i.on{background:var(--me)}
 .pick-h .btn{white-space:nowrap;flex:none}
 .camp-sw{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.house-sw{margin-left:auto}
 .camp-sw .view-sw{margin-top:0}
 .house-sw .sub small{margin-left:5px;font-size:10px;background:var(--me);color:#fff;padding:0 4px}
 /* 22.7 地盤 */
@@ -710,17 +711,17 @@ details.dres summary{cursor:pointer}
 .csel-list{position:absolute;left:0;top:calc(100% + 2px);z-index:80;min-width:100%;width:max-content;max-width:min(92vw,420px);max-height:min(50vh,360px);overflow:auto;background:var(--paper-hi);border:1.5px solid var(--line);box-shadow:4px 4px 0 rgba(29,27,23,.25);padding:2px}
 .csel-opt{display:block;width:100%;text-align:left;background:none;border:0;padding:7px 10px;line-height:1.45;white-space:normal}
 .csel-opt:hover,.csel-opt:focus-visible{background:var(--paper-2)}
-.csel-opt[aria-selected=true]{background:var(--inv-bg);color:var(--inv-text);font-weight:700}
+.csel-opt[aria-selected=true]{background:var(--inv-bg);color:var(--inv-text)}
 .csel-multi{max-height:220px;overflow:auto}
 /* 28.5 選挙協力の区選び：1区1行で、降りる側（共闘では立てる党）を押す */
 .pact-pick{grid-column:1/-1;margin-top:6px}
 .pact-suggest{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
-.pact-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--paper-hi);border:1.5px solid var(--line);padding:7px 10px}
+.pact-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;align-content:flex-start;min-height:46px;background:var(--paper-hi);border:1.5px solid var(--line);padding:7px 10px}
 .pact-chance{font-size:12.5px}.pact-chance small{margin-left:4px}
 .lock-mark{display:inline-flex;align-items:center;gap:2px;color:var(--me-text);font-weight:700;vertical-align:middle}.lock-mark svg{flex:none}
 .pact-filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .pact-filter{font:inherit;font-size:12.5px;border:1.5px solid var(--line);background:var(--paper-hi);color:var(--ink);padding:4px 10px;cursor:pointer}
-.pact-filter.on{background:var(--inv-bg);color:var(--inv-text);font-weight:700}
+.pact-filter.on{background:var(--inv-bg);color:var(--inv-text)}
 .pact-rows{display:grid;gap:5px}
 .pact-row{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;background:var(--paper);padding:6px 10px}
 .pact-row.safe{opacity:.72}
@@ -728,12 +729,12 @@ details.dres summary{cursor:pointer}
 .pact-main{flex:1 1 300px;min-width:0;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
 .pact-main b{font-size:13.5px}
 .pact-meta{font-size:11.5px;color:var(--ink-2)}
-.pact-tags{flex-basis:100%;font-size:11px;color:var(--me-text);font-weight:700}
+.pact-tags{flex-basis:100%;min-height:1.4em;font-size:11px;color:var(--me-text);font-weight:700}
 .pact-choices,.pact-j-b{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
 .pact-choice{font:inherit;font-size:12.5px;border:1.5px solid var(--line);background:var(--paper-hi);color:var(--ink);padding:5px 10px;cursor:pointer;display:grid;text-align:left}
 .pact-choice small{font-size:11px;color:var(--ink-2)}
 .pact-choice:hover{background:var(--raise)}
-.pact-choice.on{background:var(--me);border-color:var(--me);color:#fff;font-weight:700}
+.pact-choice.on{background:var(--me);border-color:var(--me);color:#fff}
 .pact-choice.on small{color:#fff}
 .pact-choice.we.on{background:var(--inv-bg);border-color:var(--inv-bg)}
 .pact-choice:disabled{opacity:.4;cursor:default}
@@ -769,3 +770,16 @@ details.dres summary{cursor:pointer}
 :root[data-theme="dark"] .btn:disabled{opacity:.55}
 :root[data-theme="dark"] .cand.dropped{opacity:.75}
 :root[data-theme="dark"] .pact-row.safe{opacity:.8}
+
+/* 23章 押したボタンがずれないための場所の確保 */
+.district-sel{min-height:210px}
+.focus-top .chips{min-height:58px;align-content:flex-start}
+.lock-slot,.btn-slot{visibility:hidden}
+.talk-ev{display:block;min-height:1.5em}
+.field-slot{visibility:hidden}
+.start-stats .near b{min-height:2.8em}
+.pick-card .pc-main{min-height:1.6em}
+.tact .info{min-height:42px}
+.tabs .reset{flex:none}
+.sheet2 .field .csel,.sheet2 .ptable .csel{display:block;width:100%}
+.sheet2 .field .csel-btn,.sheet2 .ptable .csel-btn{width:100%}

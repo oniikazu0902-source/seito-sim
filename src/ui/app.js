@@ -7,13 +7,13 @@
   const closeCsel = except => document.querySelectorAll(".csel-list:not([hidden])").forEach(l => { if (l !== except) { l.hidden = true; l.closest(".csel")?.querySelector(".csel-btn")?.setAttribute("aria-expanded", "false"); } });
   document.addEventListener("click", e => {
     const opt = e.target.closest(".csel-opt"), btn = e.target.closest(".csel-btn");
-    if (opt) { const box = opt.closest(".csel"), input = box.querySelector("input[type=hidden]"); input.value = opt.dataset.v; box.querySelector(".csel-val").textContent = opt.textContent; box.querySelectorAll(".csel-opt").forEach(o => o.setAttribute("aria-selected", String(o === opt))); closeCsel(); input.dispatchEvent(new Event("change", { bubbles: true })); return; }
-    if (btn) { const list = btn.closest(".csel").querySelector(".csel-list"), open = list.hidden; closeCsel(list); if (open) UI.c.fillCsel(list); list.hidden = !open; btn.setAttribute("aria-expanded", String(open)); if (open) list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); return; }
+    if (opt) { const box = opt.closest(".csel"), input = box.querySelector("input[type=hidden]"); UI.c.notePress(box.querySelector(".csel-btn")); input.value = opt.dataset.v; box.querySelector(".csel-val").textContent = opt.textContent; box.querySelectorAll(".csel-opt").forEach(o => o.setAttribute("aria-selected", String(o === opt))); closeCsel(); input.dispatchEvent(new Event("change", { bubbles: true })); return; }
+    if (btn) { const list = btn.closest(".csel").querySelector(".csel-list"), open = list.hidden; closeCsel(list); if (open) UI.c.fillCsel(list); list.hidden = !open; btn.setAttribute("aria-expanded", String(open)); if (open) { const cur = list.querySelector('[aria-selected="true"]'); if (cur) list.scrollTop = Math.max(0, cur.offsetTop - list.clientHeight / 2); } return; }
     closeCsel();
-    const t = e.target.closest("[data-act]"); if (!t || !document.getElementById("root").contains(t)) return; const f = H[t.dataset.act]; if (f) f(t.dataset, e);
+    const t = e.target.closest("[data-act]"); if (!t || !document.getElementById("root").contains(t)) return; const f = H[t.dataset.act]; if (f) { UI.c.notePress(t); f(t.dataset, e); }
   });
-  document.addEventListener("change", e => { const t = e.target; if (t.dataset.f) UI.sheets.onInput(t); else if (t.dataset.in) handleIn(t); });
-  document.addEventListener("input", e => { const t = e.target; if (t.dataset.in && V.screen === "setup") UI.setup.onInput(t); else if (t.dataset.f && t.type === "range") UI.sheets.onInput(t); });
+  document.addEventListener("change", e => { const t = e.target; if (t.type !== "hidden" && (t.dataset.f || t.dataset.in)) UI.c.notePress(t); if (t.dataset.f) UI.sheets.onInput(t); else if (t.dataset.in) handleIn(t); });
+  document.addEventListener("input", e => { const t = e.target; if (t.type !== "hidden" && (t.dataset.f || t.dataset.in)) UI.c.notePress(t); if (t.dataset.in && V.screen === "setup") UI.setup.onInput(t); else if (t.dataset.f && t.type === "range") UI.sheets.onInput(t); });
   function handleIn(t) {
     if (V.screen === "setup") { UI.setup.onInput(t); return; }
     if (UI.election.onInput(t)) return;

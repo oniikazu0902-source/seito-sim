@@ -120,6 +120,55 @@
   // 描き直しても、押したボタンの位置がずれないようにする。内側のスクロール位置、ページのスクロール位置、押したボタンへの焦点を覚えて戻す。
   // 別の画面や別のシートに変わったときは戻さない
   const scrollKey = () => `${V.screen}:${V.sheet?.kind || ""}:${V.picker ? "p" : ""}`;
+  // 23章 ボタンを押すと追加のボタンや欄が出て、押したボタン自体がずれる形をなくす。
+  // 押した要素の画面上の位置を覚え、描き直したあとに同じ要素が同じ位置に来るよう
+  // スクロールを合わせる（上に追加表示されても、閉じた欄の分だけ上に詰まっても）。
+  // 展開する内容は元のボタンの下に出すこと、場所を先に確保することは各画面でも守る
+  let press = null;
+  const pressSel = el => {
+    const d = el.dataset || {};
+    if (d.act) return `[data-act="${CSS.escape(d.act)}"]` + ["k", "id", "d", "v", "h"].filter(k => d[k] !== undefined).map(k => `[data-${k}="${CSS.escape(d[k])}"]`).join("");
+    if (d.f) return `[data-f="${CSS.escape(d.f)}"]${el.value !== undefined && (el.type === "checkbox" || el.type === "radio") ? `[value="${CSS.escape(el.value)}"]` : ""}`;
+    if (d.in) return `[data-in="${CSS.escape(d.in)}"]${d.id !== undefined ? `[data-id="${CSS.escape(d.id)}"]` : ""}${d.d !== undefined ? `[data-d="${CSS.escape(d.d)}"]` : ""}${d.b !== undefined ? `[data-b="${CSS.escape(d.b)}"]` : ""}`;
+    return null;
+  };
+  function notePress(el) {
+    const r = root(); if (!el || !r || !r.contains(el)) return;
+    // 自前のドロップダウンは、開くボタン自体の位置を覚える（候補を選ぶと欄が描き直される）
+    const box = el.closest?.(".csel");
+    if (box && (el.classList.contains("csel-btn") || el.classList.contains("csel-opt"))) {
+      const input = box.querySelector("input[type=hidden]"), btn = box.querySelector(".csel-btn");
+      if (!input || !btn) return;
+      const rect = btn.getBoundingClientRect();
+      const extra = ["id", "d", "b"].filter(k => input.dataset[k] !== undefined).map(k => `[data-${k}="${CSS.escape(input.dataset[k])}"]`).join("");
+      press = { at: Date.now(), key: scrollKey(), csel: (input.dataset.f ? `input[data-f="${CSS.escape(input.dataset.f)}"]` : `input[data-in="${CSS.escape(input.dataset.in || "")}"]`) + extra, top: rect.top, left: rect.left };
+      return;
+    }
+    const sel = pressSel(el); if (!sel) return;
+    const rect = el.getBoundingClientRect();
+    press = { at: Date.now(), key: scrollKey(), sel, idx: [...r.querySelectorAll(sel)].indexOf(el), top: rect.top, left: rect.left };
+  }
+  function anchorPress(r) {
+    const p = press; press = null;
+    if (!p || Date.now() - p.at > 2000 || p.key !== scrollKey()) return;
+    let el = null;
+    if (p.csel) el = r.querySelector(p.csel)?.closest(".csel")?.querySelector(".csel-btn");
+    else { const list = [...r.querySelectorAll(p.sel)]; el = list[p.idx] || list[0]; }
+    if (!el) return;
+    const rect = el.getBoundingClientRect(), dy = rect.top - p.top, dx = rect.left - p.left;
+    // 縦は、押した要素を含む一番内側の縦スクロールの枠（シートなど）、なければページを合わせる
+    if (Math.abs(dy) > 1) {
+      let sc = el.parentElement;
+      while (sc && sc !== document.body) { const o = getComputedStyle(sc); if ((o.overflowY === "auto" || o.overflowY === "scroll") && sc.scrollHeight > sc.clientHeight) break; sc = sc.parentElement; }
+      if (sc && sc !== document.body) sc.scrollTop += dy; else window.scrollBy(0, dy);
+    }
+    // 横は、表やタブの内側スクロールだけ合わせる（ページ自体は横に動かさない）
+    if (Math.abs(dx) > 1) {
+      let sc = el.parentElement;
+      while (sc && sc !== document.body) { const o = getComputedStyle(sc); if ((o.overflowX === "auto" || o.overflowX === "scroll") && sc.scrollWidth > sc.clientWidth) break; sc = sc.parentElement; }
+      if (sc && sc !== document.body) sc.scrollLeft += dx;
+    }
+  }
   const elKey = (e, i) => `${e.className}#${i}`;
   function saveScroll(r) {
     const nodes = [...r.querySelectorAll("*")].filter(e => e.scrollTop > 0 || e.scrollLeft > 0);
@@ -148,11 +197,12 @@
     const keep = saveScroll(r);
     r.innerHTML = html + (V.sheet && (V.screen === "game" || V.screen === "turn") ? UI.sheets.html() : "") + (V.picker && (V.screen === "game" || V.screen === "turn") ? UI.tabs.picker() : "");
     restoreScroll(r, keep);
+    anchorPress(r);
     document.title = S && V.screen !== "setup" ? `${S.parties.player.short} ${Sim.util.dateText(S.t)} | 政党シミュレーション` : "政党シミュレーション";
     if (V.screen === "election") UI.election.animate();
     V.enter = false;
   }
   function bump() { V.version++; if (S) Sim.cache.touch(S); }
-  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, applyOwnColor, sn, AXES, leverText, seatBadge, faceSVG, abilityFace, abilityFaceValue, lockIcon, themeToggle, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
+  UI.c = { root, notePress, esc, fmt, money, sgn, pct, ME, col, applyOwnColor, sn, AXES, leverText, seatBadge, faceSVG, abilityFace, abilityFaceValue, lockIcon, themeToggle, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
   UI.money = money;
 })();
