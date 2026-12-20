@@ -2055,3 +2055,43 @@ ok("自党の色（23章）：他党と近いときはずらし、離れてい�
   assert.ok(spec.includes("自党の色は朱色を基本とし、生きている他党の色と近いときはずらす"), "仕様書23章に自党の色をずらす決まりがある");
   assert.ok(!spec.includes("自党は朱色のままとする"), "朱色のままという古い決まりが残っていない");
 });
+
+ok("国替えした現職は国替え先の現職として扱わない（28.3、28.5）", () => {
+  const fs = require("fs"), path = require("path");
+  const S = Sim.state.newGame("center", { seed: 7 });
+  const [, opp] = Sim.elections.bigTwo(S); S.player.ties[opp] = 60; Sim.campaign.autoPlace(S);
+  const m = S.player.legislators.find(x => x.house === "lower" && x.seatType !== "pr" && x.district);
+  assert.ok(m && m.districtHome === m.district, "当選した区を自分の選挙区として持つ");
+  const home = m.district;
+  // 国替え先：相手も立っていて、自党候補がいない区
+  const dest = Sim.campaign.pactDistricts(S, opp, "lower").find(x => !x.meIncumbent)?.id
+    || Sim.elections.buildDistricts(S).find(d => d.id !== home && !S.player.candidateList.some(c => c.district === d.id) && !S.player.legislators.some(x => x.district === d.id))?.id;
+  assert.ok(dest && dest !== home, "国替え先がある");
+  // 国替え先の自党候補を外してから現職を移す
+  for (const c of [...S.player.candidateList]) if (c.district === dest) Sim.campaign.unplace(S, c.id);
+  assert.ok(Sim.campaign.place(S, m.id, dest), "現職を国替えできる");
+  assert.strictEqual(m.district, dest, "配置先は国替え先");
+  assert.strictEqual(m.districtHome, home, "自分の選挙区は移らない");
+  assert.ok(!Sim.campaign.isLowerIncumbentIn(m, dest) && Sim.campaign.isLowerIncumbentIn(m, home), "国替え先では現職本人ではない");
+  const list = Sim.campaign.pactDistricts(S, opp, "lower");
+  const atDest = list.find(x => x.id === dest);
+  if (atDest) {
+    assert.ok(!atDest.meIncumbent && !atDest.cannotDrop, "国替え先は現職区ではなく、自党が降りる区に選べる");
+    assert.ok(!Sim.campaign.incumbentPact(S, opp, "lower").theyDrop.includes(dest), "現職不可侵で国替え先の調整を要求しない");
+  }
+  // 候補者の質の現職上乗せも国替え先では付かず、自分の区では付く
+  const districts = Sim.elections.buildDistricts(S);
+  const qDest = Sim.campaign.quality(S, m, districts.find(d => d.id === dest));
+  const qHome = Sim.campaign.quality(S, m, districts.find(d => d.id === home));
+  assert.ok(qHome > qDest, "現職の上乗せは自分の選挙区だけ");
+  // 自分の区へ戻せば再び現職区になる
+  for (const c of [...S.player.candidateList]) if (c.district === home) Sim.campaign.unplace(S, c.id);
+  assert.ok(Sim.campaign.place(S, m.id, home), "自分の選挙区へ戻せる");
+  const back = Sim.campaign.pactDistricts(S, opp, "lower").find(x => x.id === home);
+  if (back) assert.ok(back.meIncumbent && back.cannotDrop, "戻れば現職区で降りられない");
+  // 仕様書と画面に決まりがある
+  const spec = fs.readFileSync(path.join(__dirname, "..", "docs", "spec.md"), "utf8");
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  assert.ok(spec.includes("国替え先の区では、その区の現職としては扱わない"), "仕様書に国替えの決まりがある");
+  assert.ok(tabs.includes("isLowerIncumbentIn"), "画面の「現」も自分の選挙区だけに付ける");
+});

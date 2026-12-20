@@ -101,7 +101,7 @@
     const origin = {}; for (const d of before) origin[d.id] = d.members || [d.id];
     const move = id => { if (!id) return id; const o = origin[id] || [id]; return toNew[o[0]] || null; };
     for (const c of S.player.candidateList) if (c.district) c.district = move(c.district);
-    for (const m of S.player.legislators) if (m.house === "lower" && m.district) m.district = move(m.district);
+    for (const m of S.player.legislators) if (m.house === "lower") { if (m.district) m.district = move(m.district); if (m.districtHome) m.districtHome = move(m.districtHome); }
     const ds = {}; for (const [id, v] of Object.entries(S.districtState || {})) { const n = move(id); if (n && !ds[n]) ds[n] = v; }
     S.districtState = ds;
     // 比例を全国一区にしたら、ブロックごとの名簿を全国の名簿にまとめる

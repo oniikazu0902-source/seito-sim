@@ -185,7 +185,8 @@
     const list = cands.map(c => {
       const p = S.parties[c.party];
       let v = strength(S, p, d) / (c.split || 1);
-      if (S.districtState[d.id]?.incumbent === c.party) v *= T().INCUMBENT_BONUS;
+      // 現職の上乗せはその区の現職本人だけ。自党は自分の選挙区に立つ現職だけ（国替え先では付かない）
+      if (c.party === "player" ? c.incumbent : S.districtState[d.id]?.incumbent === c.party) v *= T().INCUMBENT_BONUS;
       v *= c.quality || 1;
       v *= (1 + (c.bonus || 0));
       if (noise) v *= Sim.rng.range(S, .9, 1.1);
@@ -326,7 +327,7 @@
       }
       for (const c of placement[d.id] || []) {
         const partners = pacts.filter(pc => pc.weDrop.length === 0 || !pc.weDrop.includes(d.id)).filter(pc => pc.theyDrop.includes(d.id)).map(pc => pc.party);
-        cands.push({ party: "player", name: c.name, personId: c.id, quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), partners, partnerRate: .3 + (S.player.ties[partners[0]] || 0) / 100, split: (placement[d.id] || []).length > d.seats ? 1 : 1 });
+        cands.push({ party: "player", name: c.name, personId: c.id, incumbent: Sim.campaign.isLowerIncumbentIn(c, d.id), quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), partners, partnerRate: .3 + (S.player.ties[partners[0]] || 0) / 100, split: (placement[d.id] || []).length > d.seats ? 1 : 1 });
       }
       // 協定で自党が降りた選挙区：協定の相手に自党の支持者が移る
       for (const pc of pacts) if (pc.weDrop.includes(d.id)) { const c = cands.find(x => x.party === pc.party); if (c) { c.partners = [...(c.partners || []), "player"]; c.partnerRate = Math.max(c.partnerRate || 0, .3 + (S.player.ties[pc.party] || 0) / 100); } }

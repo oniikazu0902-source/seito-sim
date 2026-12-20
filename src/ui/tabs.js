@@ -5,7 +5,8 @@
   const S = () => UI.c.S;
   const kv = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
   // 衆院の区選出の現職本人か（比例選出や、現職の党の別人には「現」を付けない）
-  const isOwnIncumbent = (person, did) => !!person && person.house === "lower" && person.seatType !== "pr" && person.district === did;
+  // 自分の選挙区（当選した区）に立っているときだけ現職本人。国替え先では「現」を付けない
+  const isOwnIncumbent = (person, did) => Sim.campaign.isLowerIncumbentIn(person, did) && person.district === did;
   // 候補がその区の現職本人か。他党は現職本人の名前と一致した候補だけ（現職の党の別人に「現」を付けない）
   const isIncumbentCand = (s, c, did) => { const st = s.districtState[did]; if (!st || st.incumbent !== c.party) return false;
     return c.party === "player" ? isOwnIncumbent(Sim.campaign.personById(s, c.personId), did) : !!c.incumbent && c.name === st.name; };

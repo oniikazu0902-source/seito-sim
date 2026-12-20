@@ -80,10 +80,16 @@
     P(S).candidateList.push(c); return c;
   }
 
+  // 28.3 当選した選挙区（自分の選挙区）。配置先 c.district とは別に持つ。
+  // 国替えしても移らず、国替え先ではその区の現職として扱わない。
+  // districtHome のない古い保存データは、いま配置されている区を自分の選挙区とみなす
+  const lowerDistrictHome = c => c?.districtHome || (c?.house === "lower" && c.seatType !== "pr" ? c.district : null) || null;
+  const isLowerIncumbentIn = (c, did) => !!c && c.house === "lower" && c.seatType !== "pr" && !!did && lowerDistrictHome(c) === did;
   // 28.2 候補者の質
   function quality(S, c, d) {
     let q = 1 + (Sim.people.ability(c, "campaign") - 5) * .03 + (c.popularity || 0) / 500;
     if (c.home && (d.prefs ? d.prefs.includes(c.home) : d.pref === c.home)) q += .08;
+    if (isLowerIncumbentIn(c, d.id)) q += .15; // その区の現職本人だけ。国替えした現職には付かない
     if (c.placedAt !== undefined && S.schedule.dissolvedAt !== undefined && c.placedAt >= S.schedule.dissolvedAt) q -= .03; // 28.3 準備不足
     return q * Sim.stronghold.koenkaiMult(S, c, d); // 28.2 後援会
   }
@@ -242,7 +248,8 @@
     // 重複で復活した現職がブロックを持たず、選挙区を外したときに名簿から消える
     for (const m of keep) if (m.house === "lower") {
       m.upperDistrict = null; m.upperPr = false;
-      if (wonDistrict[m.id]) m.district = wonDistrict[m.id].id;
+      if (wonDistrict[m.id]) { m.district = wonDistrict[m.id].id; m.districtHome = m.district; }
+      else if (m.seatType === "pr") m.districtHome = null;
       m.prBlock = wonPrBlock[m.id] || blockOfDistrict(m.district, res.districts) || (validBlock(m.prBlock) ? m.prBlock : homeBlock(m));
     }
     P(S).legislators = keep;
@@ -254,7 +261,7 @@
   // 落選した議員を元職の候補者にする。議員の印（house など）を消さないと、配置を外せない候補者になる
   function toFormer(m) {
     m.post = null; m.origin = "former"; m.popularity = clamp(m.popularity - 10, 0, 100);
-    delete m.house; delete m.seatType; delete m.upperCohort; m.prBlock = null; m.upperDistrict = null; m.upperDistrictHome = null; m.upperPr = false;
+    delete m.house; delete m.seatType; delete m.upperCohort; m.prBlock = null; m.districtHome = null; m.upperDistrict = null; m.upperDistrictHome = null; m.upperPr = false;
     return m;
   }
   function afterUpper(S, res, cohort) {
@@ -301,7 +308,8 @@
       const me = mes.reduce((a, b) => b.votes > a.votes ? b : a), th = ths.reduce((a, b) => b.votes > a.votes ? b : a);
       // 現職の選挙区と、選挙区に固定した候補の区は、自党が降りる区に選べない。
       // 現職とロックは分けて持つ（ロックは区選びのその場で解除できる。現職は解除できない）
-      const meIncumbent = mes.some(c => incumbents.has(c.personId));
+      // 衆院の現職区は、自分の選挙区（当選した区）に立っているときだけ。国替え先は現職区ではない
+      const meIncumbent = mes.some(c => house === "upper" ? incumbents.has(c.personId) : isLowerIncumbentIn(personById(S, c.personId), d.id));
       const thIncumbent = house === "lower" && S.districtState[d.id]?.incumbent === party;
       const lockedPersons = mes.filter(c => house === "upper" ? locksOf(personById(S, c.personId)).upperDistrict : locksOf(personById(S, c.personId)).district)
         .map(c => ({ id: c.personId, name: c.name })).filter((x, i, a) => x.id && a.findIndex(y => y.id === x.id) === i);
@@ -330,7 +338,7 @@
     const k = Math.min(n, mine.length, theirs.length);
     return { weDrop: mine.slice(0, k).map(x => x.id), theyDrop: theirs.slice(0, k).map(x => x.id) };
   }
-  // 28.5 現職不可侵を要求する：自党の区選出現職が立つ区では相手に降りてもらい、
+  // 28.5 現職不可侵を要求する：自党の区選出現職が自分の選挙区に立つ区では相手に降りてもらい（国替え先は含めない）、
   // 相手の区選出現職が立つ区では自党が降りる組み合わせ。両党とも当選圏の区は入れない。
   // 自党の現職区・ロック中の区は、自党が降りる側に入れない（ロックを解除してから押し直す）
   function incumbentPact(S, party, house = "lower") {
@@ -367,7 +375,8 @@
       for (const m of P(S).legislators) if (isUpperPrIncumbent(S, m) && weDrop.includes(m.upperDistrict)) m.upperDistrict = null;
     } else {
       for (const c of P(S).candidateList) if (weDrop.includes(c.district)) c.district = null;
-      for (const m of P(S).legislators) if (m.house === "lower" && m.seatType === "pr" && weDrop.includes(m.district)) m.district = null;
+      // 自分の選挙区に立つ現職は降りられない区なのでここには来ない。国替え先・比例現職は降りる
+      for (const m of P(S).legislators) if (m.house === "lower" && weDrop.includes(m.district) && !isLowerIncumbentIn(m, m.district)) m.district = null;
     }
     Sim.cache.touch(S);
   }
@@ -686,5 +695,5 @@
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
     for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
   }
-  Sim.campaign = { pactDistricts, suggestPact, incumbentPact, jointDistricts, suggestJoint, incumbentJoint, makeJoint, blockOfDistrict, isUpperPrIncumbent, isUpperDistrictIncumbent, locksOf, canPlaceDistrict, canPlaceUpperDistrict, canPlaceUpper, upperDistrictHome, canPr, canUpperPr, setLock, readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap, isUpperPrSeat, isUpperDistrictSeat };
+  Sim.campaign = { pactDistricts, suggestPact, incumbentPact, jointDistricts, suggestJoint, incumbentJoint, makeJoint, blockOfDistrict, isUpperPrIncumbent, isUpperDistrictIncumbent, locksOf, canPlaceDistrict, canPlaceUpperDistrict, canPlaceUpper, upperDistrictHome, lowerDistrictHome, isLowerIncumbentIn, canPr, canUpperPr, setLock, readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap, isUpperPrSeat, isUpperDistrictSeat };
 })();

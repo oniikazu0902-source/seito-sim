@@ -56,7 +56,7 @@
   function addLegislator(S, o) {
     const m = makePerson(S, { avg: o.avg ?? 5, ...o });
     m.house = o.house; m.seatType = o.seatType || "smd"; m.upperCohort = o.upperCohort || null; m.terms = o.terms ?? 1;
-    if (o.district) m.district = o.district;
+    if (o.district) { m.district = o.district; if (m.house === "lower" && m.seatType !== "pr") m.districtHome = o.district; }
     // 比例議員はブロックを持つ。持たないと次の衆院選で名簿に載らず消える
     if (o.prBlock) m.prBlock = o.prBlock;
     else if (m.house === "lower" && m.seatType === "pr") m.prBlock = (Data.prefTable.find(([name]) => name === m.home) || [])[2] || null;
@@ -70,7 +70,7 @@
     for (let i = 0; i < 6; i++) {
       const smd = i < 4;
       const m = addLegislator(S, { house: "lower", seatType: smd ? "smd" : "pr", terms: Sim.rng.int(S, 2, 8), avg: 6 });
-      if (smd) { const did = their[i] || Sim.rng.pick(S, Data.districts).id; m.district = did; m.home = Data.districts.find(d => d.id === did)?.pref || m.home; S.districtState[did] = { incumbent: "player", name: m.name }; }
+      if (smd) { const did = their[i] || Sim.rng.pick(S, Data.districts).id; m.district = did; m.districtHome = did; m.home = Data.districts.find(d => d.id === did)?.pref || m.home; S.districtState[did] = { incumbent: "player", name: m.name }; }
       else m.prBlock = Sim.rng.pick(S, Object.keys(Data.blocks));
     }
     for (let i = 0; i < 3; i++) {
@@ -251,7 +251,7 @@
     const pl = P(S), me = S.parties.player;
     stripPosts(S, m);
     pl.legislators = pl.legislators.filter(x => x !== m);
-    if (m.house === "lower") { me.lower = Math.max(0, me.lower - 1); if (m.seatType === "smd") me.lowerSmd = Math.max(0, (me.lowerSmd || 0) - 1); S.parties.ind.lower++; if (m.seatType === "smd") S.parties.ind.lowerSmd = (S.parties.ind.lowerSmd || 0) + 1; if (m.district && S.districtState[m.district]) S.districtState[m.district].incumbent = "ind"; }
+    if (m.house === "lower") { me.lower = Math.max(0, me.lower - 1); if (m.seatType === "smd") me.lowerSmd = Math.max(0, (me.lowerSmd || 0) - 1); S.parties.ind.lower++; if (m.seatType === "smd") S.parties.ind.lowerSmd = (S.parties.ind.lowerSmd || 0) + 1; const homeDistrict = m.districtHome || m.district; if (homeDistrict && S.districtState[homeDistrict]) S.districtState[homeDistrict].incumbent = "ind"; }
     else { const k = m.upperCohort === "A" ? "upperA" : "upperB"; me[k] = Math.max(0, me[k] - 1); S.parties.ind[k]++; }
   }
   // 議員辞職：議席を空ける。衆院選挙区は空席になって補欠選挙、比例は繰り上げで議席が残る
@@ -259,14 +259,15 @@
     const pl = P(S), me = S.parties.player;
     stripPosts(S, m);
     pl.legislators = pl.legislators.filter(x => x !== m);
-    if (m.house === "lower" && m.seatType === "smd" && m.district) {
+    const homeDistrict = m.districtHome || m.district; // 国替えしていても、空席になるのは自分の選挙区
+    if (m.house === "lower" && m.seatType === "smd" && homeDistrict) {
       me.lower = Math.max(0, me.lower - 1); me.lowerSmd = Math.max(0, (me.lowerSmd || 0) - 1);
-      delete S.districtState[m.district];
+      delete S.districtState[homeDistrict];
       const byeAt = (() => { for (let t = S.t + 1; t <= S.t + 12; t++) { const mo = Sim.util.ym(t).m; if (mo === 4 || mo === 10) return t; } return S.t + 6; })();
-      const d = Data.districts.find(x => x.id === m.district);
-      (S.schedule.byeVacancies = S.schedule.byeVacancies || []).push({ district: m.district, pref: d?.pref || m.home, block: d?.block || m.prBlock, incumbent: "player", name: m.name, at: S.t, byeAt });
+      const d = Data.districts.find(x => x.id === homeDistrict);
+      (S.schedule.byeVacancies = S.schedule.byeVacancies || []).push({ district: homeDistrict, pref: d?.pref || m.home, block: d?.block || m.prBlock, incumbent: "player", name: m.name, at: S.t, byeAt });
       S.schedule.nextBye = Math.min(...S.schedule.byeVacancies.map(x => x.byeAt ?? byeAt));
-      S.log.push({ type: "resignation", district: m.district, party: "player", name: m.name, byeAt });
+      S.log.push({ type: "resignation", district: homeDistrict, party: "player", name: m.name, byeAt });
     } else if (m.house === "upper" && m.seatType === "smd") {
       const k = m.upperCohort === "A" ? "upperA" : "upperB"; me[k] = Math.max(0, me[k] - 1);
     }
