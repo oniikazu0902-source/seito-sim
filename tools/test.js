@@ -2304,3 +2304,53 @@ ok("擁立状況の俯瞰図（23.13）：党ごとにマスを塗り、選挙�
   assert.ok(tabs.includes("複数人区") && tabs.includes("1人区") && tabs.includes("ov-chip"), "参院は1人区の表と複数人区の札に分ける");
   assert.ok(spec.includes("俯瞰図と一覧を切り替える") && spec.includes("選挙制度が変わっても、その制度の区と定数で描く"), "仕様書23.13に俯瞰図の決まりがある");
 });
+ok("知事の効き（22.8）：県の規模と推薦の形で効き、画面に内訳が出る", () => {
+  const S = Sim.state.newGame("center", { seed: 5 });
+  for (const pref of Object.keys(S.governors)) S.governors[pref] = [];
+  Sim.local.syncGovernorCounts(S);
+  const g0 = Sim.local.governorEffects(S);
+  assert.strictEqual(g0.count, 0, "知事がいなければ効きは0");
+  const cap0 = Sim.campaign.cap(S), caps0 = Sim.local.caps(S), lp0 = Sim.local.powerOf(S, S.parties.player);
+  const inc0 = Sim.partyFinance.monthlyIncome(S).governor;
+  // 平均的な県（宮城県・人口231万）を単独で推薦する
+  S.governors["宮城県"] = ["player"]; Sim.local.syncGovernorCounts(S);
+  const g1 = Sim.local.governorEffects(S);
+  assert.ok(g1.score > .9 && g1.score < 1.0, `平均的な県を単独で推薦すると効きは約1（${g1.score.toFixed(2)}）`);
+  assert.ok(Math.abs(g1.localPower - g1.score * 1.2) < 1e-9, "地方組織は効き×1.2");
+  assert.ok(Sim.local.powerOf(S, S.parties.player) > lp0 + 1, "地方組織が上がる");
+  assert.strictEqual(g1.prefs[0].baseFloor, 15, "単独の県は地盤の下限15");
+  assert.ok(Math.abs(g1.prefs[0].voteMult - 1.3) < 1e-9, "その県の選挙区の得票は地盤の分で×1.30");
+  assert.strictEqual(Sim.campaign.cap(S), cap0 + g1.candidateCap, "候補者の上限が増える");
+  assert.ok(Sim.local.caps(S).pref > caps0.pref && Sim.local.caps(S).muni > caps0.muni, "統一地方選の擁立上限が増える");
+  assert.ok(Sim.partyFinance.monthlyIncome(S).governor > inc0, "知事のいる県からの寄付が毎月入る");
+  // 地盤は重点にしなくても下限から育つ
+  S.player.prefBase["宮城県"] = Sim.stronghold.floorOf(S, "宮城県");
+  for (let i = 0; i < 30; i++) Sim.stronghold.monthly(S);
+  assert.ok(S.player.prefBase["宮城県"] >= 24, `知事の県の地盤は25近くまで育つ（${S.player.prefBase["宮城県"]}）`);
+  // 大きな県ほど効きが大きく、相乗りは推薦した党の数で割れる
+  const tokyo = Sim.local.governorWeight("東京都"), tottori = Sim.local.governorWeight("鳥取県");
+  assert.ok(tokyo > 2.2 && tottori < .5, "県の規模で効きが変わる");
+  S.governors["東京都"] = ["player", "ldp", "cdp"]; Sim.local.syncGovernorCounts(S);
+  assert.ok(Math.abs(Sim.local.governorShare(S, "東京都") - 1 / 3) < 1e-9, "相乗りは推薦した党の数で割る");
+  assert.ok(Sim.stronghold.floorOf(S, "東京都") < 15 && Sim.stronghold.floorOf(S, "東京都") > 8, "相乗りの地盤の下限は単独より低い");
+  // 知事選の判断材料：独自は相乗りより効きが大きく、当選率は地盤で上がる
+  S.governors["大阪府"] = ["ldp", "komei"];
+  const own = Sim.local.governorBenefit(S, "大阪府", "own"), ride = Sim.local.governorBenefit(S, "大阪府", "ride");
+  assert.ok(own.scoreGain > ride.scoreGain && own.localPowerGain > ride.localPowerGain, "独自候補のほうが勝ったときの効きが大きい");
+  assert.ok(own.baseFloor === 15 && ride.baseFloor < 15, "独自は地盤の下限15、相乗りはそれより低い");
+  S.parties.player.support = 20;
+  const chance0 = Sim.local.ownChance(S, "大阪府");
+  S.player.prefBase["大阪府"] = 60;
+  assert.ok(Sim.local.ownChance(S, "大阪府") > chance0, "地盤の高い県では独自候補の当選率が上がる");
+  // 統一地方選：知事のいる県を重点にすると当選率が上がる
+  S.parties.player.support = 5;
+  assert.ok(Sim.local.rates(S, ["宮城県"]).pref > Sim.local.rates(S, ["鳥取県"]).pref, "知事のいる県を重点にすると県議の当選率が上がる");
+  // 画面と仕様書
+  const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, "..");
+  const tabs = fs.readFileSync(path.join(root, "src", "ui", "tabs.js"), "utf8");
+  const sheets = fs.readFileSync(path.join(root, "src", "ui", "sheets.js"), "utf8");
+  const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
+  assert.ok(tabs.includes("知事の効き（22.8）") && tabs.includes("governorEffects"), "党勢タブの地方に知事の効きの内訳が出る");
+  assert.ok(sheets.includes("governorBenefit") && sheets.includes("勝てば"), "知事選の画面に勝ったときの増え方が出る");
+  assert.ok(spec.includes("### 22.8 知事の効き") && spec.includes("党名や路線の固定表では決めない"), "仕様書に知事の効きの決まりがある");
+});

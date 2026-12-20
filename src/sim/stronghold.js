@@ -26,9 +26,12 @@
   }
   const branchesIn = (S, pref) => ensure(S).branchPrefs[pref] || 0;
   const totalBranches = S => sum(Object.values(ensure(S).branchPrefs));
-  // 支部の数に応じた地盤の下限（支部があれば、地域の支持者が活動を続ける）
-  const floorOf = (S, pref) => Math.min(60, branchesIn(S, pref) * 15 + (governorOf(S, pref) ? 15 : 0));
-  const governorOf = (S, pref) => (S.governors?.[pref] || []).includes("player");
+  // 支部の数に応じた地盤の下限（支部があれば、地域の支持者が活動を続ける）。
+  // 知事の分は22.8：単独で推薦すれば+15、相乗りは推薦した党の数の平方根で割る
+  const governorShare = (S, pref) => Sim.local.governorShare(S, pref);
+  const floorOf = (S, pref) => Math.min(60, branchesIn(S, pref) * 15
+    + (governorShare(S, pref) ? Data.TUNING.GOV_BASE_FLOOR * Math.sqrt(governorShare(S, pref)) : 0));
+  const governorOf = (S, pref) => governorShare(S, pref) > 0;
 
   function addBranch(S, pref) {
     const p = ensure(S);
@@ -86,11 +89,13 @@
       if (f.kind === "district") { p.districtBase[f.key] = clamp((p.districtBase[f.key] || 0) + FOCUS.district.grow, 0, 100); const d = Data.districts.find(x => x.id === f.key); if (d) add(d.pref, .5); }
     }
     for (const x of prefs()) {
-      const fl = floorOf(S, x), b = branchesIn(S, x);
+      const fl = floorOf(S, x), b = branchesIn(S, x), gs = governorShare(S, x);
       let v = p.prefBase[x] || 0;
-      const keep = fl + b * 8;                           // 支部だけで支えられる地盤（支部1つで23、3つで69）
-      if (grow[x]) v += grow[x] + b * .8;                // 重点の活動と、支部の活動
-      else if (v < keep) v = Math.min(keep, v + b * .8); // 支部の活動で、支えられる分まで育つ
+      // 支部と知事で支えられる地盤（支部1つで23、3つで69。知事は下限からさらに単独で+10まで、22.8）
+      const keep = fl + b * 8 + (gs ? Data.TUNING.GOV_BASE_GROW_CAP * gs : 0);
+      const rate = b * .8 + (gs ? Data.TUNING.GOV_BASE_GROW_RATE * gs : 0); // 支部と知事まわりの活動
+      if (grow[x]) v += grow[x] + rate;                  // 重点の活動と、支部・知事の活動
+      else if (v < keep) v = Math.min(keep, v + rate);   // 支えられる分まで育つ
       else v -= 1;                                       // 手を入れない県は、支えられる分まで下がる
       v = Math.max(fl, clamp(v, 0, 100));
       if (v > 0) p.prefBase[x] = Math.round(v * 10) / 10; else delete p.prefBase[x];
@@ -143,5 +148,5 @@
     for (const x of Object.keys(p.branchPrefs)) p.prefBase[x] = floorOf(S, x);
   }
 
-  Sim.stronghold = { FOCUS, TYPE_NAME, PREF_CAP_BRANCH, ensure, branchesIn, totalBranches, addBranch, removeBranch, sync, suggestPref, slots, focusCost, setFocus, focusLabel, monthly, mult, prMult, buildKoenkai, koenkaiMult, initBranches, floorOf, blockOf };
+  Sim.stronghold = { FOCUS, TYPE_NAME, PREF_CAP_BRANCH, ensure, branchesIn, totalBranches, addBranch, removeBranch, sync, suggestPref, slots, focusCost, setFocus, focusLabel, monthly, mult, prMult, buildKoenkai, koenkaiMult, initBranches, floorOf, governorOf, blockOf };
 })();

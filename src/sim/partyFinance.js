@@ -63,6 +63,7 @@
     const out = {
       dues: Sim.state.isOpen(S) ? 0 : p.members * .4 / 12,
       donations: (T().DONATION_BASE + me.support * T().DONATION_PER_SUPPORT) * p.trust / 50 * Sim.state.orgK(S, "OPEN_DONATION"),
+      governor: Sim.local.governorEffects(S).donations, // 22.8 知事のいる県の後援会・団体からの寄付
       corporate: 0,
       subsidy: [4, 7, 10, 12].includes(m) ? subsidyYear(S) / 4 : 0,
     };

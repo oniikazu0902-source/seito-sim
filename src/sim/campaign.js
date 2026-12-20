@@ -4,7 +4,8 @@
   const { clamp, sum } = Sim.util;
   const P = S => S.player;
   const personById = (S, id) => P(S).candidateList.find(c => c.id === id) || P(S).legislators.find(c => c.id === id);
-  const cap = S => Math.max(10, P(S).branches * 10);
+  // 28.2 候補者の上限。支部に、知事のいる県の組織で集められる分（22.8）を足す
+  const cap = S => Math.max(10, P(S).branches * 10 + Sim.local.governorEffects(S).candidateCap);
   // 選挙区IDから比例ブロックを求める（統合・分割した区でも、都道府県の名前で分かる）
   function blockOfDistrict(districtId, districts = []) {
     if (!districtId) return null;

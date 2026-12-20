@@ -78,12 +78,57 @@
     if (!PREFS.includes(pref) || p.local.byPref[pref].prefAssembly < 1) return false;
     p.local.byPref[pref].prefAssembly--; syncTotals(p); return true;
   }
-  // 22.2 地方組織（自党は支部の項に活動の傾向の係数、4.6）
+  // 22.8 知事の効き。県の規模（人口が47県の平均と比べてどれだけ大きいかの平方根）を、
+  // その知事を推薦した党の数で割る。単独で推薦する平均的な県の知事で1、東京都を単独で約2.3、
+  // 平均的な県を3党で相乗りすると約0.33になる。党名や路線では決まらない
+  const AVG_POP = sum(Object.values(Data.prefPop)) / 47;
+  const governorWeight = pref => Math.sqrt((Data.prefPop[pref] || AVG_POP) / AVG_POP);
+  const governorShare = (S, pref, id = "player") => { const list = S.governors?.[pref] || []; return list.includes(id) ? 1 / list.length : 0; };
+  const governorScore = (S, id = "player") => sum(PREFS.map(pref => governorWeight(pref) * governorShare(S, pref, id)));
+  // 知事のいる県ごとの効きの内訳（画面と計算で同じ数字を使う）
+  function governorPrefs(S, id = "player") {
+    const T = Data.TUNING;
+    return PREFS.filter(pref => governorShare(S, pref, id) > 0).map(pref => {
+      const share = governorShare(S, pref, id), weight = governorWeight(pref), score = weight * share;
+      const baseFloor = T.GOV_BASE_FLOOR * Math.sqrt(share), baseCap = baseFloor + T.GOV_BASE_GROW_CAP * share;
+      return { pref, share, parties: (S.governors[pref] || []).length, weight, score,
+        districts: Data.districts.filter(d => d.pref === pref).length,
+        baseFloor, baseCap,
+        voteMult: 1 + T.BASE_PREF_K * baseFloor / 100, voteMultCap: 1 + T.BASE_PREF_K * baseCap / 100,
+        prMult: 1 + T.BASE_PR_K * baseFloor / 100,
+        localPower: score * T.GOV_LOCALPOWER, donations: score * T.GOV_DONATION, members: score * T.GOV_MEMBERS };
+    }).sort((a, b) => b.score - a.score);
+  }
+  // 知事全体の効きの合計
+  function governorEffects(S, id = "player") {
+    const T = Data.TUNING, prefs = governorPrefs(S, id), score = sum(prefs.map(x => x.score));
+    return { prefs, count: prefs.length, score,
+      localPower: score * T.GOV_LOCALPOWER, donations: score * T.GOV_DONATION, members: score * T.GOV_MEMBERS,
+      candidateCap: Math.floor(score * T.GOV_CANDIDATE_CAP),
+      localCapPref: Math.round(score * T.GOV_LOCAL_CAP_PREF), localCapMuni: Math.round(score * T.GOV_LOCAL_CAP_MUNI) };
+  }
+  // 知事選で勝ったときに増える効き（独自候補と相乗りの判断材料）
+  function governorBenefit(S, pref, mode) {
+    const T = Data.TUNING, list = S.governors?.[pref] || [], weight = governorWeight(pref);
+    const nowShare = governorShare(S, pref), nowScore = weight * nowShare;
+    const share = mode === "own" ? 1 : (list.includes("player") ? nowShare : 1 / (list.length + 1));
+    const scoreGain = Math.max(0, weight * share - nowScore);
+    const baseFloor = T.GOV_BASE_FLOOR * Math.sqrt(share), baseCap = baseFloor + T.GOV_BASE_GROW_CAP * share;
+    const chance = mode === "own" ? ownChance(S, pref) : rideChance(S, pref);
+    const score = governorScore(S);
+    return { pref, mode, chance, share, weight, scoreGain, expectedScore: chance * scoreGain,
+      localPowerGain: scoreGain * T.GOV_LOCALPOWER, donationsGain: scoreGain * T.GOV_DONATION, membersGain: scoreGain * T.GOV_MEMBERS,
+      candidateCapGain: Math.floor((score + scoreGain) * T.GOV_CANDIDATE_CAP) - Math.floor(score * T.GOV_CANDIDATE_CAP),
+      baseFloor, baseCap, voteMult: 1 + T.BASE_PREF_K * baseFloor / 100, voteMultCap: 1 + T.BASE_PREF_K * baseCap / 100,
+      districts: Data.districts.filter(d => d.pref === pref).length, keeps: scoreGain === 0 && nowShare > 0 };
+  }
+  // 22.2 地方組織（自党は支部の項に活動の傾向の係数、4.6）。知事の分は22.8の効きで数える
   function powerOf(S, p) {
     const L = Data.LOCAL_TOTAL, l = p.local;
     const branches = p.id === "player" ? S.player.branches : Math.min(47, p.lower / 4 + l.prefAssembly / 30);
     const st = p.id === "player" ? (1 + (50 - S.player.style) / 200) * Sim.state.orgK(S, "OPEN_LOCALPOWER") : 1;
-    let v = l.prefAssembly / L.pref * 200 + l.muniAssembly / L.muni * 150 + l.governors * .8 + l.mayors * .01 + branches / 47 * 20 * st;
+    const gov = S.governors ? governorScore(S, p.id) * Data.TUNING.GOV_LOCALPOWER : l.governors * .8;
+    let v = l.prefAssembly / L.pref * 200 + l.muniAssembly / L.muni * 150 + gov + l.mayors * .01 + branches / 47 * 20 * st;
     return clamp(v, 0, 100);
   }
   function initGovernors(S) {
@@ -100,11 +145,20 @@
     const d = ym(t);
     return Data.governorTerms.filter(([, e]) => { const [y, m] = e.split("-").map(Number); return m === d.m && d.y >= y && (d.y - y) % 4 === 0; }).map(([p]) => p);
   }
+  // 22.5 当選率。その県の地盤と県議の数も効く（地盤の高い県では独自候補も通りやすい）
   function ownChance(S, pref) {
-    const me = S.parties.player, incumbent = (S.governors[pref] || []).length > 0;
-    return clamp(.05 + me.local.localPower / 200 + me.support / 40 - (incumbent ? .25 : 0), .02, .8);
+    const me = S.parties.player, list = S.governors[pref] || [];
+    ensure(me);
+    const penalty = !list.length ? 0 : list.includes("player") ? .10 : .25;
+    return clamp(.05 + me.local.localPower / 200 + me.support / 40 + (S.player.prefBase?.[pref] || 0) / 500
+      + Math.min(.08, (me.local.byPref[pref]?.prefAssembly || 0) / 150) - penalty, .02, .8);
   }
-  function rideChance(S, pref) { const lp = sum((S.governors[pref] || []).map(id => S.parties[id]?.local.localPower || 0)); return clamp(.5 + lp / 200, .5, .95); }
+  function rideChance(S, pref) {
+    const me = S.parties.player; ensure(me);
+    const lp = sum((S.governors[pref] || []).map(id => S.parties[id]?.local.localPower || 0));
+    return clamp(.5 + lp / 200 + (S.player.prefBase?.[pref] || 0) / 1000
+      + Math.min(.05, (me.local.byPref[pref]?.prefAssembly || 0) / 300), .5, .95);
+  }
   function governorElections(S) {
     for (const pref of governorsAt(S, S.t)) {
       const plan = S.player.governorPlans[pref]; delete S.player.governorPlans[pref];
@@ -141,7 +195,8 @@
   }
   // 22.4 統一地方選
   const isUnified = S => { const d = ym(S.t); return d.m === 4 && (d.y - 2027) % 4 === 0 && d.y >= 2027; };
-  function caps(S) { return { pref: S.player.branches * 8, muni: Math.floor(S.player.branches * 30 + S.player.members / (Sim.state.isOpen(S) ? Data.TUNING.OPEN_LOCAL_CAP : 300)) }; }
+  // 22.4 擁立の上限。知事のいる県の組織で候補者を集めやすくなる分（22.8）を足す
+  function caps(S) { const g = governorEffects(S); return { pref: S.player.branches * 8 + g.localCapPref, muni: Math.floor(S.player.branches * 30 + S.player.members / (Sim.state.isOpen(S) ? Data.TUNING.OPEN_LOCAL_CAP : 300)) + g.localCapMuni }; }
   // 22.4 擁立の重点地域：統一地方選で候補者を集中させる都道府県（最大3県）。
   // 全国に薄く立てる代わりに重点県へ寄せるので、当選率は重点県の地盤（22.7）に応じて上がり、
   // 当選した地方議員はその県の地盤を押し上げる。重点県の定数を超えて立てた分は薄まる。
@@ -161,10 +216,14 @@
     const perBranch = P.members / Math.max(1, P.branches);
     const weak = (perBranch < 500 ? .8 : 1) * Sim.state.orgK(S, "OPEN_LOCAL_RATE"); // 22.6、5章 組織の形
     const add = Sim.supporters.mobilization(S) * .0005; // 4.8 基盤の動員力
-    const mult = focusInfo(S, focus === undefined ? P.localPlan?.focus : focus).mult;
+    const info = focusInfo(S, focus === undefined ? P.localPlan?.focus : focus), mult = info.mult;
+    // 22.8 知事のいる県では、県政とつながる候補が通りやすい。重点県に知事がいればその取り分だけ、
+    // 重点がなければ全国に薄く効く
+    const govShare = info.list.length ? sum(info.list.map(x => governorShare(S, x))) / info.list.length
+      : Math.min(1, governorScore(S) / 47);
     return {
-      pref: clamp(clamp(.15 + me.support * .04 + lp / 250 + perBranch / 20000 + add, .05, .85) * mult, .05, .90) * weak,
-      muni: clamp(clamp(.30 + me.support * .03 + lp / 300 + add, .10, .90) * mult, .10, .95) * weak,
+      pref: clamp(clamp(.15 + me.support * .04 + lp / 250 + perBranch / 20000 + add + Data.TUNING.GOV_LOCAL_RATE_PREF * govShare, .05, .85) * mult, .05, .90) * weak,
+      muni: clamp(clamp(.30 + me.support * .03 + lp / 300 + add + Data.TUNING.GOV_LOCAL_RATE_MUNI * govShare, .10, .90) * mult, .10, .95) * weak,
     };
   }
   // 擁立数と重点地域から、当選の見込みを求める。重点県の定数の目安を超えた分は当選率が3割に薄まる
@@ -238,6 +297,6 @@
     mayorsMonthly(S);
     governorElections(S);
   }
-  Sim.local = { PREFS, ensure, ensureAll, makeLocal, setCounts, addLocal, byPrefList, takePrefAssembly, applications, respondApplication, powerOf, initGovernors, syncGovernorCounts, governorsAt, ownChance, rideChance, planGovernor, upcomingGovernorT, isUnified, caps, rates, expected, focusInfo, cleanFocus, LOCAL_FOCUS_MAX, planLocal, unifiedElection, monthly };
+  Sim.local = { PREFS, ensure, ensureAll, makeLocal, setCounts, addLocal, byPrefList, takePrefAssembly, applications, respondApplication, powerOf, governorWeight, governorShare, governorScore, governorPrefs, governorEffects, governorBenefit, initGovernors, syncGovernorCounts, governorsAt, ownChance, rideChance, planGovernor, upcomingGovernorT, isUnified, caps, rates, expected, focusInfo, cleanFocus, LOCAL_FOCUS_MAX, planLocal, unifiedElection, monthly };
   void tOf;
 })();

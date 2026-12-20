@@ -79,7 +79,9 @@
     // 5章 党員は入る分と離れる分の差で動く。入る分は受け入れ上限への空きで細り、
     // 離れる分は人数に比例する（信頼が低いほど多い）。支持率が下がれば上限も下がり、人数も減っていく
     { id: "members", spec: "5章, 22.3", run: S => {
-      const inflow = me(S).support * Sim.rng.range(S, 30, 100) * (1 + me(S).local.localPower / 200) * Sim.state.orgK(S, "OPEN_GROWTH") * Sim.state.memberRoom(S);
+      // 22.8 知事のいる県では、県政とつながる人の集まりから入党が増える
+      const inflow = (me(S).support * Sim.rng.range(S, 30, 100) * (1 + me(S).local.localPower / 200)
+        + Sim.local.governorEffects(S).members) * Sim.state.orgK(S, "OPEN_GROWTH") * Sim.state.memberRoom(S);
       const churnRate = (Data.TUNING.MEMBER_CHURN + Math.max(0, 50 - P(S).trust) * Data.TUNING.MEMBER_CHURN_LOW_TRUST) * Sim.state.orgK(S, "OPEN_GROWTH");
       P(S).members = Math.max(0, Math.round(P(S).members + inflow - P(S).members * churnRate));
     } },
