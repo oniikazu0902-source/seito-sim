@@ -383,6 +383,17 @@ ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マ�
   assert.deepStrictEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(v => Sim.people.abilityLevel(v)), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4], "能力1〜10は2ずつ五段階になる");
   assert.strictEqual(Sim.campaign.blockOfDistrict("福島1区"), "tohoku", "重複立候補のブロックが分かる");
 });
+ok("候補者リストの経歴（23.13、28.2）：現職・元職は当選回数をn選と出す", () => {
+  const fs = require("node:fs");
+  const tabs = fs.readFileSync("src/ui/tabs.js", "utf8");
+  const spec = fs.readFileSync("docs/spec.md", "utf8");
+  // 当選した候補者は origin が新人などのまま残るため、現職・元職を先に見て決める
+  assert.ok(tabs.includes("const careerLabel") && tabs.includes("`現職・${terms}選`") && tabs.includes("`元職・${terms}選`"), "現職・元職に当選回数を添える");
+  assert.ok((tabs.match(/careerLabel\(c\)/g) || []).length >= 6, "衆院の候補者表・選び手・参院の表（候補者・改選現職・非改選）で同じ経歴を出す");
+  assert.ok(tabs.includes("<th>候補者</th><th>経歴</th>"), "参院の表にも経歴の列がある");
+  assert.ok(!tabs.includes('{ new: "新人", former: "元職", local: "地方議員"'), "originだけで経歴を出す古い形は残っていない");
+  assert.ok(spec.includes("現職は「現職・n選」、元職は「元職・n選」"), "仕様書23.13に経歴の決まりがある");
+});
 ok("比例・区選出の白抜きバッジ（23章）", () => {
   const fs = require("node:fs");
   const common = fs.readFileSync("src/ui/common.js", "utf8");
