@@ -80,7 +80,7 @@
     const postName = m => m.post ? (m.post.startsWith("cab:") ? Sim.cabinet.POSTS[m.post.slice(4)].name : Sim.people.OFFICERS[m.post]?.name) : "";
     const people = L.length ? `<div class="tscroll"><table class="ptable wide"><thead><tr><th>名前</th><th>院</th><th>当選</th><th>政策</th><th>答弁</th><th>調整</th><th>選挙</th><th>専門</th><th>人気</th><th>忠誠</th><th>役職</th></tr></thead><tbody>${L.map(m => `<tr><td>${esc(m.name)}${seatBadge(m)}${heavies.includes(m) ? `<span class="rel near">実力者</span>` : ""}</td><td>${m.house === "upper" ? `参（${m.upperCohort === "A" ? "28" : "31"}改選${m.upperDistrict ? `・${esc(m.upperDistrict)}` : ""}）` : `衆${m.district ? `（${esc(m.district)}）` : m.prBlock ? `（${esc(blockName(m.prBlock))}）` : ""}`}</td><td>${m.terms}</td>${["policy", "debate", "coord", "campaign"].map(k => `<td>${abilityFace(m, k)}</td>`).join("")}<td>${esc(m.specialty)}</td><td>${m.popularity}</td><td>${Math.round(m.loyalty)}</td><td>${esc(postName(m))}</td></tr>`).join("")}</tbody></table></div>` : `<p class="note">議員はまだいない。</p>`;
     const loc = me.local;
-    const govs = Object.entries(s.governors).filter(([, l]) => l.includes("player")).map(([p]) => p);
+    const govs = Sim.local.governorEffects(s).prefs.map(x => `${x.pref} ${x.name || ""}`.trim()); // 22.9 知事の名前も出す
     const rank = Sim.state.alive(s).filter(id => !s.parties[id].independent).sort((a, b) => s.parties[b].support - s.parties[a].support);
     const maxS = s.parties[rank[0]].support;
     const eqInfo = Sim.month.equilibrium(s), sg = v => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
@@ -98,9 +98,9 @@
       <dl class="kv">${kv("県議", fmt(loc.prefAssembly) + "人")}${kv("市町村議", fmt(loc.muniAssembly) + "人")}${kv("推薦した知事", `${loc.governors}人${govs.length ? `（${govs.join("・")}）` : ""}`)}${kv("推薦した市区町村長", Math.round(loc.mayors) + "人")}${kv("次の統一地方選", Sim.util.dateText(Sim.schedule.nextUnified(s)))}</dl>
       ${(() => { const g = Sim.local.governorEffects(s);
         if (!g.count) return `<p class="note">知事の効き（22.8）：いまは知事がいない。平均的な県の知事を単独で推薦すると、その県の地盤の下限が15（衆参の選挙区の得票が地盤の分で×1.30、育てば地盤25で×1.50）になり、地方組織+1.2、寄付+30万円/月、入党+約20人/月、候補者の上限+2人、統一地方選の擁立上限は県議+4人・市町村議+10人になる。大きな県ほど効きが大きく、相乗りは推薦した党の数で割る。</p>`;
-        const rows = g.prefs.map(x => `<tr><td>${esc(x.pref)}</td><td>${x.parties === 1 ? "単独" : `相乗り（${x.parties}党）`}</td><td>${Math.round(x.baseFloor)}→${Math.round(x.baseCap)}</td><td>×${x.voteMult.toFixed(2)}→×${x.voteMultCap.toFixed(2)}</td><td>+${x.localPower.toFixed(1)}</td><td>+${Math.round(x.donations)}万円</td><td>+約${Math.round(x.members)}人</td></tr>`).join("");
+        const rows = g.prefs.map(x => `<tr><td>${esc(x.pref)}</td><td>${esc(x.name || "")}</td><td>${Sim.util.dateText(x.termEnd)}（人気${x.popularity}）</td><td>${x.parties === 1 ? "単独" : `相乗り（${x.parties}党）`}</td><td>${Math.round(x.baseFloor)}→${Math.round(x.baseCap)}</td><td>×${x.voteMult.toFixed(2)}→×${x.voteMultCap.toFixed(2)}</td><td>+${x.localPower.toFixed(1)}</td><td>+${Math.round(x.donations)}万円</td><td>+約${Math.round(x.members)}人</td></tr>`).join("");
         return `<p class="note">知事の効き（22.8）の合計：地方組織+${g.localPower.toFixed(1)}、寄付+${Math.round(g.donations)}万円/月、入党+約${Math.round(g.members)}人/月、候補者の上限+${g.candidateCap}人、統一地方選の擁立上限は県議+${g.localCapPref}人・市町村議+${g.localCapMuni}人。知事のいる県を統一地方選の重点にすると、県議の当選率も上がる（単独の県で+6pt）。</p>
-        <div class="tscroll"><table class="ptable wide"><thead><tr><th>知事のいる県</th><th>推薦の形</th><th>地盤の下限→育つ上限</th><th>その県の選挙区の得票（地盤の分）</th><th>地方組織</th><th>寄付/月</th><th>入党/月</th></tr></thead><tbody>${rows}</tbody></table></div>`; })()}
+        <div class="tscroll"><table class="ptable wide"><thead><tr><th>知事のいる県</th><th>知事</th><th>任期満了</th><th>推薦の形</th><th>地盤の下限→育つ上限</th><th>その県の選挙区の得票（地盤の分）</th><th>地方組織</th><th>寄付/月</th><th>入党/月</th></tr></thead><tbody>${rows}</tbody></table></div>`; })()}
       <button class="btn" data-act="sheet" data-k="local">地方選挙の画面 →</button>
       ${(() => { const rows = Sim.local.byPrefList(me); return rows.length ? `<details><summary>県ごとの県議・市町村議（${rows.length}都道府県）</summary><div class="tscroll"><table class="ptable wide"><thead><tr><th>都道府県</th><th>県議</th><th>市町村議</th></tr></thead><tbody>${rows.map(x => `<tr><td>${esc(x.pref)}</td><td>${fmt(x.prefAssembly)}</td><td>${fmt(x.muniAssembly)}</td></tr>`).join("")}</tbody></table></div></details>` : `<p class="note">県議・市町村議はまだいない。</p>`; })()}
       <table class="ptable" style="margin-top:10px"><thead><tr><th>党</th><th>県議</th><th>市町村議</th><th>知事</th><th>地方組織</th></tr></thead><tbody>${Sim.state.alive(s).filter(id => s.parties[id].local.prefAssembly + s.parties[id].local.muniAssembly > 0).sort((a, b) => s.parties[b].local.localPower - s.parties[a].local.localPower).map(id => { const l = s.parties[id].local; return `<tr class="${id === "player" ? "me" : ""}"><td>${esc(sn(s, id))}</td><td>${fmt(l.prefAssembly)}</td><td>${fmt(l.muniAssembly)}</td><td>${l.governors}</td><td>${Math.round(l.localPower)}</td></tr>`; }).join("")}</tbody></table></div>
@@ -415,7 +415,7 @@
     return add + out.join("");
   }
   // 候補者の選び手（ネイティブの選択欄の代わりに、札を並べた一覧から選ぶ）
-  const ORIGIN = { new: "新人", bureaucrat: "官僚出身", local: "地方議員出身", celebrity: "著名人", former: "元職" };
+  const ORIGIN = { new: "新人", bureaucrat: "官僚出身", local: "地方議員出身", celebrity: "著名人", former: "元職", governor: "知事出身" }; // 22.9
   // 経歴は現職・元職を優先し、当選回数を「n選」と添える（23.13、28.2）。
   // 当選した候補者は origin が新人などのまま残るため、origin だけで出すと現職が新人になる
   const careerLabel = c => {

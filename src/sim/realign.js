@@ -50,7 +50,9 @@
     if (g.coalition.includes(id)) { g.coalition = g.coalition.filter(x => x !== id); if (to && !g.coalition.includes(to) && S.parties[to].alive) g.coalition.push(to); if (g.pm === id) g.pm = to; }
     for (const b of S.bills) { if (b.sponsor === id) b.sponsor = to; b.cosponsors = b.cosponsors.map(x => x === id ? to : x); }
     for (const d of Object.values(S.districtState)) if (d.incumbent === id) d.incumbent = to;
-    for (const x of Object.keys(S.governors)) S.governors[x] = [...new Set(S.governors[x].map(y => y === id ? to : y))];
+    Sim.local.normalizeGovernors(S);
+    for (const g of Object.values(S.governors)) g.parties = [...new Set(g.parties.map(y => y === id ? to : y))];
+    for (const c of S.governorCandidates || []) if (c.party === id) c.party = to; // 22.9 国政へ出た元知事も移る
     for (const q of Object.values(S.parties)) if (q.bloc === id) { q.bloc = null; q.blocSince = null; }
     if (S.player.ties[id]) { S.player.ties[to] = Math.max(S.player.ties[to] || 0, S.player.ties[id]); delete S.player.ties[id]; }
   }

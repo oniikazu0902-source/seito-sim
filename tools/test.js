@@ -2398,3 +2398,159 @@ ok("議席の半円図（23章）：定数が変わっても点が上・左右�
   assert.ok(tabs.includes(".sort((a, b) => a.x - b.x)"), "houseParties の経済の軸順は残す");
   assert.ok(spec.includes("左に野党、中央に閣外協力、右に連立与党をまとめる"), "仕様書23.3に国会タブの並びがある");
 });
+ok("知事の国政進出（22.9）：知事は人として持ち、古い保存データも読める", () => {
+  const S = Sim.state.newGame("center", { seed: 5 });
+  const g = Sim.local.governorInfo(S, "東京都");
+  assert.ok(g.name && g.termEnd > S.t && g.termStart === g.termEnd - 48 && g.popularity >= 35, "名前・任期・人気を持つ");
+  assert.ok(Array.isArray(g.parties) && Array.isArray(g.axes) && g.ambition > 0, "推薦した党・路線・意欲を持つ");
+  assert.strictEqual(Object.keys(S.governors).length, 47, "47都道府県すべてに知事がいる");
+  // 古い保存データ（推薦した党のIDの配列、版9）
+  const old = JSON.parse(Sim.state.serialize(S));
+  old.version = 9; old.state.version = 9;
+  for (const pref of Object.keys(old.state.governors)) old.state.governors[pref] = old.state.governors[pref].parties;
+  old.state.governors["宮城県"] = ["player"];
+  delete old.state.governorCandidates;
+  const st = Sim.state.deserialize(JSON.stringify(old));
+  assert.strictEqual(st.version, Sim.state.SCHEMA);
+  assert.ok(st.governors["宮城県"].name && st.governors["宮城県"].parties.includes("player"), "配列から名前・任期・人気を補って読める");
+  assert.ok(Sim.local.governorShare(st, "宮城県") === 1, "知事の効きはそのまま効く");
+  assert.ok(Array.isArray(st.governorCandidates), "国政へ出た元知事の置き場がある");
+});
+ok("知事の国政進出（22.9）：表明の確率は県の規模・任期・人気・路線で決まる", () => {
+  const S = Sim.state.newGame("center", { seed: 5 }); S.t = 24;
+  const set = (pref, o) => { const g = Sim.local.governorInfo(S, pref);
+    Object.assign(g, { parties: ["ldp"], popularity: 55, ambition: 1, cooldownUntil: 0, termStart: S.t - 24, termEnd: S.t + 24, axes: [...S.parties.ldp.axes] }, o || {}); return g; };
+  set("東京都"); set("鳥取県");
+  assert.ok(Sim.local.governorNationalChance(S, "東京都").p > Sim.local.governorNationalChance(S, "鳥取県").p, "大きな県ほど表明しやすい");
+  set("宮城県", { termStart: S.t - 42, termEnd: S.t + 6 });
+  set("福島県", { termStart: S.t - 24, termEnd: S.t + 24 });
+  assert.ok(Sim.local.governorNationalChance(S, "宮城県").p > Sim.local.governorNationalChance(S, "福島県").p, "任期満了が近いほど表明しやすい");
+  set("宮城県", { popularity: 90 }); set("福島県", { popularity: 30 });
+  assert.ok(Sim.local.governorNationalChance(S, "宮城県").p > Sim.local.governorNationalChance(S, "福島県").p, "人気が高いほど表明しやすい");
+  set("宮城県", { axes: S.parties.ldp.axes.map(a => 100 - a) }); set("福島県", { axes: [...S.parties.ldp.axes] });
+  assert.ok(Sim.local.governorNationalChance(S, "宮城県").p > Sim.local.governorNationalChance(S, "福島県").p, "推薦した党と路線が遠いほど表明しやすい");
+  set("宮城県", { termStart: S.t - 3, termEnd: S.t + 45 });
+  assert.strictEqual(Sim.local.governorNationalChance(S, "宮城県").p, 0, "就任直後は表明しない");
+  set("宮城県", { cooldownUntil: S.t + 12 });
+  assert.strictEqual(Sim.local.governorNationalChance(S, "宮城県").p, 0, "慰留の直後は表明しない");
+  assert.ok(Sim.local.governorNationalChance(S, "東京都").reasons.length >= 4, "確率の理由を出せる");
+});
+ok("知事の国政進出（22.9）：自党の知事を衆院・参院へ送り出す", () => {
+  for (const house of ["lower", "upper"]) {
+    const S = Sim.state.newGame("center", { seed: 5 }); S.t = 24;
+    const pref = "宮城県", g = Sim.local.governorInfo(S, pref);
+    Object.assign(g, { parties: ["player"], popularity: 72, termStart: S.t - 24, termEnd: S.t + 24, cooldownUntil: 0 });
+    Sim.local.syncGovernorCounts(S);
+    assert.ok(Sim.local.governorShare(S, pref) === 1, "送り出す前は知事の効きがある");
+    const name = g.name, before = S.player.candidateList.length;
+    const offer = Sim.deals.offer(S, { type: "governorNational", from: "player", pref, name, popularity: 72, termEnd: g.termEnd, dueAt: S.t + 2 });
+    Sim.deals.respond(S, offer.id, house);
+    const c = S.player.candidateList.find(x => x.name === name);
+    assert.ok(c && S.player.candidateList.length === before + 1, "候補者になる");
+    assert.strictEqual(c.origin, "governor", "知事の経歴を持つ");
+    assert.strictEqual(c.home, pref, "地元の県を地元とする");
+    assert.strictEqual(c.popularity, 72, "知事の人気を持つ");
+    if (house === "lower") assert.ok(Data.districts.some(d => d.id === c.district && d.pref === pref), `衆院はその県の選挙区に置く（${c.district}）`);
+    else assert.ok(Sim.elections.upperDistricts(S).some(d => d.id === c.upperDistrict && (d.prefs || [d.pref]).includes(pref)), `参院はその県の選挙区に置く（${c.upperDistrict}）`);
+    const after = Sim.local.governorInfo(S, pref);
+    assert.ok(after.vacant && after.electionAt === S.t + 2, "知事を辞め、2か月後に知事選が行われる");
+    assert.strictEqual(Sim.local.governorShare(S, pref), 0, "知事の効きは辞めた時点で消える");
+    assert.ok(Sim.local.governorsAt(S, S.t + 2).includes(pref), "空席の知事選が日程に入る");
+    assert.ok(S.log.some(e => e.type === "governorNational" && e.outcome === "sent"), "結果が報告に出る");
+  }
+});
+ok("知事の国政進出（22.9）：慰留の成否と、答えなかったとき", () => {
+  const orig = Sim.rng.chance;
+  try {
+    // 成功：知事にとどまり、しばらく表明しない
+    let S = Sim.state.newGame("center", { seed: 5 }); S.t = 24;
+    let g = Sim.local.governorInfo(S, "宮城県");
+    Object.assign(g, { parties: ["player"], termStart: S.t - 24, termEnd: S.t + 24, cooldownUntil: 0 });
+    Sim.rng.chance = () => true;
+    let offer = Sim.deals.offer(S, { type: "governorNational", from: "player", pref: "宮城県", name: g.name, dueAt: S.t + 2 });
+    Sim.deals.respond(S, offer.id, "persuade");
+    assert.ok(!Sim.local.governorInfo(S, "宮城県").vacant && Sim.local.governorInfo(S, "宮城県").cooldownUntil > S.t, "慰留に成功すれば知事にとどまる");
+    assert.strictEqual(Sim.local.governorNationalChance(S, "宮城県").p, 0, "慰留の直後は表明しない");
+    // 失敗：離れて他党か無所属で国政へ出る
+    S = Sim.state.newGame("center", { seed: 5 }); S.t = 24;
+    g = Sim.local.governorInfo(S, "宮城県");
+    Object.assign(g, { parties: ["player"], termStart: S.t - 24, termEnd: S.t + 24, cooldownUntil: 0 });
+    const name = g.name;
+    Sim.rng.chance = () => false;
+    offer = Sim.deals.offer(S, { type: "governorNational", from: "player", pref: "宮城県", name, dueAt: S.t + 2 });
+    Sim.deals.respond(S, offer.id, "persuade");
+    assert.ok(Sim.local.governorInfo(S, "宮城県").vacant, "慰留に失敗すれば知事を辞める");
+    assert.ok(S.governorCandidates.some(c => c.name === name && c.party !== "player"), "他党から、または無所属で国政へ出る");
+    assert.ok(S.log.some(e => e.type === "governorNational" && e.outcome === "persuadeFailed"), "失敗が報告に出る");
+    // 期限切れ：知事が自分で決める
+    S = Sim.state.newGame("center", { seed: 5 }); S.t = 24;
+    g = Sim.local.governorInfo(S, "宮城県");
+    Object.assign(g, { parties: ["player"], termStart: S.t - 24, termEnd: S.t + 24, cooldownUntil: 0 });
+    Sim.rng.chance = () => true;
+    Sim.deals.offer(S, { type: "governorNational", from: "player", pref: "宮城県", name: g.name, dueAt: S.t + 2 });
+    S.t += 3; Sim.deals.monthly(S);
+    assert.ok(!S.offers.some(o => o.type === "governorNational"), "期限が過ぎたカードは残らない");
+    assert.ok(S.log.some(e => e.type === "governorNational" && e.outcome === "expiredStayed"), "答えなければ知事が自分で決める");
+  } finally { Sim.rng.chance = orig; }
+});
+ok("知事の国政進出（22.9）：他党の知事はその党の候補者として選挙区で当たることがある", () => {
+  const orig = Sim.rng.chance;
+  try {
+    for (const house of ["lower", "upper"]) {
+      const S = Sim.state.newGame("center", { seed: 5 }); S.t = house === "upper" ? 12 : 24; // 参院は2028年7月改選が近い月
+      for (const pref of Sim.local.PREFS) Sim.local.governorInfo(S, pref).cooldownUntil = S.t + 99;
+      const pref = "宮城県", g = Sim.local.governorInfo(S, pref);
+      Object.assign(g, { parties: ["ldp"], popularity: 80, ambition: 1.6, termStart: S.t - 42, termEnd: S.t + 6, cooldownUntil: 0 });
+      const name = g.name;
+      S.schedule.lowerElection = house === "lower" ? S.t + 6 : S.t + 40;
+      Sim.rng.chance = () => true;
+      Sim.local.governorNationalMonthly(S);
+      Sim.rng.chance = orig;
+      const cand = S.governorCandidates.find(c => c.name === name);
+      assert.ok(cand && cand.party === "ldp" && cand.house === house, `他党の知事はその党の候補者になる（${house}）`);
+      assert.ok(Sim.local.governorInfo(S, pref).vacant, "知事を辞める");
+      const res = house === "lower" ? Sim.elections.computeLower(S, { dry: true }) : Sim.elections.computeUpper(S, { dry: true });
+      const found = res.districts.flatMap(d => d.candidates.map(c => ({ ...c, district: d.id, pref: d.pref, prefs: d.prefs })))
+        .find(c => c.name === name);
+      assert.ok(found && found.governor && found.party === "ldp", "選挙区の候補として名前が出る");
+      assert.ok(found.quality > 1, "知事の人気で候補者の質が上がる");
+      assert.ok((found.prefs || [found.pref]).includes(pref), "地元の県の選挙区に立つ");
+      Sim.local.clearGovernorCandidates(S, house);
+      assert.ok(!S.governorCandidates.some(c => c.name === name), "その選挙が終われば候補は消える");
+    }
+    // 自党の知事の表明はカードになる
+    const S = Sim.state.newGame("center", { seed: 5 }); S.t = 24;
+    for (const pref of Sim.local.PREFS) Sim.local.governorInfo(S, pref).cooldownUntil = S.t + 99;
+    const g = Sim.local.governorInfo(S, "宮城県");
+    Object.assign(g, { parties: ["player"], popularity: 80, ambition: 1.6, termStart: S.t - 42, termEnd: S.t + 6, cooldownUntil: 0 });
+    Sim.rng.chance = () => true;
+    Sim.local.governorNationalMonthly(S);
+    assert.ok(S.offers.some(o => o.type === "governorNational" && o.pref === "宮城県"), "自党の知事の表明は本部のカードになる");
+    assert.ok(!Sim.local.governorInfo(S, "宮城県").vacant, "判断するまでは知事のまま");
+  } finally { Sim.rng.chance = orig; }
+});
+ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕様書・版", () => {
+  const orig = Sim.rng.chance;
+  try {
+    const S = Sim.state.newGame("center", { seed: 5 }); S.t = 24;
+    const g = Sim.local.governorInfo(S, "宮城県");
+    Object.assign(g, { parties: ["player"], termStart: S.t - 24, termEnd: S.t + 24 });
+    Sim.local.resignGovernor(S, "宮城県");
+    S.t += 2;
+    assert.ok(Sim.local.governorsAt(S, S.t).includes("宮城県"), "2か月後に知事選が行われる");
+    S.player.governorPlans["宮城県"] = { mode: "own" };
+    Sim.rng.chance = () => true;
+    Sim.local.governorElections(S);
+    const after = Sim.local.governorInfo(S, "宮城県");
+    assert.ok(!after.vacant && after.name && after.parties.includes("player") && after.termEnd === S.t + 48, "空席の知事選で新しい知事が決まる");
+  } finally { Sim.rng.chance = orig; }
+  const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, "..");
+  const game = fs.readFileSync(path.join(root, "src", "ui", "game.js"), "utf8");
+  const tabs = fs.readFileSync(path.join(root, "src", "ui", "tabs.js"), "utf8");
+  const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
+  const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
+  assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
+  assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
+  assert.ok(index.includes('"v3.0.0"'), "バージョン表示はv3.0.0");
+});

@@ -199,7 +199,7 @@
 
   // 11.5 申し入れ
   function offer(S, o) {
-    if (S.offers.some(x => x.type === o.type && x.from === o.from && x.billId === o.billId && x.house === o.house)) return null;
+    if (S.offers.some(x => x.type === o.type && x.from === o.from && x.billId === o.billId && x.house === o.house && x.pref === o.pref && x.appId === o.appId && x.personId === o.personId)) return null;
     const made = { id: "o" + (++S.seq.offer), dueAt: S.t + 2, ...o };
     S.offers.push(made); return made;
   }
@@ -260,6 +260,7 @@
     }
     if (o.type === "partnerRequest") return Sim.cabinet.respondPartnerRequest(S, o, accept);
     if (o.type === "localApplication") return Sim.local.respondApplication(S, o.appId, accept);
+    if (o.type === "governorNational") return Sim.local.respondGovernorNational(S, o, accept); // 22.9 知事の国政進出
     if (o.type === "scandal") return Sim.people.respondScandal(S, o, accept);
     if (o.type === "bloc" || o.type === "merge") { if (accept) (o.type === "bloc" ? Sim.realign.playerBloc : Sim.realign.playerMerge)(S, o.from); else if (r) Sim.state.shiftFav(r, -2); return true; }
     if (o.type === "debt") return Sim.partyFinance.respondShortfall(S, o, accept);
@@ -273,6 +274,7 @@
   function monthly(S) {
     for (const o of [...S.offers]) if (S.t > o.dueAt) {
       if (o.type === "localApplication") { respond(S, o.id, false); continue; } // 期限が来た申請は断ったことにする
+      if (o.type === "governorNational") { respond(S, o.id, false); continue; } // 22.9 答えなければ知事が自分で決める
     if (o.type === "scandal") { respond(S, o.id, false); continue; }
       respond(S, o.id, false); const r = S.parties[o.from]; if (r) Sim.state.shiftFav(r, -2);
       S.log.push({ type: "offerExpired", from: o.from });

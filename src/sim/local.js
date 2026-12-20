@@ -83,7 +83,59 @@
   // 平均的な県を3党で相乗りすると約0.33になる。党名や路線では決まらない
   const AVG_POP = sum(Object.values(Data.prefPop)) / 47;
   const governorWeight = pref => Math.sqrt((Data.prefPop[pref] || AVG_POP) / AVG_POP);
-  const governorShare = (S, pref, id = "player") => { const list = S.governors?.[pref] || []; return list.includes(id) ? 1 / list.length : 0; };
+  // 22.9 知事は人として持つ：名前・推薦した党・任期・人気・路線・国政への意欲。
+  // 古い保存データ（推薦した党のIDの配列）もそのまま読めるよう、取り出しは partiesOf を通す
+  const partiesOf = g => Array.isArray(g) ? g : (g?.parties || []);
+  const governorParties = (S, pref) => partiesOf(S.governors?.[pref]);
+  const hash = str => { let h = 2166136261; for (const c of String(str)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+  function nextTermEnd(S, pref) {
+    const e = (Data.governorTerms.find(([x]) => x === pref) || [])[1];
+    if (!e) return S.t + 48;
+    const [y, m] = e.split("-").map(Number); let t = tOf(y, m);
+    while (t <= S.t) t += 48;
+    return t;
+  }
+  // 知事1人を作る。deterministic のときは乱数の状態を進めない（初期値と古い保存データの変換用）
+  function makeGovernor(S, pref, parties, opts = {}) {
+    const det = !!opts.deterministic, rnd = k => det ? hash(`${pref}:${parties.join(",")}:${k}`) : Sim.rng.next(S);
+    const f = rnd("f") < .3;
+    let name = opts.name || null;
+    if (!name) {
+      const taken = new Set(Object.values(S.governors || {}).map(g => g?.name).filter(Boolean));
+      for (let i = 0; i < 50 && !name; i++) {
+        const cand = `${Data.surnames[Math.floor(rnd("s" + i) * Data.surnames.length)]} ${(f ? Data.givenF : Data.givenM)[Math.floor(rnd("g" + i) * (f ? Data.givenF : Data.givenM).length)]}`;
+        if (!Data.excludedNames.includes(cand) && !taken.has(cand)) name = cand;
+      }
+      name = name || `${Data.surnames[0]} ${(f ? Data.givenF : Data.givenM)[0]}`;
+    }
+    const termEnd = opts.termEnd ?? nextTermEnd(S, pref);
+    const axes = [0, 1, 2, 3, 4].map(i => {
+      const base = parties.length ? sum(parties.map(id => S.parties[id]?.axes[i] ?? 50)) / parties.length : 50;
+      return clamp(base + (rnd("a" + i) - .5) * 24, 0, 100);
+    });
+    return { name, gender: f ? "f" : "m", parties: [...new Set(parties)], termStart: termEnd - 48, termEnd,
+      popularity: Math.round(35 + rnd("pop") * 40), axes, ambition: .4 + rnd("amb") * 1.2, cooldownUntil: 0, vacant: false };
+  }
+  // 知事の持ち方をそろえる（古い保存データの配列・欠けた項目を補う）
+  function normalizeGovernors(S) {
+    S.governors = S.governors || {};
+    if (!Array.isArray(S.governorCandidates)) S.governorCandidates = [];
+    for (const pref of PREFS) {
+      const g = S.governors[pref];
+      if (Array.isArray(g) || !g) { S.governors[pref] = makeGovernor(S, pref, (g || Data.governorInit(pref)).filter(id => S.parties[id]), { deterministic: true }); continue; }
+      if (g.vacant) { g.parties = []; g.electionAt = g.electionAt ?? S.t + Data.TUNING.GOV_NAT_ELECTION_IN; continue; }
+      g.parties = [...new Set((g.parties || []).filter(id => S.parties[id]))];
+      if (!g.name || !g.axes || g.termEnd === undefined || g.popularity === undefined) {
+        const made = makeGovernor(S, pref, g.parties, { deterministic: true, name: g.name || undefined, termEnd: g.termEnd });
+        Object.assign(g, { ...made, ...g, parties: g.parties });
+      }
+      g.termStart = g.termStart ?? g.termEnd - 48;
+      g.ambition = g.ambition ?? 1; g.cooldownUntil = g.cooldownUntil || 0;
+    }
+    return S.governors;
+  }
+  const governorInfo = (S, pref) => { normalizeGovernors(S); return S.governors[pref]; };
+  const governorShare = (S, pref, id = "player") => { const list = governorParties(S, pref); return list.includes(id) ? 1 / list.length : 0; };
   const governorScore = (S, id = "player") => sum(PREFS.map(pref => governorWeight(pref) * governorShare(S, pref, id)));
   // 知事のいる県ごとの効きの内訳（画面と計算で同じ数字を使う）
   function governorPrefs(S, id = "player") {
@@ -91,7 +143,8 @@
     return PREFS.filter(pref => governorShare(S, pref, id) > 0).map(pref => {
       const share = governorShare(S, pref, id), weight = governorWeight(pref), score = weight * share;
       const baseFloor = T.GOV_BASE_FLOOR * Math.sqrt(share), baseCap = baseFloor + T.GOV_BASE_GROW_CAP * share;
-      return { pref, share, parties: (S.governors[pref] || []).length, weight, score,
+      const info = governorInfo(S, pref);
+      return { pref, share, parties: info.parties.length, partyIds: [...info.parties], name: info.name, termStart: info.termStart, termEnd: info.termEnd, popularity: info.popularity, weight, score,
         districts: Data.districts.filter(d => d.pref === pref).length,
         baseFloor, baseCap,
         voteMult: 1 + T.BASE_PREF_K * baseFloor / 100, voteMultCap: 1 + T.BASE_PREF_K * baseCap / 100,
@@ -109,7 +162,7 @@
   }
   // 知事選で勝ったときに増える効き（独自候補と相乗りの判断材料）
   function governorBenefit(S, pref, mode) {
-    const T = Data.TUNING, list = S.governors?.[pref] || [], weight = governorWeight(pref);
+    const T = Data.TUNING, list = governorParties(S, pref), weight = governorWeight(pref);
     const nowShare = governorShare(S, pref), nowScore = weight * nowShare;
     const share = mode === "own" ? 1 : (list.includes("player") ? nowShare : 1 / (list.length + 1));
     const scoreGain = Math.max(0, weight * share - nowScore);
@@ -132,22 +185,22 @@
     return clamp(v, 0, 100);
   }
   function initGovernors(S) {
-    S.governors = {};
-    for (const [pref] of Data.governorTerms) S.governors[pref] = Data.governorInit(pref).filter(id => S.parties[id]);
+    S.governors = {}; S.governorCandidates = [];
+    for (const [pref] of Data.governorTerms) S.governors[pref] = makeGovernor(S, pref, Data.governorInit(pref).filter(id => S.parties[id]), { deterministic: true });
     syncGovernorCounts(S);
   }
   function syncGovernorCounts(S) {
     for (const id of Sim.state.alive(S)) S.parties[id].local.governors = 0;
-    for (const list of Object.values(S.governors)) for (const id of list) if (S.parties[id]) S.parties[id].local.governors++;
+    for (const g of Object.values(S.governors || {})) for (const id of partiesOf(g)) if (S.parties[id]) S.parties[id].local.governors++;
   }
-  // 22.5 この月の知事選
+  // 22.5・22.9 この月の知事選（任期満了と、辞職で空席になった県の知事選）
   function governorsAt(S, t) {
-    const d = ym(t);
-    return Data.governorTerms.filter(([, e]) => { const [y, m] = e.split("-").map(Number); return m === d.m && d.y >= y && (d.y - y) % 4 === 0; }).map(([p]) => p);
+    normalizeGovernors(S);
+    return PREFS.filter(pref => { const g = S.governors[pref]; return g.vacant ? g.electionAt === t : g.termEnd === t; });
   }
   // 22.5 当選率。その県の地盤と県議の数も効く（地盤の高い県では独自候補も通りやすい）
   function ownChance(S, pref) {
-    const me = S.parties.player, list = S.governors[pref] || [];
+    const me = S.parties.player, list = governorParties(S, pref);
     ensure(me);
     const penalty = !list.length ? 0 : list.includes("player") ? .10 : .25;
     return clamp(.05 + me.local.localPower / 200 + me.support / 40 + (S.player.prefBase?.[pref] || 0) / 500
@@ -155,23 +208,34 @@
   }
   function rideChance(S, pref) {
     const me = S.parties.player; ensure(me);
-    const lp = sum((S.governors[pref] || []).map(id => S.parties[id]?.local.localPower || 0));
+    const lp = sum(governorParties(S, pref).map(id => S.parties[id]?.local.localPower || 0));
     return clamp(.5 + lp / 200 + (S.player.prefBase?.[pref] || 0) / 1000
       + Math.min(.05, (me.local.byPref[pref]?.prefAssembly || 0) / 300), .5, .95);
   }
   function governorElections(S) {
+    normalizeGovernors(S);
     for (const pref of governorsAt(S, S.t)) {
       const plan = S.player.governorPlans[pref]; delete S.player.governorPlans[pref];
-      let res = "kept", list = S.governors[pref] || [];
+      const cur = S.governors[pref], wasVacant = !!cur.vacant;
+      let res = "kept", parties = [...cur.parties], samePerson = !wasVacant;
+      const top = () => Sim.state.rivals(S).filter(id => !S.parties[id].independent)
+        .sort((a, b) => S.parties[b].local.localPower - S.parties[a].local.localPower).slice(0, 2);
       if (plan?.mode === "own") {
-        if (Sim.rng.chance(S, ownChance(S, pref))) { S.governors[pref] = ["player"]; res = "won"; } else res = "lost";
+        if (Sim.rng.chance(S, ownChance(S, pref))) { parties = ["player"]; samePerson = false; res = "won"; }
+        else if (wasVacant) { parties = top(); samePerson = false; res = "lost"; } else res = "lost";
       } else if (plan?.mode === "ride") {
-        if (Sim.rng.chance(S, rideChance(S, pref))) { S.governors[pref] = [...new Set([...list, "player"])]; res = "won"; } else { S.governors[pref] = []; res = "lost"; }
-      } else if (Sim.rng.chance(S, .1)) {
-        const top = Sim.state.rivals(S).sort((a, b) => S.parties[b].local.localPower - S.parties[a].local.localPower).slice(0, 2);
-        S.governors[pref] = top; res = "changed";
+        if (Sim.rng.chance(S, rideChance(S, pref))) { parties = wasVacant ? [...new Set([...top().slice(0, 1), "player"])] : [...new Set([...parties, "player"])]; samePerson = !wasVacant; res = "won"; }
+        else { parties = wasVacant ? top() : []; samePerson = false; res = "lost"; }
+      } else if (wasVacant || Sim.rng.chance(S, .1)) {
+        parties = top(); samePerson = false; res = "changed";
       }
-      S.log.push({ type: "governor", pref, result: res, mode: plan?.mode || null });
+      if (samePerson) { // 現職が再選された。任期はこの月から4年
+        cur.parties = parties; cur.termStart = S.t; cur.termEnd = S.t + 48;
+        cur.popularity = clamp(Math.round(cur.popularity + Sim.rng.range(S, -6, 8)), 5, 98);
+      } else {
+        S.governors[pref] = makeGovernor(S, pref, parties, { termEnd: S.t + 48 });
+      }
+      S.log.push({ type: "governor", pref, result: res, mode: plan?.mode || null, name: S.governors[pref].name, vacant: wasVacant });
     }
     syncGovernorCounts(S);
   }
@@ -179,10 +243,182 @@
   function planGovernor(S, pref, mode, withParty) {
     const t0 = upcomingGovernorT(S, pref); if (t0 === null || t0 - S.t > 2 || t0 - S.t < 0) return { ok: false, reason: "知事選の2か月前から" };
     S.player.governorPlans[pref] = { mode, with: withParty || null };
-    if (mode === "ride") { for (const id of S.governors[pref] || []) { if (S.parties[id]) Sim.state.shiftFav(S.parties[id], 5); Sim.state.addTies(S, id, 5); } }
+    if (mode === "ride") { for (const id of governorParties(S, pref)) { if (S.parties[id]) Sim.state.shiftFav(S.parties[id], 5); Sim.state.addTies(S, id, 5); } }
     return { ok: true };
   }
   function upcomingGovernorT(S, pref) { for (let t = S.t; t <= S.t + 48; t++) if (governorsAt(S, t).includes(pref)) return t; return null; }
+
+  // 22.9 知事の国政進出。知事が自主的に国政へ出ることを表明することがある。
+  // 確率は県の規模、任期の残り、知事の人気、推薦した党との路線の距離、推薦した党の支持率、
+  // 本人の意欲で決まる。党名の固定表では決めない
+  function governorNationalChance(S, pref) {
+    const g = governorInfo(S, pref), T = Data.TUNING;
+    if (!g || g.vacant || !g.name) return { p: 0, reasons: ["空席"] };
+    const served = S.t - g.termStart, left = g.termEnd - S.t;
+    if (served < 6 || left < 1 || (g.cooldownUntil || 0) > S.t) return { p: 0, reasons: ["就任直後・慰留の直後・任期満了の月は表明しない"] };
+    const weight = governorWeight(pref);
+    const sizeF = .6 + .4 * weight;
+    const termF = left <= 6 ? 2.2 : left <= 12 ? 1.6 : served >= 36 ? 1.25 : served < 12 ? .35 : 1;
+    const popF = .5 + g.popularity / 60;
+    let routeF = 1.05, routeText = "推薦した党がない";
+    if (g.parties.length) {
+      const a2 = sum(g.parties.map(id => Sim.util.A2(g.axes, S.parties[id].axes))) / g.parties.length;
+      const support = Math.max(...g.parties.map(id => S.parties[id].support || 0));
+      routeF = (.75 + (1 - a2) * 1.1) * (.85 + Math.min(30, support) / 60);
+      routeText = `推薦した党との路線の一致度${a2.toFixed(2)}`;
+    }
+    const p = clamp(T.GOV_NAT_BASE * sizeF * termF * popF * routeF * (g.ambition || 1), 0, T.GOV_NAT_MAX);
+    return { p, reasons: [`県の規模${weight.toFixed(2)}`, `任期の残り${left}か月`, `人気${g.popularity}`, routeText] };
+  }
+  // 慰留が成功する確率。自党との路線の近さ、信頼、求心力で上がり、本人の意欲と人気で下がる
+  function persuadeChance(S, pref) {
+    const g = governorInfo(S, pref);
+    if (!g || g.vacant) return 0;
+    const a2 = Sim.util.A2(g.axes, S.parties.player.axes);
+    return clamp(Data.TUNING.GOV_NAT_PERSUADE_BASE + (a2 - .6) * .9 + (S.player.trust - 50) / 200
+      + ((S.player.gravity ?? 55) - 55) / 300 - ((g.ambition || 1) - 1) * .18 - (g.popularity - 55) / 300, .12, .88);
+  }
+  const governorCandidateQuality = (pref, popularity) =>
+    clamp(1 + (popularity - 30) / 400 + (governorWeight(pref) - 1) * .02, .95, 1.25);
+  // 知事が辞める。知事の効きはその時点で消え、その県では2か月後に知事選が行われる
+  function resignGovernor(S, pref) {
+    const g = governorInfo(S, pref);
+    S.governors[pref] = { name: null, parties: [], vacant: true, formerName: g.name,
+      electionAt: S.t + Data.TUNING.GOV_NAT_ELECTION_IN, termStart: null, termEnd: S.t + Data.TUNING.GOV_NAT_ELECTION_IN,
+      popularity: 0, axes: null, ambition: 0, cooldownUntil: 0 };
+    syncGovernorCounts(S);
+    for (const id of Sim.state.alive(S)) S.parties[id].local.localPower = powerOf(S, S.parties[id]);
+    Sim.cache.touch(S);
+    return g;
+  }
+  function addGovernorCandidate(S, g, pref, party, house) {
+    S.governorCandidates = (S.governorCandidates || []).filter(c => c.name !== g.name);
+    const cand = { name: g.name, pref, party, house, popularity: g.popularity, axes: [...g.axes],
+      quality: governorCandidateQuality(pref, g.popularity), declaredAt: S.t };
+    S.governorCandidates.push(cand);
+    return cand;
+  }
+  // 国政へ出る院の選び方：近い選挙を優先し、どちらも遠ければ衆院が多い
+  function chooseHouse(S) {
+    const lowerAt = S.schedule.pendingElection === "lower" ? S.t + 1 : S.schedule.lowerElection;
+    const upperAt = Sim.schedule.nextUpper(S);
+    if (upperAt && upperAt - S.t <= 18 && upperAt < lowerAt) return "upper";
+    if (lowerAt - S.t <= 18) return "lower";
+    return Sim.rng.chance(S, .7) ? "lower" : "upper";
+  }
+  // 慰留に失敗した・答えなかった知事が移る先：路線の近い党。遠ければ無所属
+  function leaveDestination(S, g) {
+    const rivals = Sim.state.rivals(S).filter(id => !S.parties[id].independent && S.parties[id].alive);
+    const best = rivals.map(id => ({ id, a2: Sim.util.A2(g.axes, S.parties[id].axes), score: Sim.util.A2(g.axes, S.parties[id].axes) + (S.parties[id].support || 0) / 100 }))
+      .sort((a, b) => b.score - a.score)[0];
+    if (!best || best.a2 < .62 || Sim.rng.chance(S, .25)) return "ind";
+    return best.id;
+  }
+  function leaveForNational(S, pref, outcome) {
+    const g = governorInfo(S, pref), party = leaveDestination(S, g), house = chooseHouse(S);
+    const cand = addGovernorCandidate(S, g, pref, party, house);
+    resignGovernor(S, pref);
+    S.log.push({ type: "governorNational", outcome, pref, name: cand.name, party, house, electionAt: S.t + Data.TUNING.GOV_NAT_ELECTION_IN });
+    return cand;
+  }
+  // 自党へ送り出す：知事を辞め、地元の県を地元とする候補者になる（知事の経歴と人気を持つ）。
+  // 候補者の上限を超えていても受け入れる。衆院はその県の選挙区、参院はその県の選挙区へ置く
+  function sendGovernorToNational(S, pref, house) {
+    const g = governorInfo(S, pref);
+    const c = Sim.people.makePerson(S, { avg: 6 });
+    Object.assign(c, { name: g.name, gender: g.gender || c.gender, popularity: g.popularity, axes: [...g.axes],
+      home: pref, origin: "governor", specialty: "地方", loyalty: 70, district: null, upperDistrict: null, upperPr: false, prBlock: null, prRank: null });
+    c.campaign = Math.max(c.campaign, 7);
+    S.player.candidateList.push(c);
+    resignGovernor(S, pref);
+    let placed = null;
+    if (house === "upper") {
+      const d = Sim.elections.upperDistricts(S).find(x => (x.prefs || [x.pref]).includes(pref));
+      if (d && Sim.campaign.placeUpper(S, c.id, d.id)) placed = d.id;
+    } else {
+      const districts = Sim.elections.buildDistricts(S).filter(d => d.pref === pref);
+      const raws = Sim.elections.lowerOpponentRaws(S, districts);
+      const ranked = [...districts].sort((a, b) =>
+        (Sim.elections.strength(S, S.parties.player, b) / Math.max(.01, raws[b.id]?.[0] || .01))
+        - (Sim.elections.strength(S, S.parties.player, a) / Math.max(.01, raws[a.id]?.[0] || .01)));
+      for (const d of ranked) if (Sim.campaign.place(S, c.id, d.id)) { placed = d.id; break; }
+    }
+    S.player.attention = clamp(S.player.attention + 3, 0, 100);
+    S.player.trust = clamp(S.player.trust + 1, 0, 100);
+    S.log.push({ type: "governorNational", outcome: "sent", pref, name: c.name, party: "player", house, district: placed,
+      electionAt: S.t + Data.TUNING.GOV_NAT_ELECTION_IN });
+    return c;
+  }
+  // 本部のカードへの判断。action: "lower"（衆院へ送り出す）・"upper"（参院へ）・"persuade"（慰留）・false（期限切れ）
+  function respondGovernorNational(S, o, action) {
+    const g = governorInfo(S, o.pref);
+    if (!g || g.vacant || (o.name && g.name !== o.name)) return true;
+    if (action === "lower" || action === "upper") { sendGovernorToNational(S, o.pref, action); return true; }
+    if (action === "persuade") {
+      if (Sim.rng.chance(S, persuadeChance(S, o.pref))) {
+        g.cooldownUntil = S.t + Data.TUNING.GOV_NAT_COOLDOWN;
+        g.axes = g.axes.map((a, i) => clamp(a + (S.parties.player.axes[i] - a) * .2, 0, 100));
+        S.log.push({ type: "governorNational", outcome: "persuaded", pref: o.pref, name: g.name });
+      } else {
+        S.player.cohesion = clamp(S.player.cohesion - 3, 0, 100);
+        S.player.trust = clamp(S.player.trust - 2, 0, 100);
+        leaveForNational(S, o.pref, "persuadeFailed");
+      }
+      return true;
+    }
+    // 期限までに答えなければ、知事が自分で決める
+    if (Sim.rng.chance(S, .5)) {
+      g.cooldownUntil = S.t + 12;
+      S.log.push({ type: "governorNational", outcome: "expiredStayed", pref: o.pref, name: g.name });
+    } else leaveForNational(S, o.pref, "expiredLeft");
+    return true;
+  }
+  // 毎月の表明。自党が推薦する知事は本部のカードで判断し、他党の知事はその党の候補者として国政へ出る。
+  // 表明は月に1人まで（同時に何人も出て画面が埋まらないようにする）
+  function governorNationalMonthly(S) {
+    if (S.t < 3 || (S.electionTurn && !S.electionTurn.done)) return null;
+    normalizeGovernors(S);
+    const prefs = [...PREFS].sort(() => Sim.rng.next(S) - .5);
+    for (const pref of prefs) {
+      const g = S.governors[pref];
+      if (!g || g.vacant) continue;
+      if (S.offers.some(o => o.type === "governorNational" && o.pref === pref)) continue;
+      const { p, reasons } = governorNationalChance(S, pref);
+      if (!p || !Sim.rng.chance(S, p)) continue;
+      if (g.parties.includes("player")) {
+        return Sim.deals.offer(S, { type: "governorNational", from: "player", pref, name: g.name,
+          popularity: g.popularity, termEnd: g.termEnd, reasons, dueAt: S.t + 2 });
+      }
+      const party = g.parties.length
+        ? [...g.parties].sort((a, b) => (S.parties[b]?.support || 0) - (S.parties[a]?.support || 0))[0] : "ind";
+      const house = chooseHouse(S);
+      const cand = addGovernorCandidate(S, g, pref, party, house);
+      resignGovernor(S, pref);
+      S.log.push({ type: "governorNational", outcome: "declared", pref, name: cand.name, party, house,
+        electionAt: S.t + Data.TUNING.GOV_NAT_ELECTION_IN });
+      return cand;
+    }
+    return null;
+  }
+  // 国政へ出た元知事が立つ選挙区（地元の県の中で、その党が最も戦える区。自分の党の現職の区は避ける）
+  function governorCandidateDistricts(S, house, districts) {
+    const out = {};
+    for (const cand of S.governorCandidates || []) {
+      if (cand.house !== house || cand.party === "player" || !S.parties[cand.party]?.alive) continue;
+      const inPref = districts.filter(d => (d.prefs || [d.pref]).includes(cand.pref));
+      if (!inPref.length) continue;
+      const score = d => Sim.elections.strength(S, S.parties[cand.party], d)
+        * (S.districtState[d.id]?.incumbent === cand.party ? .7 : 1);
+      const best = [...inPref].sort((a, b) => score(b) - score(a))[0];
+      if (!out[best.id]) out[best.id] = cand;
+    }
+    return out;
+  }
+  // その選挙が終わったら、国政へ出た元知事の候補は消える（当選すれば現職として残る）
+  function clearGovernorCandidates(S, house, winnerName = null) {
+    S.governorCandidates = (S.governorCandidates || []).filter(c =>
+      winnerName ? c.name !== winnerName : c.house !== house);
+  }
   // 22.5 市長選（全体の1/48が毎月改選）
   function mayorsMonthly(S) {
     const ids = Sim.state.alive(S), lp = sum(ids.map(id => S.parties[id].local.localPower)) || 1;
@@ -296,7 +532,8 @@
     for (const id of Sim.state.alive(S)) S.parties[id].local.localPower = powerOf(S, S.parties[id]);
     mayorsMonthly(S);
     governorElections(S);
+    governorNationalMonthly(S); // 22.9 知事の国政進出の表明
   }
-  Sim.local = { PREFS, ensure, ensureAll, makeLocal, setCounts, addLocal, byPrefList, takePrefAssembly, applications, respondApplication, powerOf, governorWeight, governorShare, governorScore, governorPrefs, governorEffects, governorBenefit, initGovernors, syncGovernorCounts, governorsAt, ownChance, rideChance, planGovernor, upcomingGovernorT, isUnified, caps, rates, expected, focusInfo, cleanFocus, LOCAL_FOCUS_MAX, planLocal, unifiedElection, monthly };
+  Sim.local = { PREFS, ensure, ensureAll, makeLocal, setCounts, addLocal, byPrefList, takePrefAssembly, applications, respondApplication, powerOf, governorWeight, governorShare, governorScore, governorPrefs, governorEffects, governorBenefit, initGovernors, syncGovernorCounts, governorsAt, ownChance, rideChance, planGovernor, upcomingGovernorT, partiesOf, governorParties, governorInfo, normalizeGovernors, makeGovernor, governorNationalChance, persuadeChance, respondGovernorNational, governorNationalMonthly, governorCandidateDistricts, clearGovernorCandidates, resignGovernor, sendGovernorToNational, governorElections, isUnified, caps, rates, expected, focusInfo, cleanFocus, LOCAL_FOCUS_MAX, planLocal, unifiedElection, monthly };
   void tOf;
 })();
