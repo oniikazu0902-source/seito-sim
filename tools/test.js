@@ -349,7 +349,17 @@ ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マ�
   const tabs = fs.readFileSync("src/ui/tabs.js", "utf8");
   const common = fs.readFileSync("src/ui/common.js", "utf8");
   const sheets = fs.readFileSync("src/ui/sheets.js", "utf8");
-  assert.ok(common.includes('const faceSVG') && ["#ff69a0", "#ff963c", "#f5c83c", "#5a96eb", "#9678c8"].every(c => common.includes(c)), "能力は交渉と同じ五色の顔で出す");
+  assert.ok(common.includes('const faceSVG') && ["#ec2a8a", "#fb8c00", "#fdd835", "#42a5f5", "#9575cd"].every(c => common.includes(c)), "能力は交渉と同じ五色の顔で出す");
+  // 隣り合う段階の色が近いと小さい表示で見分けられない。色の距離と表情の違いの両方を確かめる
+  const faceColors = common.match(/FACE_COLORS = \[([^\]]+)\]/)[1].match(/#[0-9a-f]{6}/g);
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = [rgb(faceColors[i]), rgb(faceColors[i + 1])];
+    const dist = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    assert.ok(dist >= 90, `顔の段階${i}と${i + 1}の色は離れている（距離${Math.round(dist)}）`);
+  }
+  assert.ok(common.includes("M6.3 10.6") && common.includes("M7.4 13.6"), "とても高いは目を細めて口を開けた笑顔で、高いと表情が違う");
+  assert.ok(common.includes("M6.5 8.8 L10.3 11.2"), "とても低いも表情で低いのと分けられる");
   assert.ok(tabs.includes("とても高い") && tabs.includes("とても低い") && sheets.includes("とても高い") && sheets.includes("とても低い"), "読み方の注記も五段階で出す");
   assert.ok(common.includes("abilityFace") && tabs.includes("abilityFace(m, k)") && sheets.includes("abilityFace(m,"), "議員一覧・候補者表・組閣・人事で色付きの顔を使う");
   assert.ok(!sheets.includes("政策${p.policy}") && !sheets.includes("答弁${p.debate}"), "連立相手・民間人の能力も数字で出さない");

@@ -25,7 +25,28 @@
   };
   // 28.3 ロックは鍵マークで出す。候補者リストと選挙協力の区選びで同じ印を使う（閉じた鍵＝固定中、開いた鍵＝未固定）
   // 色付きの顔（交渉の見込みと能力で同じ印を使う）。0ピンク・1オレンジ・2黄色・3青・4紫
-  const faceSVG = (level, label = "") => { const c = ["#ff69a0", "#ff963c", "#f5c83c", "#5a96eb", "#9678c8"][level]; const mouth = ["M7 14 Q12 19 17 14", "M7 14 Q12 19 17 14", "M8 16 L16 16", "M7 18 Q12 13 17 18", "M8 17 Q10 15 12 17 Q14 19 16 17"][level]; return `<svg width="22" height="22" viewBox="0 0 24 24" style="vertical-align:-5px" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><circle cx="12" cy="12" r="11" fill="${c}"/><circle cx="8.5" cy="10" r="1.6" fill="#462d28"/><circle cx="15.5" cy="10" r="1.6" fill="#462d28"/><path d="${mouth}" stroke="#462d28" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`; };
+  // 隣り合う段階は色の間隔を広く取り、表情でも分ける。色だけに頼ると、とても高い（ピンク）と
+  // 高い（オレンジ）が小さい表示でほとんど同じに見えるためである。0は目を細めた笑顔で口を開け、
+  // 1は丸い目で笑い、4は目をしかめて口を波打たせる
+  const FACE_COLORS = ["#ec2a8a", "#fb8c00", "#fdd835", "#42a5f5", "#9575cd"];
+  const faceSVG = (level, label = "") => {
+    const ink = "#462d28";
+    const eyes = [
+      `<path d="M6.3 10.6 Q8.5 8.2 10.7 10.6 M13.3 10.6 Q15.5 8.2 17.7 10.6" stroke="${ink}" stroke-width="1.9" fill="none" stroke-linecap="round"/>`,
+      `<circle cx="8.5" cy="10" r="1.6" fill="${ink}"/><circle cx="15.5" cy="10" r="1.6" fill="${ink}"/>`,
+      `<circle cx="8.5" cy="10" r="1.6" fill="${ink}"/><circle cx="15.5" cy="10" r="1.6" fill="${ink}"/>`,
+      `<circle cx="8.5" cy="10" r="1.6" fill="${ink}"/><circle cx="15.5" cy="10" r="1.6" fill="${ink}"/>`,
+      `<path d="M6.5 8.8 L10.3 11.2 M10.3 8.8 L6.5 11.2 M13.7 8.8 L17.5 11.2 M17.5 8.8 L13.7 11.2" stroke="${ink}" stroke-width="1.7" fill="none" stroke-linecap="round"/>`,
+    ][level];
+    const mouth = [
+      `<path d="M7.4 13.6 Q12 19.4 16.6 13.6 Q12 15.8 7.4 13.6 Z" fill="${ink}"/>`,
+      `<path d="M7 14 Q12 19 17 14" stroke="${ink}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
+      `<path d="M8 16 L16 16" stroke="${ink}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
+      `<path d="M7 18 Q12 13 17 18" stroke="${ink}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
+      `<path d="M8 17 Q10 15 12 17 Q14 19 16 17" stroke="${ink}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
+    ][level];
+    return `<svg width="22" height="22" viewBox="0 0 24 24" style="vertical-align:-5px" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><circle cx="12" cy="12" r="10.6" fill="${FACE_COLORS[level]}" stroke="rgba(70,45,40,.35)"/>${eyes}${mouth}</svg>`;
+  };
   // 26.2 能力は全員、五段階の色付きの顔で出す（ピンクとても高い・オレンジ高い・黄色ふつう・青低い・紫とても低い）。数字は出さない
   const ABILITY_LABELS = ["とても高い", "高い", "ふつう", "低い", "とても低い"];
   const abilityFace = (m, k) => { const lv = Sim.people.shownAbilityLevel(m, k); return faceSVG(lv, ABILITY_LABELS[lv]); };
