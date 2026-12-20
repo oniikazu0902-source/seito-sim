@@ -1844,3 +1844,39 @@ ok("ダークモード（23章）：端末の設定に追従し、視認性を�
   for (const bg of ["win-bg", "close-bg", "lose-bg", "me-row", "won-me-bg"])
     assert.ok(ratio("ink", bg) >= 4.5, `ink / ${bg} = ${ratio("ink", bg).toFixed(2)}（4.5以上）`);
 });
+
+ok("現職の表示と配置（23.13、28.3）：重ねて立てられず、区選出の現職を外せる", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const inc = S.player.legislators.find(m => m.house === "lower" && m.seatType === "smd" && m.district);
+  assert.ok(inc, "区選出の現職がいる");
+  const did = inc.district, block = Sim.campaign.blockOfDistrict(did);
+  const cand = S.player.candidateList.find(c => !c.district && Sim.campaign.canPlaceDistrict(S, c, did));
+  assert.ok(cand);
+  // 現職が立っている小選挙区に、別の候補を重ねて立てられない
+  assert.strictEqual(Sim.campaign.place(S, cand.id, did), false, "現職の区に重ねて立てられない");
+  assert.strictEqual(cand.district, null);
+  assert.ok(Sim.campaign.place(S, inc.id, did), "現職本人はそのまま配置できる");
+  // 区選出の現職を選挙区から外せる。外すと比例名簿に単独で残り、区には立たない
+  assert.ok(Sim.campaign.unplace(S, inc.id), "区選出の現職を外せる");
+  assert.strictEqual(inc.district, null);
+  const listed = Object.keys(Data.blocks).flatMap(b => Sim.campaign.prListView(S, b, []).filter(e => e.id === inc.id).map(e => [b, e.kind]));
+  assert.deepStrictEqual(listed, [[block, "incumbent"]], "外した現職はそのブロックの比例名簿に単独で残る");
+  const fc = Sim.elections.forecastLower(S).res;
+  assert.ok(!fc.districts.find(d => d.id === did)?.candidates.some(c => c.personId === inc.id), "外した現職はその区の候補に出ない");
+  // 外したあとは別の候補を立てられ、現職を戻すには先にその候補を外す
+  assert.ok(Sim.campaign.place(S, cand.id, did), "現職を外した区には別の候補を立てられる");
+  assert.strictEqual(Sim.campaign.place(S, inc.id, did), false, "別の候補がいる区に現職を重ねられない");
+  assert.ok(Sim.campaign.unplace(S, cand.id));
+  assert.ok(Sim.campaign.place(S, inc.id, did), "現職を自分の選挙区へ戻せる");
+  // 比例名簿からも外せば、次は立たない形にできる
+  assert.ok(Sim.campaign.unplace(S, inc.id));
+  assert.ok(Sim.campaign.removePr(S, inc.id) !== false);
+  assert.ok(!Object.keys(Data.blocks).some(b => Sim.campaign.prListView(S, b, []).some(e => e.id === inc.id)), "比例名簿からも外せる");
+  // 画面：現職本人にだけ「現」を付け、立っていない現職も出し、外す操作がある
+  const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, "..");
+  const tabs = fs.readFileSync(path.join(root, "src", "ui", "tabs.js"), "utf8");
+  const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
+  assert.ok(tabs.includes("isOwnIncumbent") && tabs.includes("この区には立っていない"), "現職本人と、立っていない現職を出す");
+  assert.ok(tabs.includes("重ねては立てられない"), "重ねて立てられない理由を出す");
+  assert.ok(!tabs.includes("選挙区現職は自分の選挙区から外せない") && !spec.includes("現職は自分の選挙区から外せない") && !spec.includes("現職の議員は、自分の選挙区から外せない"), "外せない決まりが残っていない");
+});

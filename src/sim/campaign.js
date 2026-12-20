@@ -141,9 +141,9 @@
   // 衆院の配置：選挙区ID → 候補者の配列。現職の衆院議員は自分の選挙区に自動で立つ
   function lowerPlacement(S, districts) {
     const ids = new Set(districts.map(d => d.id)), out = {};
-    const add = (did, c) => { if (ids.has(did)) (out[did] = out[did] || []).push(c); };
+    const add = (did, c) => { if (ids.has(did) && !(out[did] || []).some(x => x.id === c.id)) (out[did] = out[did] || []).push(c); };
     for (const c of P(S).candidateList) if (c.district && !c.noEndorse) add(c.district, c);
-    for (const m of P(S).legislators) if (m.house === "lower" && m.district && !m.noEndorse && !(out[m.district] || []).includes(m)) add(m.district, m);
+    for (const m of P(S).legislators) if (m.house === "lower" && m.district && !m.noEndorse) add(m.district, m);
     return out;
   }
   function upperPlacement(S) {
@@ -415,12 +415,17 @@
   }
   function activePacts(S, all = false, house = null) { return (P(S).pacts || []).filter(pc => (!house || pactHouse(pc) === house) && (all || (pc.until >= S.t && !pc.done))); }
 
-  // 28.3 配置
+  // 28.3 配置。自党の候補は定数までしか立てられない（小選挙区は1人）。
+  // 現職が立っている区に別の候補を重ねて立てることはできない。先に現職を外す
   function place(S, personId, districtId) { Sim.cache.touch(S);
     const c = personById(S, personId); if (!c) return false;
     if (!canPlaceDistrict(S, c, districtId)) return false; // ロックと両立しない選挙区には立てられない
     if (activePacts(S, false, "lower").some(pc => pc.weDrop.includes(districtId))) return false;
     if (c.house === "upper") return false;
+    const seats = Sim.elections.buildDistricts(S).find(d => d.id === districtId)?.seats || 1;
+    const here = [...P(S).candidateList, ...P(S).legislators.filter(m => m.house === "lower")]
+      .filter(x => x.id !== personId && x.district === districtId && !x.noEndorse);
+    if (new Set(here.map(x => x.id)).size >= seats) return false;
     c.district = districtId; c.upperDistrict = null; c.upperPr = false; c.placedAt = S.t;
     // 重複立候補の名簿は、立てる選挙区のブロックへ移す。古いブロックに記載が残ると
     // 選挙区と比例で二重に当選したことになる
@@ -428,13 +433,23 @@
     if (block) { c.prBlock = block; setPr(S, block, personId, 1); }
     return true;
   }
-  // 衆院の選挙区から外す（選挙区現職は自分の選挙区から外せない）。配置したときに足した比例名簿の載せ方も外す。
-  // 比例現職は、外した選挙区のブロックの名簿に単独で残る
+  // 衆院の選挙区から外す。区選出の現職も外せる（外すと、そのブロックの比例名簿に
+  // 単独で残る。比例名簿からも外せば、次は立たない）。比例現職も名簿に単独で残る。
+  // 候補者は、配置したときに足した比例名簿の載せ方も外れる
   function unplace(S, personId) {
     Sim.cache.touch(S);
-    const c = personById(S, personId); if (!c || (c.house && c.seatType !== "pr")) return false;
+    const c = personById(S, personId); if (!c || c.house === "upper") return false;
     if (locksOf(c).district) return false; // 選挙区に固定した人は外せない
-    if (c.house === "lower" && c.seatType === "pr" && !validBlock(c.prBlock)) c.prBlock = blockOfDistrict(c.district) || homeBlock(c);
+    const was = c.district;
+    if (c.house === "lower") {
+      const block = locksOf(c).pr || (c.seatType === "pr" && validBlock(c.prBlock) ? c.prBlock : blockOfDistrict(was) || (validBlock(c.prBlock) ? c.prBlock : homeBlock(c)));
+      c.district = null;
+      for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId);
+      // 区選出の現職は自動では名簿に入らないので、明示して単独で残す
+      if (block && c.seatType !== "pr") { c.prBlock = block; P(S).prExclude = (P(S).prExclude || []).filter(x => x !== personId); (P(S).prList[block] = P(S).prList[block] || []).push({ id: personId, rank: 1 }); }
+      else if (block) c.prBlock = block;
+      return true;
+    }
     c.district = null;
     for (const k of Object.keys(P(S).prList)) P(S).prList[k] = P(S).prList[k].filter(e => e.id !== personId);
     return true;
