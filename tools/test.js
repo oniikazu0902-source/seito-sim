@@ -2243,3 +2243,64 @@ ok("ボタンを押しても元のボタンがずれない（23章）：位置�
   assert.ok(sheets.includes('<span class="pact-tags">${tags}</span>') && css.includes(".pact-tags{flex-basis:100%;min-height:"), "区選びの印の行を確保する");
   assert.ok(spec.includes("押した元のボタン自体がずれる形にしない"), "仕様書23章に決まりがある");
 });
+ok("擁立状況の俯瞰図（23.13）：党ごとにマスを塗り、選挙制度が変わってもその区と定数で描く", () => {
+  const fresh = keys => { const S = Sim.state.newGame("center", { seed: 3, difficulty: "hard" }); for (const k of keys) Sim.systems.apply(S, k); return S; };
+  const seatsSum = list => list.reduce((a, d) => a + d.seats, 0);
+  // 衆院：通常・中選挙区・比例中心・全国一区・比例のみ・比例なし
+  let S = fresh([]), ds = Sim.elections.buildDistricts(S);
+  assert.strictEqual(ds.length, 289, "通常は289区");
+  assert.ok(ds.every(d => d.block && d.pref && d.seats === 1), "通常はブロックと都道府県でまとめられる");
+  S = fresh(["mid"]); ds = Sim.elections.buildDistricts(S);
+  assert.ok(ds.length < 289 && seatsSum(ds) === S.lowerSystem.smdSeats && ds.some(d => d.seats > 1), `中選挙区は${ds.length}区・定数合計${seatsSum(ds)}`);
+  const two = S.player.candidateList.filter(c => !c.district).slice(0, 2);
+  for (const c of two) c.district = ds[0].id;
+  Sim.cache.touch(S);
+  assert.ok(Sim.elections.forecastLower(S).res.districts.find(d => d.id === ds[0].id).candidates.filter(c => c.party === "player").length === 2, "中選挙区では1区に複数立てられる（マスに人数を出す）");
+  S = fresh(["pr"]); ds = Sim.elections.buildDistricts(S);
+  assert.strictEqual(ds.length, S.lowerSystem.smdSeats, "比例中心は減った選挙区の数で描く");
+  assert.ok(ds.length < 289 && S.lowerSystem.prSeats > ds.length, "比例中心は比例が選挙区より多い");
+  S = fresh(["nationwide"]);
+  assert.ok(S.lowerSystem.prNationwide && Sim.elections.forecastLower(S).res.blocks.length === 1 && Sim.elections.forecastLower(S).res.blocks[0].id === "nation", "比例の全国一区は全国の名簿1つになる（俯瞰図は都道府県でまとめる）");
+  assert.strictEqual(Sim.elections.buildDistricts(S).length, 289, "全国一区でも選挙区は289区のまま");
+  S = fresh(["abolishSMD"]);
+  assert.strictEqual(Sim.elections.buildDistricts(S).length, 0, "比例のみは選挙区がない");
+  assert.strictEqual(Sim.elections.forecastLower(S).res.blocks.reduce((a, b) => a + b.seats, 0), S.lowerSystem.prSeats, "比例のみは比例の配分の見込みを出す");
+  S = fresh(["abolishPR"]); ds = Sim.elections.buildDistricts(S);
+  assert.strictEqual(ds.length, S.lowerSystem.smdSeats, "比例なしは増えた選挙区の数で描く");
+  // 参院：通常・合区解消・全国比例のみ・都道府県代表制・ブロック制・単記移譲式・間接選挙・任命制・自治体政府代表制
+  S = fresh([]); ds = Sim.elections.upperDistricts(S);
+  assert.strictEqual(ds.length, 45, "参院は合区を含めて45区");
+  assert.ok(ds.some(d => d.seats === 1) && ds.some(d => d.seats > 1), "参院は1人区と複数人区が混ざる");
+  S = fresh(["upperGoku"]); ds = Sim.elections.upperDistricts(S);
+  assert.strictEqual(ds.length, 47, "合区解消は47区");
+  assert.ok(ds.filter(d => d.seats === 1).length > Sim.elections.upperDistricts(fresh([])).filter(d => d.seats === 1).length, "合区解消で1人区が増える形で描ける");
+  S = fresh(["upperPRonly"]);
+  assert.strictEqual(Sim.elections.upperDistricts(S).length, 0, "全国比例のみは選挙区がない");
+  assert.strictEqual(Sim.elections.forecastUpper(S).res.blocks[0].seats, 124, "全国比例のみは全国比例の配分を出す");
+  S = fresh(["upperPref"]); ds = Sim.elections.upperDistricts(S);
+  assert.ok(ds.length === 47 && ds.every(d => d.seats === 2), "都道府県代表制は47区・各改選2（複数人区の札で描く）");
+  assert.strictEqual(Sim.elections.forecastUpper(S).res.districts.length, 47, "都道府県代表制でも候補の見込みが出る");
+  S = fresh(["upperBlock"]); ds = Sim.elections.upperDistricts(S);
+  assert.ok(ds.length === 11 && seatsSum(ds) === S.upperSystem.districtSeats, `ブロック制は11区・改選合計${seatsSum(ds)}`);
+  S = fresh(["upperSTV"]); ds = Sim.elections.upperDistricts(S);
+  assert.strictEqual(ds.length, 45, "単記移譲式は通常の区で描く");
+  for (const k of ["upperIndirect", "upperAppointed", "upperStateGov"]) {
+    S = fresh([k]);
+    const res = Sim.elections.forecastUpper(S).res;
+    assert.strictEqual(res.districts.length, 0, `${k} は選挙区の候補がない`);
+    assert.ok(Object.values(res.parties).reduce((a, r) => a + r.smd, 0) > 0, `${k} は配分の見込みを出す`);
+  }
+  // 画面：俯瞰図と一覧の切り替え、色のマス、印、凡例、固定見出し、詳細の場所の確保
+  const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, "..");
+  const tabs = fs.readFileSync(path.join(root, "src", "ui", "tabs.js"), "utf8");
+  const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
+  const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
+  assert.ok(tabs.includes("function slateOverview") && tabs.includes('data-act="slateMode"') && tabs.includes('"俯瞰図"') && tabs.includes('"一覧"'), "俯瞰図と一覧を切り替える");
+  assert.ok(tabs.includes("Sim.elections.buildDistricts(s)") && tabs.includes("Sim.elections.upperDistricts(s)"), "俯瞰図の区は制度の区割りから取る");
+  assert.ok(tabs.includes('class="ov-legend"') && tabs.includes("ov-cell") && tabs.includes("dropped ${drops[0].kind}"), "凡例と、降りた党の斜線のマスを出す");
+  assert.ok(tabs.includes('data-act="slateDetail"') && css.includes(".ov-detail{") && /\.ov-detail\{[^}]*min-height:/.test(css), "マスを押すと詳細が出て、場所を先に確保する");
+  assert.ok(/\.ov-table thead th\{position:sticky;top:0/.test(css) && /\.ov-table th:first-child\{position:sticky;left:0/.test(css) && /\.ov-scroll\{overflow:auto/.test(css), "見出しと選挙区名を固定し、内側スクロールで見る");
+  assert.ok(/\.ov-cell\.dropped\{[^}]*repeating-linear-gradient/.test(css) && /\.ov-cell\.mine\{[^}]*outline:/.test(css), "降りた党は斜線、自党のマスは枠で囲む");
+  assert.ok(tabs.includes("複数人区") && tabs.includes("1人区") && tabs.includes("ov-chip"), "参院は1人区の表と複数人区の札に分ける");
+  assert.ok(spec.includes("俯瞰図と一覧を切り替える") && spec.includes("選挙制度が変わっても、その制度の区と定数で描く"), "仕様書23.13に俯瞰図の決まりがある");
+});

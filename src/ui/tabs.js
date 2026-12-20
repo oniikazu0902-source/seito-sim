@@ -173,6 +173,126 @@
       <p class="note">辞職で空席になった選挙区すべてで補欠選挙を行う。区ごとに自党候補を選べる（自動は質の高い候補。同じ人は複数区に出られない）。</p>
       ${plans.map(plan => { const chosenElse = new Set(Object.entries(P.byeCandidates || {}).filter(([k]) => k !== plan.district.id).map(([, v]) => v)); return `<p>空席：<b>${esc(plan.district.id)}</b>（前職 ${esc(sn(s, plan.incumbent))}${plan.name ? ` ${esc(plan.name)}` : ""}・${Sim.util.dateText(plan.byeAt)}） <label>自党候補 ${csel(`data-in="byeCand" data-d="${esc(plan.district.id)}"`, [["", `自動（${plan.candidate?.name || "候補なし"}）`], ...P.candidateList.filter(c => Sim.campaign.canPlaceDistrict(s, c, plan.district.id) && !chosenElse.has(c.id)).map(c => [c.id, `${c.name}（${c.home}・人気${c.popularity}）`])], P.byeCandidates?.[plan.district.id] || "")}</label></p>`; }).join("")}</div>`;
   }
+  // 擁立状況の俯瞰図（23.13）：選挙ウォッチの擁立状況のように、行が選挙区・列が政党の表で、
+  // 候補を立てた党のマスを党の色で塗る。選挙制度が変わっても、その制度の区と定数で描く
+  // （中選挙区・比例中心・比例の全国一区・比例のみ、参院の合区解消・全国比例のみ・
+  // 都道府県代表制・ブロック制・間接選挙・任命制など）。区の並びは制度の区割り
+  // （buildDistricts / upperDistricts）から取り、候補は見込み（res）から取る。
+  // 候補のいない区も行を残す（見込みの計算では候補のない区が落ちるため）
+  function slateOverview(s, house, res, order, pacts, bk) {
+    const resById = Object.fromEntries(res.districts.map(d => [d.id, d]));
+    const dropsOf = d => {
+      const out = [];
+      for (const pc of pacts) {
+        if (pc.theyDrop.includes(d.id)) out.push({ party: pc.party, kind: "coop", to: pc.runner?.[d.id] || "player" });
+        if (pc.weDrop.includes(d.id)) out.push({ party: "player", kind: "coop", to: pc.party });
+      }
+      for (const x of resById[d.id]?.unifiedDrops || []) out.push({ party: x.party, kind: "unified", to: x.to });
+      return out;
+    };
+    // 制度に合わせた区の一覧。選挙区で選ばない制度は special に分ける
+    let districts = [], special = null;
+    if (house === "lower") { districts = Sim.elections.buildDistricts(s); if (!districts.length) special = "pr"; }
+    else if (["indirect", "appointed", "stateGov"].includes(s.upperSystem.system)) special = s.upperSystem.system;
+    else { districts = Sim.elections.upperDistricts(s); if (!districts.length) special = "pr"; }
+    // 列は自党を先頭に候補の多い順。降りただけの党も列に残す
+    const cols = [...order];
+    for (const d of districts) for (const x of dropsOf(d)) if (!cols.includes(x.party)) cols.push(x.party);
+    if (special) for (const id of Object.keys(res.parties).sort((a, b) => (b === "player") - (a === "player") || (res.parties[b].smd + res.parties[b].pr) - (res.parties[a].smd + res.parties[a].pr)))
+      if (!cols.includes(id) && (id === "player" || res.parties[id].smd + res.parties[id].pr > 0)) cols.push(id);
+    if (!cols.includes("player")) cols.unshift("player");
+    const candN = id => res.districts.reduce((a, d) => a + d.candidates.filter(c => c.party === id).length, 0);
+    const legend = `<div class="ov-legend">${cols.map(id => `<span class="${id === "player" ? "me" : ""}"><i style="background:${col(s, id)}"></i>${esc(sn(s, id))}${special ? "" : ` ${candN(id)}人`}</span>`).join("")}</div>
+      <p class="note">色のマス＝候補を立てている党（数字はその区の候補の人数）。「現」＝現職本人、「協」＝選挙協力で降りた党（斜線のマス）、「統」＝野党の候補者統一で降りた党（斜線のマス）。一本化した候補のマスにも「協」「統」が付く。下線＝優勢（乱数を除いた見込みで当選圏）。自党の列は枠で囲む。マスや選挙区名を押すと、その区の候補が出る。</p>`;
+    // 選挙区で選ばない制度：比例の配分、または配分の見込みを党の札で出す
+    if (special) {
+      const chip = (id, main, sub) => `<span class="ov-chip ${id === "player" ? "mine" : ""}" style="--pc:${col(s, id)}"><b>${esc(sn(s, id))}</b>${main}${sub ? `<small>${sub}</small>` : ""}</span>`;
+      if (special === "pr") {
+        const blocks = res.blocks.map(b => {
+          const tot = Object.values(b.parties).reduce((a, x) => a + x.votes, 0) || 1;
+          const ids = Object.keys(b.parties).sort((a, z) => (z === "player") - (a === "player") || b.parties[z].seats - b.parties[a].seats || b.parties[z].votes - b.parties[a].votes);
+          return `<h3 class="ov-h">${esc(b.name)}（定数${b.seats}）</h3><div class="ov-chips">${ids.map(id => chip(id, `見込み${b.parties[id].seats}議席`, `得票${(b.parties[id].votes / tot * 100).toFixed(1)}%`)).join("")}</div>`;
+        }).join("");
+        return legend + `<p class="note">${house === "lower" ? "選挙区はなく、比例代表だけの制度" : "選挙区はなく、全国比例だけの制度"}のため、選挙区の表の代わりに比例の配分の見込みを出す。</p>` + (blocks || `<p class="note">比例の見込みはない。</p>`);
+      }
+      const desc = { indirect: "間接選挙のため、選挙区の候補はいない。地方議員の数で配る見込みを出す。",
+        appointed: "任命制のため、選挙区の候補も比例もない。与党の議席で配る見込みを出す。",
+        stateGov: "自治体政府代表制のため、選挙区の候補はいない。47都道府県・各2人の枠を、推薦した知事の数で配る見込みを出す。" }[special];
+      const tot = cols.reduce((a, id) => a + (res.parties[id]?.smd || 0), 0) || 1;
+      return legend + `<p class="note">${desc}</p><div class="ov-chips">${cols.map(id => chip(id, `見込み${res.parties[id]?.smd || 0}議席`, `${Math.round((res.parties[id]?.smd || 0) / tot * 100)}%`)).join("")}</div>`;
+    }
+    const selId = V.slateDetail && V.slateDetail.startsWith(house + ":") ? V.slateDetail.slice(house.length + 1) : null;
+    const sel = districts.find(d => d.id === selId) || null;
+    // 押した区の詳細。場所を先に確保し、押したマスがずれない形にする（23章）
+    const detail = (() => {
+      if (!sel) return `<div class="ov-detail"><p class="note">マスや選挙区名を押すと、その区の候補をここに出す。</p></div>`;
+      const rd = resById[sel.id], list = [...(rd?.candidates || [])].sort((a, b) => b.votes - a.votes);
+      const inc = house === "lower" ? s.districtState[sel.id] : null;
+      const incShown = inc && list.some(c => isIncumbentCand(s, c, sel.id));
+      const lines = list.map(c => `<span class="cand ${c.party === "player" ? "mine" : ""}" style="--pc:${col(s, c.party)}"><b>${esc(sn(s, c.party))}</b>${esc(c.name)}${house === "lower" && isIncumbentCand(s, c, sel.id) ? "<em>現</em>" : ""}${c.unifiedWith?.length ? `<em class="coop">統一</em>` : ""}${c.won ? "<i>優勢</i>" : ""}<small>${fmt(c.votes)}票${rd?.valid ? `（${(c.votes / rd.valid * 100).toFixed(1)}%）` : ""}</small></span>`).join("")
+        + (inc?.incumbent && !incShown ? `<span class="cand dropped" style="--pc:${col(s, inc.incumbent)}"><b>${esc(sn(s, inc.incumbent))}</b>${esc(inc.name || "")}<em>現</em>（この区には立っていない）</span>` : "")
+        + dropsOf(sel).map(x => `<span class="cand dropped ${x.party === "player" ? "mine" : ""}" style="--pc:${col(s, x.party)}"><b>${esc(sn(s, x.party))}</b>降りる（${x.kind === "coop" ? "協力" : "統一"}）</span>`).join("");
+      return `<div class="ov-detail"><h3>${esc(sel.id)}<small>${house === "upper" ? `改選${sel.seats}` : sel.seats > 1 ? `定数${sel.seats}` : "小選挙区"}・候補${list.length}人</small></h3><div class="cands">${lines || `<span class="note">候補はいない。</span>`}</div></div>`;
+    })();
+    // マスの中身：候補がいる党は色で塗り、降りた党は斜線にする
+    const cellInfo = (d, id) => {
+      const cands = (resById[d.id]?.candidates || []).filter(c => c.party === id);
+      const drops = dropsOf(d).filter(x => x.party === id);
+      if (!cands.length && !drops.length) return null;
+      if (!cands.length) return { cls: `dropped ${drops[0].kind}`, label: drops[0].kind === "coop" ? "協" : "統",
+        title: `${d.id}：${sn(s, id)}は${drops[0].kind === "coop" ? "選挙協力" : "野党の候補者統一"}で降りる（${sn(s, drops[0].to)}に一本化）` };
+      const inc = cands.some(c => house === "lower" ? isIncumbentCand(s, c, d.id)
+        : c.personId && (() => { const p = Sim.campaign.personById(s, c.personId); return p && Sim.campaign.isUpperDistrictIncumbent(s, p) && p.upperDistrict === d.id; })());
+      const coop = cands.some(c => pacts.some(pc => (id === "player" && pc.theyDrop.includes(d.id)) || (id === pc.party && pc.weDrop.includes(d.id)) || (pc.runner?.[d.id] === id && pc.theyDrop.includes(d.id))));
+      const uni = cands.some(c => c.unifiedWith?.length), won = cands.some(c => c.won);
+      return { cls: `filled ${won ? "won" : ""}`, label: [cands.length > 1 ? cands.length : "", inc ? "現" : "", coop ? "協" : "", uni ? "統" : ""].filter(Boolean).join(""),
+        title: `${d.id}：${sn(s, id)} ${cands.map(c => c.name).join("・")}${inc ? "（現職本人）" : ""}${won ? "（優勢）" : ""}` };
+    };
+    const cell = (d, id) => {
+      const info = cellInfo(d, id);
+      if (!info) return `<td class="ov-empty"></td>`;
+      return `<td><button class="ov-cell ${info.cls} ${id === "player" ? "mine" : ""}" style="--pc:${col(s, id)}" data-act="slateDetail" data-id="${house}:${esc(d.id)}" title="${esc(info.title)}" aria-label="${esc(info.title)}">${esc(info.label)}</button></td>`;
+    };
+    const distBtn = d => `<button class="ov-dist" data-act="slateDetail" data-id="${house}:${esc(d.id)}" aria-pressed="${selId === d.id}">${esc(d.id)}${d.seats > 1 ? `<small>${house === "upper" ? "改選" : "定数"}${d.seats}</small>` : ""}</button>`;
+    const table = (list, prefHeads) => {
+      let lastPref = null;
+      const body = list.map(d => {
+        const ph = prefHeads && d.pref && d.pref !== lastPref ? `<tr class="ov-pref"><th colspan="${cols.length + 1}">${esc(d.pref)}</th></tr>` : "";
+        lastPref = d.pref;
+        return ph + `<tr class="${selId === d.id ? "on" : ""}"><th>${distBtn(d)}</th>${cols.map(id => cell(d, id)).join("")}</tr>`;
+      }).join("");
+      return `<div class="tscroll ov-scroll"><table class="ov-table"><thead><tr><th class="ov-corner">選挙区</th>${cols.map(id => `<th class="${id === "player" ? "mine" : ""}"><span class="ov-party" style="--pc:${col(s, id)}">${esc(sn(s, id))}</span></th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+    };
+    const seatsSum = list => list.reduce((a, d) => a + d.seats, 0);
+    let body = "";
+    if (house === "lower") {
+      const L = s.lowerSystem;
+      body += `<p class="note">${L.district === "multi" ? `中選挙区制：${districts.length}区・定数合計${seatsSum(districts)}` : `選挙区${districts.length}区・定数合計${seatsSum(districts)}`}。比例は${L.prSeats}議席（${L.prNationwide ? "全国一区" : "ブロックごと"}）。</p>`;
+      if (L.prNationwide) {
+        // 比例が全国一区のときは、ブロックではなく都道府県でまとめる
+        const prefs = [...new Set(districts.map(d => d.pref))];
+        const openPref = districts.find(d => d.block === bk)?.pref;
+        body += prefs.map(pref => { const list = districts.filter(d => d.pref === pref);
+          return `<details class="ov-group" ${pref === openPref ? "open" : ""}><summary>${esc(pref)}（${list.length}区）</summary>${table(list, false)}</details>`; }).join("");
+      } else {
+        body += Object.keys(Data.blocks).filter(k => districts.some(d => d.block === k)).map(k => {
+          const list = districts.filter(d => d.block === k);
+          return `<details class="ov-group" ${k === bk ? "open" : ""}><summary>${esc(blockName(k))}ブロック（${list.length}区・定数${seatsSum(list)}）</summary>${table(list, true)}</details>`;
+        }).join("");
+      }
+    } else {
+      const U = s.upperSystem, singles = districts.filter(d => d.seats === 1), multis = districts.filter(d => d.seats > 1);
+      const sysName = { standard: `選挙区${districts.length}区（合区${U.goku ? "あり" : "なし"}）`, pref: "都道府県代表制（47区・各改選2）", block: `ブロック制（${districts.length}区）`, stv: `単記移譲式（${districts.length}区）` }[U.system] || `選挙区${districts.length}区`;
+      body += `<p class="note">${sysName}・改選合計${seatsSum(districts)}。比例は${U.prSeats}議席。</p>`;
+      if (singles.length) body += `<h3 class="ov-h">1人区（${singles.length}区）</h3>` + table(singles, false);
+      if (multis.length) body += `<h3 class="ov-h">複数人区（${multis.length}区）</h3><div class="ov-multi">${multis.map(d => {
+        const chips = cols.map(id => { const info = cellInfo(d, id); if (!info) return "";
+          return `<button class="ov-chip ${info.cls} ${id === "player" ? "mine" : ""}" style="--pc:${col(s, id)}" data-act="slateDetail" data-id="${house}:${esc(d.id)}" title="${esc(info.title)}" aria-label="${esc(info.title)}"><b>${esc(sn(s, id))}</b>${esc(info.label)}</button>`; }).join("");
+        return `<div class="ov-multi-row ${selId === d.id ? "on" : ""}">${distBtn(d)}<div class="ov-chips">${chips || `<span class="note">候補はいない</span>`}</div></div>`;
+      }).join("")}</div>`;
+    }
+    return legend + detail + body;
+  }
   // 擁立状況：選挙区ごとに、各党の候補を並べる（予想の得票順）
   function slate() {
     const s = S(), hideUpper = lowerOnly(s), house = campHouse(s);
@@ -217,16 +337,21 @@
     const parties = [["", "すべて"], ...order.map(id => [id, sn(s, id)])];
     // 合意の一覧を擁立状況の上にも出す（配置の画面だけだと、ここでは反映されていないように見える）
     const pactSec = pacts.length || basics.length ? `<div class="sec"><div class="sec-h"><h2>選挙協力（${house === "upper" ? "参院選" : "衆院選"}）</h2><span class="meta">合意した区は下の一覧にも「協力」と出す</span></div><ul>${pacts.map(pc => `<li><b>${esc(sn(s, pc.party))}</b>${pc.incumbent ? "（現職不可侵）" : ""}：${esc(sn(s, pc.party))}が降りる区 ${pc.theyDrop.map(esc).join("・") || "なし"}／自党が降りる区 ${pc.weDrop.map(esc).join("・") || "なし"}</li>`).join("")}${basics.map(x => `<li><b>${esc(sn(s, x.party))}</b>：基本合意済み（区の調整はまだ。候補はまだ外れない）</li>`).join("")}</ul></div>` : "";
-    return pactSec + `<div class="sec"><div class="sec-h"><h2>擁立状況</h2><span class="meta">${house === "lower" ? "衆院の選挙区" : "参院の選挙区（次の改選）"}・${total}区</span></div>
+    const mode = V.slateMode || "overview";
+    const districtTotal = house === "lower" ? Sim.elections.buildDistricts(s).length
+      : ["indirect", "appointed", "stateGov"].includes(s.upperSystem.system) ? 0 : Sim.elections.upperDistricts(s).length;
+    return pactSec + `<div class="sec"><div class="sec-h"><h2>擁立状況</h2><span class="meta">${house === "lower" ? "衆院の選挙区" : "参院の選挙区（次の改選）"}${districtTotal ? `・${districtTotal}区` : "・選挙区なし"}</span></div>
       
       <div class="tscroll"><table class="ptable wide slate-sum"><thead><tr><th>党</th><th>選挙区の候補</th>${house === "lower" ? "<th>現職</th>" : ""}<th>優勢</th></tr></thead><tbody>${sumRows}</tbody></table></div>
       <p class="note">「優勢」は乱数を除いた見込みで、当選圏にいる候補の数。</p></div>
-     <div class="sec"><div class="sec-h"><h2>選挙区ごとの候補</h2><span class="meta">${ds.length}区</span></div>
+     <div class="sec"><div class="sec-h"><h2>${mode === "overview" ? "俯瞰図" : "選挙区ごとの候補"}</h2><span class="meta">${mode === "overview" ? "行が選挙区・列が政党" : `${ds.length}区`}</span></div>
+      <div class="subs" role="tablist" aria-label="擁立状況の表示">${[["overview", "俯瞰図"], ["list", "一覧"]].map(([k, n]) => `<button class="sub" data-act="slateMode" data-k="${k}" aria-pressed="${mode === k}">${n}</button>`).join("")}</div>
+      ${mode === "overview" ? slateOverview(s, house, res, order, pacts, bk) : `
       ${house === "lower" ? `<div class="subs">${Object.entries(Data.blocks).map(([k, [n]]) => `<button class="sub" data-act="pickBlock" data-k="${k}" aria-pressed="${bk === k}">${n}</button>`).join("")}</div>` : ""}
       <div class="slate-filter"><label>党で絞る ${csel('data-in="slateParty"', parties, pf || "")}</label>
         <label><input type="checkbox" data-in="slateMine" ${onlyMe ? "checked" : ""}> 自党が立てている区だけ</label></div>
       <div class="tscroll"><table class="ptable slate"><colgroup><col class="slate-c-district"><col class="slate-c-count"><col class="slate-c-cands"><col class="slate-c-op"></colgroup><tbody>${rows || `<tr><td colspan="4">該当する選挙区がない</td></tr>`}</tbody></table></div>
-      <p class="note">候補は予想の得票の順に並べている。「現」は現職本人（自党は区選出の現職だけ。現職がこの区に立っていないときは、破線の札で現職を出す）、「優勢」は乱数を除いた見込みで当選圏。「統一」は野党の候補者統一で一本化した候補で、降りた党は破線の札で出す。</p></div>`;
+      <p class="note">候補は予想の得票の順に並べている。「現」は現職本人（自党は区選出の現職だけ。現職がこの区に立っていないときは、破線の札で現職を出す）、「優勢」は乱数を除いた見込みで当選圏。「統一」は野党の候補者統一で一本化した候補で、降りた党は破線の札で出す。</p>`}</div>`;
   }
   // 28.10 広報費を選ぶ
   function adPicker(s) {
@@ -427,6 +552,8 @@
   }
   Object.assign(H, {
     campView(d) { V.campView = d.k; UI.c.draw(); },
+    slateMode(d) { V.slateMode = d.k; UI.c.draw(); },
+    slateDetail(d) { V.slateDetail = V.slateDetail === d.id ? null : d.id; UI.c.draw(); },
     openPicker(d) { V.picker = { house: d.k, d: d.d }; UI.c.draw(); },
     openDPicker(d) { V.picker = { mode: "district", id: d.id }; UI.c.draw(); },
     pickerClose() { V.picker = null; UI.c.draw(); },
