@@ -17,21 +17,52 @@
     const grid = [0, .5, 1].map(t => { const v = min + (max - min) * t; return `<line x1="${L}" x2="${w - R}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end" font-size="11" class="axis-t">${v.toFixed(Math.abs(max) < 10 ? 1 : 0)}</text>`; }).join("");
     return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${grid}<polyline points="${values.map((v, i) => `${X(i)},${Y(v)}`).join(" ")}" fill="none" stroke="${color}" stroke-width="2.5"/><circle cx="${X(values.length - 1)}" cy="${Y(values[values.length - 1])}" r="4" fill="${color}"/></svg>`;
   }
-  // 議席の半円図
-  function hemicycle(parties, { w = 640, h = 320, anim = false, split = false } = {}) {
+  // 議席の半円図。点の半径まで含めて描画範囲に収める（定数が変わっても上・左右・下が見切れない）
+  function hemicycle(parties, { w = 640, h = 320, anim = false, split = false, dividers = [] } = {}) {
     const total = parties.reduce((a, p) => a + p.seats, 0); if (!total) return "";
-    const R = Sim.util.clamp(Math.round(Math.sqrt(total) / 2.2), 3, 12), cx = w / 2, cy = h - 12, ro = w / 2 - 10, ri = ro * .4, dr = (ro - ri) / Math.max(1, R - 1);
-    const radii = [...Array(R)].map((_, i) => ri + dr * i), rs = radii.reduce((a, b) => a + b, 0);
-    const counts = radii.map(r => Math.round(total * r / rs)); let diff = total - counts.reduce((a, b) => a + b, 0);
+    const R = Sim.util.clamp(Math.round(Math.sqrt(total) / 2.2), 3, 12), cx = w / 2, pad = 6;
+    // 列ごとの人数は半径の比だけで決まるので、先に数えて点の大きさ（外側の半径に対する比）を求める
+    const frac = [...Array(R)].map((_, i) => .4 + .6 * i / Math.max(1, R - 1)), fs = frac.reduce((a, b) => a + b, 0);
+    const counts = frac.map(r => Math.round(total * r / fs)); let diff = total - counts.reduce((a, b) => a + b, 0);
     for (let i = R - 1; diff !== 0; i = (i - 1 + R) % R) { const s = Math.sign(diff); counts[i] += s; diff -= s; }
+    const dotRatio = Math.min(.6 / Math.max(1, R - 1), Math.PI * .4 / Math.max(1, counts[0])) * .4;
+    // 左右は半径+点、上と下は半径+点×2 が範囲に収まる半径にする
+    let ro = Math.min((w / 2 - pad) / (1 + dotRatio), (h - pad * 2) / (1 + dotRatio * 2));
+    const dot = Math.max(1.8, dotRatio * ro);
+    if (dot > dotRatio * ro) ro = Math.max(1, Math.min(ro, w / 2 - pad - dot, h - pad * 2 - dot * 2)); // 点の下限が効くとき
+    const cy = h - pad - dot, ri = ro * .4, dr = (ro - ri) / Math.max(1, R - 1);
+    const radii = [...Array(R)].map((_, i) => ri + dr * i);
     const pts = []; radii.forEach((r, i) => { const n = counts[i]; for (let k = 0; k < n; k++) { const th = Math.PI - (n === 1 ? .5 : k / (n - 1)) * Math.PI; pts.push({ x: cx + Math.cos(th) * r, y: cy - Math.sin(th) * r, th }); } });
     pts.sort((a, b) => b.th - a.th);
-    const dot = Math.max(1.8, Math.min(dr, Math.PI * ri / Math.max(1, counts[0])) * .4);
     const owner = []; parties.forEach((p, i) => { for (let k = 0; k < p.seats; k++) owner.push(i); });
-    return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="議席の配置">${pts.map((pt, i) => { const p = parties[owner[i]]; return `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${dot.toFixed(1)}" fill="${p.color}" ${p.hatch ? 'opacity=".55"' : ""} ${anim ? `class="dot-in" style="animation-delay:${(i / pts.length * 1.6).toFixed(2)}s"` : ""}><title>${esc(p.name)}</title></circle>`; }).join("")}${split ? `<line x1="${cx}" x2="${cx}" y1="${cy - ro}" y2="${cy}" class="split-line" stroke-dasharray="4 4"/>` : ""}</svg>`;
+    return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="議席の配置">${pts.map((pt, i) => { const p = parties[owner[i]]; return `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${dot.toFixed(1)}" fill="${p.color}" ${p.hatch ? 'opacity=".55"' : ""} ${anim ? `class="dot-in" style="animation-delay:${(i / pts.length * 1.6).toFixed(2)}s"` : ""}><title>${esc(p.name)}</title></circle>`; }).join("")}${split ? `<line x1="${cx}" x2="${cx}" y1="${cy - ro}" y2="${cy}" class="split-line" stroke-dasharray="4 4"/>` : ""}${dividers.filter(at => at > 0 && at < 1).map(at => { const th = Math.PI * (1 - at), rr = ro + dot * .5; return `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(th) * rr).toFixed(1)}" y2="${(cy - Math.sin(th) * rr).toFixed(1)}" class="bloc-divider"/>`; }).join("")}</svg>`;
   }
   const houseParties = (s, house) => Sim.state.alive(s).map(id => { const p = s.parties[id]; return { id, name: p.name, seats: house === "upper" ? p.upperA + p.upperB : p.lower, color: col(s, id), x: p.axes[0] }; }).filter(p => p.seats > 0).sort((a, b) => a.x - b.x);
   const legend = (list) => `<div class="legend">${[...list].sort((a, b) => b.seats - a.seats).map(p => `<span class="${p.id === "player" ? "me" : ""}"><i style="background:${p.color}"></i>${esc(sn(S(), p.id))} ${p.seats}</span>`).join("")}</div>`;
+  // 国会タブだけの並び（23.3）：左に野党、中央に閣外協力、右に連立与党。大きな党ほど境目に寄せる
+  function orderDietParties(list, g) {
+    const blocOf = p => (g.coalition || []).includes(p.id) ? "ruling" : (g.outside || []).includes(p.id) ? "outside" : "opposition";
+    const tagged = list.map(p => ({ ...p, bloc: blocOf(p), hatch: blocOf(p) === "outside" }));
+    const asc = (a, b) => a.seats - b.seats || a.x - b.x;
+    const opp = tagged.filter(p => p.bloc === "opposition").sort(asc);
+    const out = tagged.filter(p => p.bloc === "outside").sort(asc);
+    const rul = tagged.filter(p => p.bloc === "ruling").sort((a, b) => (b.id === g.pm) - (a.id === g.pm) || b.seats - a.seats || a.x - b.x);
+    return [...opp, ...out, ...rul];
+  }
+  // 国会タブの半円図と凡例。凡例も図の左から右の並びに合わせ、まとまりごとに議席の多い順にする
+  function dietHemicycle(s, house) {
+    const list = orderDietParties(houseParties(s, house), s.government);
+    const total = list.reduce((a, p) => a + p.seats, 0); if (!total) return "";
+    const groups = [["opposition", "野党"], ["outside", "閣外協力"], ["ruling", "与党"]].map(([bloc, label]) => {
+      const ps = list.filter(p => p.bloc === bloc).sort((a, b) => b.seats - a.seats || a.x - b.x);
+      return { bloc, label, ps, seats: ps.reduce((a, p) => a + p.seats, 0) };
+    }).filter(gr => gr.seats > 0);
+    const dividers = []; let acc = 0;
+    for (const gr of groups.slice(0, -1)) { acc += gr.seats; dividers.push(acc / total); }
+    const cap = `<div class="bloc-cap">${groups.map(gr => `<span class="bloc-${gr.bloc}">${gr.label} ${gr.seats}議席</span>`).join("")}</div>`;
+    const leg = groups.map(gr => `<div class="legend bloc-legend"><span class="bloc-name">${gr.label}</span>${gr.ps.map(p => `<span class="${p.id === "player" ? "me" : ""}"><i style="background:${p.color}${p.bloc === "outside" ? ";opacity:.55" : ""}"></i>${esc(sn(s, p.id))} ${p.seats}</span>`).join("")}</div>`).join("");
+    return hemicycle(list, { dividers }) + cap + leg;
+  }
 
   // 党勢
   function party() {
@@ -83,7 +114,7 @@
   }
   // 国会・他党
   function diet() {
-    const s = S(), g = s.government, lo = houseParties(s, "lower"), up = houseParties(s, "upper");
+    const s = S(), g = s.government;
     const uq = Sim.state.upperQuota(s), rulingUp = g.coalition.reduce((a, id) => a + s.parties[id].upperA + s.parties[id].upperB, 0);
     const bills = s.bills.filter(b => b.stage !== "waiting").map(b => {
       const house = b.stage === "second" ? (b.firstHouse === "upper" ? "lower" : "upper") : b.stage === "override" ? "lower" : b.firstHouse || "lower";
@@ -102,9 +133,9 @@
       <p>首相：${esc(UI.text.pn(s, g.pm))}。与党：${g.coalition.map(id => `${esc(sn(s, id))}${id !== g.pm && id !== "player" ? `（満足度${Math.round(g.satisfaction[id] ?? 60)}）` : ""}`).join("・")}${g.outside.length ? `。閣外協力：${g.outside.map(id => esc(sn(s, id))).join("・")}` : ""}。${g.coalition.includes("player") && g.pm !== "player" ? `首相の党の自党への満足度 ${Math.round(g.pmSat)}。` : ""}</p>
       ${g.agreements.length ? `<p>政策合意：${g.agreements.map(a => `${esc(Data.levers[a.lever].name)}を${leverText(a.lever, a.target)}に（${a.done ? "実現" : a.failed ? "期限切れ" : `期限 ${Sim.util.dateText(a.due)}`}）`).join("、")}</p>` : ""}
       ${s.government.cabinet ? `<p class="note">閣僚：${Object.entries(s.government.cabinet).filter(([k]) => k !== "pm").map(([k, x]) => { const m = Sim.cabinet.minister(s, k); return `${Sim.cabinet.POSTS[k].name} ${esc(m?.name || "")}${x.party !== "player" ? `（${x.party === "civilian" ? "民間" : esc(sn(s, x.party))}）` : ""}`; }).join("、")}</p>` : ""}</div>
-     <div class="sec"><div class="sec-h"><h2>衆院</h2><span class="meta">${Sim.state.lowerQuota(s)}議席・過半数${Sim.cabinet.majority(s)}</span></div>${hemicycle(lo)}${legend(lo)}</div>
+     <div class="sec"><div class="sec-h"><h2>衆院</h2><span class="meta">${Sim.state.lowerQuota(s)}議席・過半数${Sim.cabinet.majority(s)}</span></div>${dietHemicycle(s, "lower")}</div>
      <div class="sec"><div class="sec-h"><h2>参院</h2><span class="meta">${uq}議席・与党${rulingUp}${rulingUp < Sim.state.half(uq) ? "（ねじれ）" : ""}${s.upperSystem.transitionUntil && s.upperSystem.transitionUntil > s.t ? `・移行中（${Sim.util.dateText(s.upperSystem.transitionUntil)}に完了）` : ""}</span></div>
-      ${hemicycle(up)}${legend(up)}</div>
+      ${dietHemicycle(s, "upper")}</div>
      <div class="sec"><div class="sec-h"><h2>審議中の法案</h2><span class="meta">${s.bills.length}本</span></div>${bills}${deals ? `<h3>約束</h3><ul>${deals}</ul>` : ""}</div>
      <div class="sec"><div class="sec-h"><h2>政党</h2></div><div class="compass-ctl"><label>横軸${csel('data-in="cx"', axisOpts, V.compass.x)}</label><label>縦軸${csel('data-in="cy"', axisOpts, V.compass.y)}</label></div>
       <div class="grid2" style="align-items:start"><div>${compass()}</div><div><table class="ptable"><thead><tr><th>政党</th><th>衆</th><th>参</th><th>支持</th><th>距離</th><th>好感度</th><th>協力</th><th>制度観</th></tr></thead><tbody>${rows.map(({ id, p, d, fav, ties }) => `<tr><td><span class="dot" style="background:${col(s, id)}"></span>${esc(p.short)}${p.bloc ? `<span class="rel near">会派:${esc(sn(s, p.bloc))}</span>` : ""}${g.coalition.includes(id) ? `<span class="rel next">与党</span>` : ""}</td><td>${p.lower}</td><td>${p.upperA + p.upperB}</td><td>${p.support.toFixed(1)}</td><td>${d}</td><td>${fav}</td><td>${ties}</td><td>${p.stance.toFixed(2)}</td></tr>`).join("")}</tbody></table>

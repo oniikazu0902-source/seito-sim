@@ -295,6 +295,7 @@ small{font-size:12px}
 .chart .compass-t{fill:var(--ink-2)}
 .chart .compass-label{fill:var(--ink);stroke:var(--paper-hi)}
 .chart .bloc-line,.chart .split-line{stroke:var(--ink-2)}
+.chart .bloc-divider{stroke:var(--ink);stroke-width:2}
 .rank{display:grid;gap:0}
 .rank .r{display:grid;grid-template-columns:22px 118px 1fr 52px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--paper-3);font-size:13.5px}
 .rank .r.me{font-weight:900}
@@ -315,6 +316,9 @@ small{font-size:12px}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .legend i{width:11px;height:11px;border-radius:50%;display:inline-block}
 .legend .me{font-weight:900}
+.bloc-cap{display:flex;justify-content:space-between;gap:12px;margin-top:2px;font-size:13px;font-weight:800}
+.bloc-legend{margin-top:4px}
+.bloc-legend .bloc-name{flex:none;min-width:4.2em;font-weight:800;color:var(--ink-2)}
 .seatbar{display:flex;height:16px;margin-top:10px;position:relative;border:1.5px solid var(--line)}
 .seatbar i{display:block;height:100%}
 .seatbar u{position:absolute;left:50%;top:-6px;bottom:-6px;border-left:2px solid var(--line);text-decoration:none}

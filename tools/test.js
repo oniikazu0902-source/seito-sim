@@ -2354,3 +2354,47 @@ ok("知事の効き（22.8）：県の規模と推薦の形で効き、画面に
   assert.ok(sheets.includes("governorBenefit") && sheets.includes("勝てば"), "知事選の画面に勝ったときの増え方が出る");
   assert.ok(spec.includes("### 22.8 知事の効き") && spec.includes("党名や路線の固定表では決めない"), "仕様書に知事の効きの決まりがある");
 });
+ok("議席の半円図（23章）：定数が変わっても点が上・左右・下で見切れない", () => {
+  const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, "..");
+  const tabs = fs.readFileSync(path.join(root, "src", "ui", "tabs.js"), "utf8");
+  const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
+  const src = tabs.slice(tabs.indexOf("function hemicycle"), tabs.indexOf("const houseParties"));
+  const esc = s => String(s);
+  const hemicycle = eval(`(${src.trim()})`);
+  const circles = svg => [...svg.matchAll(/<circle cx="([\d.-]+)" cy="([\d.-]+)" r="([\d.-]+)"/g)].map(m => ({ x: +m[1], y: +m[2], r: +m[3] }));
+  // 参院の改選124・参院248・衆院465に、定数の増減で変わる大きさも混ぜる
+  for (const total of [1, 10, 50, 124, 248, 300, 465, 600, 1000]) {
+    for (const opts of [{}, { split: true }, { anim: true }, { w: 320, h: 160 }, { w: 640, h: 200 }]) {
+      const w = opts.w || 640, h = opts.h || 320;
+      const pts = circles(hemicycle([{ name: "甲党", seats: Math.ceil(total / 2), color: "#c00" }, { name: "乙党", seats: Math.floor(total / 2), color: "#00c" }], opts));
+      assert.strictEqual(pts.length, total, `${total}議席ぶんの点が出る`);
+      for (const p of pts) assert.ok(p.x - p.r >= 0 && p.x + p.r <= w && p.y - p.r >= 0 && p.y + p.r <= h,
+        `${total}議席 ${w}x${h} で点が見切れない（${p.x},${p.y},r=${p.r}）`);
+      if (!opts.w) assert.ok(Math.min(...pts.map(p => p.y - p.r)) >= 5, `${total}議席で上側に余白がある`);
+    }
+  }
+  assert.ok(spec.includes("議席の半円図は、点の半径まで含めてSVGの描画範囲の中に収める"), "仕様書23章に半円図の決まりがある");
+  // 国会タブだけ与党・野党の並びにする（23.3）。選挙速報は経済の軸順のまま
+  const orderSrc = tabs.slice(tabs.indexOf("function orderDietParties"), tabs.indexOf("// 国会タブの半円図と凡例"));
+  const orderDietParties = eval(`(${orderSrc.trim()})`);
+  const mk = (id, seats, x) => ({ id, name: id, seats, x, color: "#888" });
+  const ordered = orderDietParties(
+    [mk("rulBig", 200, 90), mk("oppBig", 150, 10), mk("out", 20, 50), mk("pm", 30, 80), mk("oppSmall", 10, 20), mk("rulSmall", 5, 70)],
+    { pm: "pm", coalition: ["pm", "rulBig", "rulSmall"], outside: ["out"] });
+  assert.deepStrictEqual(ordered.map(p => p.id), ["oppSmall", "oppBig", "out", "pm", "rulBig", "rulSmall"],
+    "左に野党、中央に閣外協力、右に連立与党（首相の党が境目側）");
+  assert.deepStrictEqual(ordered.map(p => p.bloc), ["opposition", "opposition", "outside", "ruling", "ruling", "ruling"], "まとまりが付く");
+  assert.ok(ordered.find(p => p.id === "out").hatch && ordered.filter(p => p.hatch).length === 1, "閣外協力だけ薄くする");
+  const svg = hemicycle(ordered, { dividers: [160 / 415, 180 / 415] });
+  const lines = [...svg.matchAll(/<line x1="([\d.-]+)" y1="([\d.-]+)" x2="([\d.-]+)" y2="([\d.-]+)" class="bloc-divider"\/>/g)];
+  assert.strictEqual(lines.length, 2, "野党と閣外協力、閣外協力と与党の境目に線を引く");
+  for (const m of lines) for (const v of [+m[1], +m[3]]) assert.ok(v >= 0 && v <= 640, "境目の線が左右で見切れない");
+  for (const m of lines) for (const v of [+m[2], +m[4]]) assert.ok(v >= 0 && v <= 320, "境目の線が上下で見切れない");
+  assert.ok(tabs.includes('dietHemicycle(s, "lower")') && tabs.includes('dietHemicycle(s, "upper")'), "国会タブは衆参とも与党・野党の並び");
+  assert.ok(tabs.includes('["opposition", "野党"], ["outside", "閣外協力"], ["ruling", "与党"]'), "凡例と表示は図の左から右の並び");
+  const election = fs.readFileSync(path.join(root, "src", "ui", "election.js"), "utf8");
+  assert.ok(election.includes("UI.tabs.houseParties(s, house)") && election.includes("hemicycle(list, { anim: true })")
+    && !election.includes("dietHemicycle") && !election.includes("orderDietParties"), "選挙速報の半円図は変えない");
+  assert.ok(tabs.includes(".sort((a, b) => a.x - b.x)"), "houseParties の経済の軸順は残す");
+  assert.ok(spec.includes("左に野党、中央に閣外協力、右に連立与党をまとめる"), "仕様書23.3に国会タブの並びがある");
+});
