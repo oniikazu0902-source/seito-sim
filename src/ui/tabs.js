@@ -284,12 +284,12 @@
     const bk = V.campaignBlock;
     const ds = Sim.elections.buildDistricts(s).filter(d => d.block === bk);
     const grid = ds.map(d => {
-      const r = res.districts.find(x => x.id === d.id), me = r?.candidates.find(c => c.party === "player"), top = r?.candidates[0];
-      const st = me ? (me.won ? "win" : me.ratio > .85 ? "close" : "lose") : "";
+      const r = res.districts.find(x => x.id === d.id), mine = r?.candidates.filter(c => c.party === "player") || [], me = mine[0];
+      const st = me ? (mine.some(c => c.won) ? "win" : Math.max(...mine.map(c => c.ratio || 0)) > .85 ? "close" : "lose") : "";
       const inc = s.districtState[d.id]?.incumbent, incName = s.districtState[d.id]?.name || "";
-      const mePerson = me?.personId ? Sim.campaign.personById(s, me.personId) : null;
-      const label = me ? `${me.name.split(" ")[0]}${isOwnIncumbent(mePerson, d.id) ? " 現" : ""}` : inc ? `${sn(s, inc)} 現${incName ? ` ${incName.split(" ")[0]}` : ""}` : top ? sn(s, top.party) : "";
-      return `<button class="dcell ${st} ${V.pickD === d.id ? "on" : ""}" data-act="pickD" data-id="${esc(d.id)}" title="${esc(d.id)}${inc ? `（現職：${esc(sn(s, inc))}${incName ? ` ${esc(incName)}` : ""}）` : ""}"><b>${esc(d.id.replace(/^\D+/, ""))}</b><i style="background:${inc ? col(s, inc) : "var(--paper-3)"}"></i><small>${esc(label)}</small></button>`;
+      // 格子のマスには自党の候補者の名前だけを出す。現職の党は色の帯で見分ける（23.13）
+      const label = mine.map(c => c.name.split(" ")[0]).join("・");
+      return `<button class="dcell ${st} ${V.pickD === d.id ? "on" : ""}" data-act="pickD" data-id="${esc(d.id)}" title="${esc(d.id)}${inc ? `（現職：${esc(sn(s, inc))}${incName ? ` ${esc(incName)}` : ""}）` : ""}"><b>${esc(d.id.replace(/^\D+/, ""))}</b><i style="background:${inc ? col(s, inc) : "var(--paper-3)"}"></i><small>${esc(label || "\u00a0")}</small></button>`;
     }).join("");
     const unplaced = P.candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr);
     const prOf = c => Object.entries(P.prList).find(([, l]) => l.some(e => e.id === c.id))?.[0] || (c.seatType === "pr" ? c.prBlock : null) || (c.district ? Sim.campaign.blockOfDistrict(c.district) : null); // 重複立候補は選挙区のブロック
@@ -313,7 +313,7 @@
       <dl class="kv">${kv("予想議席", `${fc.lo}〜${fc.hi}（選挙区${fc.smd}・比例${fc.pr}）`)}${kv("公認料と供託金の見込み", money(deposit) + "円")}${kv("配置していない候補者", unplaced.length + "人")}</dl><div class="ad-row">${adPicker(s)}</div>
       <div class="go-row"><button class="btn" data-act="autoPlace">選挙対策委員長に任せる</button>${V.screen === "turn" ? (s.electionTurn && s.electionTurn.phase === 0 && s.electionTurn.kinds.includes("lower") ? `<button class="btn" data-act="sheet" data-k="negotiate" data-h="lower">選挙協力を持ちかける →</button>` : "") : `<button class="btn" data-act="goto" data-id="candidates">候補者を増やす →</button><button class="btn" data-act="sheet" data-k="negotiate" data-h="lower">選挙協力を持ちかける →</button>`}</div>
       <div class="subs">${Object.entries(Data.blocks).map(([k, [n]]) => `<button class="sub" data-act="pickBlock" data-k="${k}" aria-pressed="${bk === k}">${n}</button>`).join("")}</div>
-      <div class="dgrid">${grid}</div><p class="note">色の帯は現職の党で、マスの「現」は現職本人（自党の候補がいない区は現職の党と名前）。緑は優勢、黄は接戦、赤は劣勢（乱数を除いた見込み）。自党の候補は定数までしか立てられず、現職の区に別の候補を重ねられない。区選出の現職も選挙区から外せ、外すと比例名簿に単独で残る。</p>${sel}</div>
+      <div class="dgrid">${grid}</div><p class="note">色の帯は現職の党。マスには自党の候補者の名前だけを出し、自党の候補がいない区は空ける。緑は優勢、黄は接戦、赤は劣勢（乱数を除いた見込み）。自党の候補は定数までしか立てられず、現職の区に別の候補を重ねられない。区選出の現職も選挙区から外せ、外すと比例名簿に単独で残る。</p>${sel}</div>
      ${prBlock(s, bk, res)}
      <div class="sec"><div class="sec-h"><h2>候補者</h2><span class="meta">${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）</span></div><p class="note">選挙の力は全員、色付きの顔で出す（${abilityFaceValue(10)}とても高い・${abilityFaceValue(8)}高い・${abilityFaceValue(6)}ふつう・${abilityFaceValue(4)}低い・${abilityFaceValue(2)}とても低い）。</p><div class="tscroll"><table class="ptable wide"><thead><tr><th>名前</th><th>経歴</th><th>地元</th><th>選挙</th><th>人気</th><th>選挙区</th><th>比例ブロック</th></tr></thead><tbody>${cands}</tbody></table></div>
       <p class="note">選挙区に配置した候補は、そのブロックの比例名簿に重複立候補（1位）として載る。配置しない候補は比例単独で載る。鍵マークで選挙区と比例ブロックをそれぞれ固定でき、固定と両立しない場所の候補には出ない（例：東北ブロック比例に固定した人は福島の選挙区の候補には出るが、福井の選挙区の候補には出ない）。</p></div>

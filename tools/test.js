@@ -1889,5 +1889,7 @@ ok("現職の表示と配置（23.13、28.3）：重ねて立てられず、区�
   const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
   assert.ok(tabs.includes("isOwnIncumbent") && tabs.includes("この区には立っていない"), "現職本人と、立っていない現職を出す");
   assert.ok(tabs.includes("重ねては立てられない"), "重ねて立てられない理由を出す");
+  assert.ok(tabs.includes("マスには自党の候補者の名前だけを出し、自党の候補がいない区は空ける") && !tabs.includes("マスの「現」") && !tabs.includes("現${incName"), "格子のマスは自党の候補者の名前だけを出す");
+  assert.ok(spec.includes("各マスには、自党の候補者の名前だけを表示し、自党の候補がいない区は空ける"), "仕様書23.13も格子は自党の候補者の名前だけ");
   assert.ok(!tabs.includes("選挙区現職は自分の選挙区から外せない") && !spec.includes("現職は自分の選挙区から外せない") && !spec.includes("現職の議員は、自分の選挙区から外せない"), "外せない決まりが残っていない");
 });
