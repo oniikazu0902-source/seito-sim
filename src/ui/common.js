@@ -27,7 +27,7 @@
   // 色付きの顔（交渉の見込みと能力で同じ印を使う）。0ピンク・1オレンジ・2黄色・3青・4紫
   // 隣り合う段階は色の間隔を広く取り、表情でも分ける。色だけに頼ると、とても高い（ピンク）と
   // 高い（オレンジ）が小さい表示でほとんど同じに見えるためである。0は目を細めた笑顔で口を開け、
-  // 1は丸い目で笑い、4は目をしかめて口を波打たせる
+  // 1は丸い目で笑い、4は目をぎゅっと閉じて（＞＜）口を波打たせる
   const FACE_COLORS = ["#ec2a8a", "#fb8c00", "#fdd835", "#42a5f5", "#9575cd"];
   const faceSVG = (level, label = "") => {
     const ink = "#462d28";
@@ -36,7 +36,7 @@
       `<circle cx="8.5" cy="10" r="1.6" fill="${ink}"/><circle cx="15.5" cy="10" r="1.6" fill="${ink}"/>`,
       `<circle cx="8.5" cy="10" r="1.6" fill="${ink}"/><circle cx="15.5" cy="10" r="1.6" fill="${ink}"/>`,
       `<circle cx="8.5" cy="10" r="1.6" fill="${ink}"/><circle cx="15.5" cy="10" r="1.6" fill="${ink}"/>`,
-      `<path d="M6.5 8.8 L10.3 11.2 M10.3 8.8 L6.5 11.2 M13.7 8.8 L17.5 11.2 M17.5 8.8 L13.7 11.2" stroke="${ink}" stroke-width="1.7" fill="none" stroke-linecap="round"/>`,
+      `<path d="M6.6 8.6 L10.2 10 L6.6 11.4 M17.4 8.6 L13.8 10 L17.4 11.4" stroke="${ink}" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
     ][level];
     const mouth = [
       `<path d="M7.4 13.6 Q12 19.4 16.6 13.6 Q12 15.8 7.4 13.6 Z" fill="${ink}"/>`,

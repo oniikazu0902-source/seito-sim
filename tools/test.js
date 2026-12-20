@@ -359,7 +359,7 @@ ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マ�
     assert.ok(dist >= 90, `顔の段階${i}と${i + 1}の色は離れている（距離${Math.round(dist)}）`);
   }
   assert.ok(common.includes("M6.3 10.6") && common.includes("M7.4 13.6"), "とても高いは目を細めて口を開けた笑顔で、高いと表情が違う");
-  assert.ok(common.includes("M6.5 8.8 L10.3 11.2"), "とても低いも表情で低いのと分けられる");
+  assert.ok(common.includes("M6.6 8.6 L10.2 10 L6.6 11.4") && common.includes("M17.4 8.6 L13.8 10 L17.4 11.4") && !common.includes("M6.5 8.8 L10.3 11.2"), "とても低いは目をぎゅっと閉じた顔で、低いの丸い目と分けられる");
   assert.ok(tabs.includes("とても高い") && tabs.includes("とても低い") && sheets.includes("とても高い") && sheets.includes("とても低い"), "読み方の注記も五段階で出す");
   assert.ok(common.includes("abilityFace") && tabs.includes("abilityFace(m, k)") && sheets.includes("abilityFace(m,"), "議員一覧・候補者表・組閣・人事で色付きの顔を使う");
   assert.ok(!sheets.includes("政策${p.policy}") && !sheets.includes("答弁${p.debate}"), "連立相手・民間人の能力も数字で出さない");
