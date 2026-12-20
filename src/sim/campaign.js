@@ -91,6 +91,7 @@
     let q = 1 + (Sim.people.ability(c, "campaign") - 5) * .03 + (c.popularity || 0) / 500;
     if (c.home && (d.prefs ? d.prefs.includes(c.home) : d.pref === c.home)) q += .08;
     if (isLowerIncumbentIn(c, d.id)) q += .15; // その区の現職本人だけ。国替えした現職には付かない
+    if (isUpperDistrictIncumbent(S, c) && upperDistrictHome(c) === d.id) q += .15; // 19.2 参院の区選出現職も自分の選挙区では同じ
     if (c.placedAt !== undefined && S.schedule.dissolvedAt !== undefined && c.placedAt >= S.schedule.dissolvedAt) q -= .03; // 28.3 準備不足
     return q * Sim.stronghold.koenkaiMult(S, c, d); // 28.2 後援会
   }
@@ -102,6 +103,7 @@
     if (P(S).mobilizedFor === "next") x += Math.min(.03, (S.parties.player.local.prefAssembly + S.parties.player.local.muniAssembly) / 20000);
     const sg = Sim.people.officer(S, "sg"); if (sg) x += (Sim.people.ability(sg, "campaign") - 5) * .004;
     x += (S.parties.player.local.localPower || 0) / 100 * .06; // 22.3
+    x += Sim.supporters.districtBonus(S); // 4.8 基盤の動員（選挙区で最大+8%）
     return x + adBonus(S);
   }
   // 28.10 広報費：選んだ額で、選挙区と比例の得票の比が上がる（額が大きいほど伸びは小さい）
@@ -109,7 +111,17 @@
   const adEffect = amount => Data.TUNING.AD_MAX * (1 - Math.exp(-amount / Data.TUNING.AD_SCALE));
   const adBonus = S => adEffect(adBudget(S));
   function setAdBudget(S, amount) { Sim.cache.touch(S); P(S).adBudget = Math.max(0, Math.round(amount)); }
-  const prBonus = S => (P(S).campaignBoost?.pr || 0) / 100 + adBonus(S);
+  // 5章 パラメータの比例への効き。信頼は±5%、注目は選挙の月に最大+5%、
+  // 地方組織は最大+6%、基盤の動員は最大+4%。衆参の比例の両方に同じ形で効く
+  function prParamBonus(S) {
+    const T = Data.TUNING;
+    const mob = Sim.supporters.prBonus(S);
+    const trust = (P(S).trust - 50) / 50 * T.TRUST_PR_MAX;
+    const attention = clamp(P(S).attention, 0, 100) / 100 * T.ATTENTION_PR_MAX;
+    const local = clamp(S.parties.player.local.localPower || 0, 0, 100) / 100 * T.LOCALPOWER_PR_MAX;
+    return { mob, trust, attention, local, total: mob + trust + attention + local };
+  }
+  const prBonus = S => (P(S).campaignBoost?.pr || 0) / 100 + adBonus(S) + prParamBonus(S).total;
   // 28.4 比例名簿の人気：人気50を超えた候補が名簿にいると、そのブロック（参院は全国）の比例得票が増える。
   // 人気の高い順に、2人目以降は効きが0.6倍ずつ減る。人気の低い候補を載せても得票は減らない
   function prPopularityBonus(persons) {
@@ -723,5 +735,5 @@
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
     for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
   }
-  Sim.campaign = { pactDistricts, suggestPact, incumbentPact, jointDistricts, suggestJoint, incumbentJoint, makeJoint, blockOfDistrict, isUpperPrIncumbent, isUpperDistrictIncumbent, locksOf, canPlaceDistrict, canPlaceUpperDistrict, canPlaceUpper, upperDistrictHome, lowerDistrictHome, isLowerIncumbentIn, canPr, canUpperPr, setLock, readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, isAutoPr, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap, isUpperPrSeat, isUpperDistrictSeat };
+  Sim.campaign = { pactDistricts, suggestPact, incumbentPact, jointDistricts, suggestJoint, incumbentJoint, makeJoint, blockOfDistrict, isUpperPrIncumbent, isUpperDistrictIncumbent, locksOf, canPlaceDistrict, canPlaceUpperDistrict, canPlaceUpper, upperDistrictHome, lowerDistrictHome, isLowerIncumbentIn, canPr, canUpperPr, setLock, readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, isAutoPr, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prParamBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap, isUpperPrSeat, isUpperDistrictSeat };
 })();

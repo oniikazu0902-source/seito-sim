@@ -2552,7 +2552,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
-  assert.ok(index.includes('"v3.1.0"'), "バージョン表示はv3.1.0");
+  assert.ok(index.includes('"v3.2.0"'), "バージョン表示はv3.2.0");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
   const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
@@ -2607,4 +2607,69 @@ ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の
     const s0 = segOf(); Sim.actions.execute(S, "zadankai"); const s1 = segOf() - s0;
     Sim.actions.execute(S, "zadankai"); const s2 = segOf() - s0 - s1;
     assert.ok(s2 < s1, `座談会の年代への届き方はくり返しで細る ${s1.toFixed(2)}->${s2.toFixed(2)}`); }
+});
+
+ok("パラメータの選挙への効き（5章、案A）：動員・信頼・注目・地方組織・地盤・参院の現職と後援会", () => {
+  const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
+  const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
+  const game = fs.readFileSync(path.join(root, "src", "ui", "game.js"), "utf8");
+  const tabs = fs.readFileSync(path.join(root, "src", "ui", "tabs.js"), "utf8");
+  assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
+  assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
+  assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("信頼・自党への信用・協力関係の違い") && tabs.includes("効き先は、政策は政調会長"), "画面に効きと違いと能力の効き先が出る");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.2.0"'), "バージョン表示はv3.2.0");
+  // 係数の上限
+  { const S = Sim.state.newGame("center", { seed: 1 });
+    S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
+    assert.ok(Math.abs(Sim.supporters.districtBonus(S) - .08) < 1e-9, "動員は選挙区で最大+8%");
+    assert.ok(Math.abs(Sim.supporters.prBonus(S) - .04) < 1e-9, "動員は比例で最大+4%");
+    S.player.trust = 100; S.player.attention = 100; S.parties.player.local.localPower = 100;
+    const pp = Sim.campaign.prParamBonus(S);
+    assert.ok(Math.abs(pp.trust - .05) < 1e-9 && Math.abs(pp.attention - .05) < 1e-9 && Math.abs(pp.local - .06) < 1e-9, "信頼+5%・注目+5%・地方組織+6%");
+    S.player.trust = 0; assert.ok(Math.abs(Sim.campaign.prParamBonus(S).trust + .05) < 1e-9, "信頼0では比例−5%");
+    // 注目の均衡への効きは信頼の半分
+    S.player.trust = 50; S.player.attention = 100;
+    assert.ok(Math.abs(Sim.month.equilibrium(S).parts.attention - 80 * .015) < 1e-9, "注目の均衡の係数は0.015");
+    // 参院比例の地盤は半分
+    for (const [pref] of Data.prefTable) S.player.prefBase[pref] = 45;
+    assert.ok(Math.abs(Sim.stronghold.upperPrMult(S) - 1.135) < .01, `参院比例の地盤は半分 ${Sim.stronghold.upperPrMult(S)}`); }
+  // 参院の現職と後援会
+  { const S = Sim.state.newGame("center", { seed: 1 });
+    const cohort = Sim.elections.upperCohort(S);
+    const m = S.player.legislators.find(x => x.house === "upper" && x.upperCohort === cohort && x.upperDistrict)
+      || S.player.legislators.find(x => x.house === "upper");
+    m.upperCohort = cohort; m.seatType = "smd"; m.upperDistrict = Sim.elections.upperDistricts(S)[0].id; m.upperDistrictHome = m.upperDistrict;
+    const d = Sim.elections.upperDistricts(S)[0];
+    const q0 = Sim.campaign.quality(S, m, d);
+    m.koenkai = 100; m.koenkaiAt = d.id;
+    assert.ok(Sim.campaign.quality(S, m, d) > q0 * 1.3, "参院の選挙区で後援会が効く");
+    const c = Sim.people.makePerson(S, { avg: 5 }); c.upperDistrict = d.id; S.player.candidateList.push(c);
+    assert.ok(Sim.stronghold.buildKoenkai(S, c.id).ok && c.koenkaiAt === d.id, "参院の選挙区の候補者も後援会を作れる");
+    const res = Sim.elections.computeUpper(S, { dry: true });
+    const mine = res.districts.find(x => x.id === d.id)?.candidates.find(x => x.personId === m.id);
+    assert.ok(mine, "参院の現職が自分の選挙区に立つ"); }
+  // 実測：支持率10%固定、全区擁立。全部最大でも議席が増えすぎない
+  const setup = mutate => { const S = Sim.state.newGame("center", { seed: 1, difficulty: "easy" });
+    S.parties.player.support = 10; S.player.trust = 50; S.player.attention = 0;
+    S.parties.player.local.localPower = 0; S.player.bases = []; S.player.prefBase = {};
+    S.player.typeBase = { metro: 0, urban: 0, rural: 0 }; S.player.districtBase = {};
+    S.player.adBudget = 0; S.player.campaignBoost = {}; S.player.branches = 47; S.player.candidateList = [];
+    const mk = () => { const c = Sim.people.makePerson(S, { avg: 5 }); c.origin = "new"; c.popularity = 30;
+      for (const k of ["policy", "debate", "coord", "campaign"]) c[k] = 5; S.player.candidateList.push(c); return c; };
+    for (const d of Sim.elections.buildDistricts(S)) { const c = mk(); c.district = d.id; c.home = d.pref; }
+    for (const bk of Object.keys(Data.blocks)) { S.player.prList[bk] = [];
+      for (let i = 0; i < 30; i++) S.player.prList[bk].push({ id: mk().id, rank: i + 1 }); }
+    for (const d of Sim.elections.upperDistricts(S)) mk().upperDistrict = d.id;
+    for (let i = 0; i < 30; i++) mk().upperPr = true;
+    if (mutate) mutate(S); Sim.cache.touch(S);
+    const lo = Sim.elections.computeLower(S, { dry: true }).parties.player;
+    const up = Sim.elections.computeUpper(S, { dry: true }).parties.player;
+    return { lo: lo.smd + lo.pr, up: up.smd + up.pr }; };
+  const base = setup(null);
+  const mob = setup(S => { S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }]; });
+  const all = setup(S => { S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
+    S.player.trust = 100; S.player.attention = 100; S.parties.player.local.localPower = 100; });
+  assert.ok(mob.lo > base.lo && mob.up > base.up, `動員最大で衆参とも増える ${base.lo}->${mob.lo} ${base.up}->${mob.up}`);
+  assert.ok(all.lo > base.lo && all.lo - base.lo <= 6, `全部最大でも衆院の増分は小さい ${base.lo}->${all.lo}`);
+  assert.ok(all.up > base.up && all.up - base.up <= 4, `全部最大でも参院の増分は小さい ${base.up}->${all.up}`);
 });

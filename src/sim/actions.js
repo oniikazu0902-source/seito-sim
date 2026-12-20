@@ -49,7 +49,7 @@
     { id: "focus", cat: "org", name: "重点地域を決める", desc: "都道府県・比例ブロック・地域の種類・選挙区から重点を選ぶ。毎月の活動費で、その地域の地盤が育つ。", cost: () => 0, ap: 0, screen: "focus",
       run: (S, a) => { const r = Sim.stronghold.setFocus(S, a.list); if (!r.ok) S.log.push({ type: "fail", reason: r.reason }); } },
     // 28.2 後援会：候補者の個人票を、費用をかけて作る
-    { id: "koenkai", cat: "org", name: "後援会を作る", desc: "衆院の選挙区に立てた候補者の後援会を作る。その区の得票が上がる（同じ県のほかの区には半分）。", cost: () => Data.TUNING.KOENKAI_COST, style: 20, screen: "koenkai",
+    { id: "koenkai", cat: "org", name: "後援会を作る", desc: "衆院・参院の選挙区に立てた候補者の後援会を作る。その区の得票が上がる（同じ県のほかの区には半分）。", cost: () => Data.TUNING.KOENKAI_COST, style: 20, screen: "koenkai",
       avail: S => ![...P(S).candidateList, ...P(S).legislators].some(c => c.district) ? "衆院の選挙区に立てた候補者がいない" : null,
       run: (S, a) => { const r = Sim.stronghold.buildKoenkai(S, a.id); if (!r.ok) S.log.push({ type: "fail", reason: r.reason }); } },
     // 4.8 基盤の行動。持っている基盤の行動だけが出る（show）。労組回りは労組の基盤を持つ党だけ

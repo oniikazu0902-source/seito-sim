@@ -27,9 +27,13 @@
     }
     return out;
   }
-  // 動員力の合計。補欠選挙と統一地方選に効く（4.8）
+  // 動員力の合計。衆参の選挙区・比例、補欠選挙、統一地方選に効く（4.8）
   const mobilization = S => held(S).reduce((a, b) => a + b.value * defOf(b.id).mob, 0);
-  const byeBonus = S => mobilization(S) / 100 * .03;
+  // 4.8 動員の選挙への効き。選挙区は最大+8%、比例は最大+4%（動員力200で上限）
+  const mobRate = S => clamp(mobilization(S) / Data.TUNING.MOB_FULL, 0, 1);
+  const districtBonus = S => mobRate(S) * Data.TUNING.MOB_DISTRICT_MAX;
+  const prBonus = S => mobRate(S) * Data.TUNING.MOB_PR_MAX;
+  const byeBonus = districtBonus; // 補欠選挙も選挙区と同じ効き（二重に足さない）
   // 年代への上乗せ。若年ネットは18〜44歳、高齢・地域は60歳以上など、基盤の segs で決める
   function segmentBonus(S, segName) {
     return held(S).reduce((a, b) => a + (defOf(b.id).segs.some(p => segName.startsWith(p)) ? b.value / 100 * .03 : 0), 0);
@@ -75,5 +79,5 @@
     }
   }
   const gainHeld = (S, id, amount) => has(S, id) ? gain(S, id, amount) : 0;
-  Sim.supporters = { MAX, defs, defOf, held, has, valueOf, closeness, initialValue, initialBases, mobilization, byeBonus, segmentBonus, gain, gainHeld, approach, monthly };
+  Sim.supporters = { MAX, defs, defOf, held, has, valueOf, closeness, initialValue, initialBases, mobilization, mobRate, districtBonus, prBonus, byeBonus, segmentBonus, gain, gainHeld, approach, monthly };
 })();

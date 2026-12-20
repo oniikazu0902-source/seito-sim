@@ -40,7 +40,7 @@
       base,
       fit: (segmentFit(S) - .45) * 18,
       trust: (P(S).trust - 50) * .03,
-      attention: (P(S).attention - 20) * .03,
+      attention: (P(S).attention - 20) * Data.TUNING.ATTENTION_EQ_K, // 5章 注目は速く冷める話題。均衡への効きは信頼の半分で、選挙の月の比例に効く
       org,
     };
     const eq = clamp(parts.base + parts.fit + parts.trust + parts.attention + parts.org, .5, 18);

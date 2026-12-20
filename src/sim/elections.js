@@ -599,7 +599,7 @@
         mine.forEach((c, i) => {
           // 票の移りは一本化した候補1人だけに付ける（複数立てても二重に移らない）
           const partners = i === 0 ? pacts.filter(pc => pc.theyDrop.includes(d.id)).map(pc => pc.party) : [];
-          cands.push({ party: "player", name: c.name, personId: c.id, quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), split: mine.length, partners, partnerRate: .3 + (S.player.ties[partners[0]] || 0) / 100 });
+          cands.push({ party: "player", name: c.name, personId: c.id, incumbent: Sim.campaign.isUpperDistrictIncumbent(S, c) && Sim.campaign.upperDistrictHome(c) === d.id, quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), split: mine.length, partners, partnerRate: .3 + (S.player.ties[partners[0]] || 0) / 100 }); // 19.2 参院の現職本人には現職の上乗せが付く
         });
         // 協定で自党が降りた選挙区：協定の相手の候補1人に自党の支持者が移る
         for (const pc of pacts) if (pc.weDrop.includes(d.id)) { const c = cands.find(x => x.party === pc.party); if (c) { c.partners = [...(c.partners || []), "player"]; c.partnerRate = Math.max(c.partnerRate || 0, .3 + (S.player.ties[pc.party] || 0) / 100); } }
@@ -616,7 +616,7 @@
     // 比例（全国）
     if (U.prSeats > 0 && U.system !== "appointed") {
       const pids = ids.filter(id => !S.parties[id].independent);
-      const votes = pids.map(id => Math.max(.01, S.parties[id].support) * (noise ? Sim.rng.range(S, .95, 1.05) : 1) * (id === "player" ? 1 + Sim.campaign.upperPrBonus(S) : 1)); // 28.4 名簿の人気
+      const votes = pids.map(id => Math.max(.01, S.parties[id].support) * (noise ? Sim.rng.range(S, .95, 1.05) : 1) * (id === "player" ? (1 + Sim.campaign.upperPrBonus(S)) * Sim.stronghold.upperPrMult(S) : 1)); // 28.4 名簿の人気、19.2 地盤の半分、5章 パラメータの効き
       const tv = sum(votes), all = 1.03e8 * Sim.indicators.turnoutRate(S);
       const v2 = votes.map(v => Math.round(all * v / tv));
       // 自党は名簿の人数までしか取れない。足りない分は配分の続きで他党に回る
@@ -719,7 +719,7 @@
         const govHere = govCand?.party === id ? govCand : null;
         return { party: id, name: govHere?.name || fakeName(`${d.id}:${id}:bye:${S.t}`), quality: govHere ? govHere.quality : 1, governor: !!govHere, partners: uni.map(x => x.party), partnerRate: uni.length ? Math.max(...uni.map(x => x.rate)) : undefined, unifiedWith: uni.map(x => x.party) };
       });
-      if (candidate) cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d), bonus: Sim.campaign.bonus(S, d.id) + Sim.supporters.byeBonus(S) }); // 4.8 基盤の動員力
+      if (candidate) cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d), bonus: Sim.campaign.bonus(S, d.id) }); // 4.8 基盤の動員力は bonus に含まれる（選挙区で最大+8%）
       if (candidate) Sim.partyFinance.spend(S, Data.TUNING.DEPOSIT_SMD + Data.TUNING.KOUNIN, "election");
       const r = runDistrict(S, d, cands, { noise: true });
       if (candidate) { const me = r.candidates.find(c => c.party === "player"); if (me && me.votes >= r.valid / 10) Sim.partyFinance.earn(S, Data.TUNING.DEPOSIT_SMD, "refund"); }

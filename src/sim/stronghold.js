@@ -119,12 +119,21 @@
     return 1 + T().BASE_PR_K * (p.prefBase[d.pref] || 0) / 100 + T().BASE_PR_K * .4 * (p.typeBase[d.type] || 0) / 100;
   }
 
-  // 28.2 後援会：選挙区に立てた候補者の後援会を作る。その区では強く、同じ県のほかの区では半分効く
+  // 19.2 参院の全国比例への地盤の効き。衆院の比例の地盤の倍率を有権者数で平均し、超えた分の半分だけ効かせる
+  function upperPrMult(S) {
+    const ds = Data.districts, tv = sum(ds.map(d => d.voters)) || 1;
+    const avg = sum(ds.map(d => d.voters * prMult(S, d))) / tv;
+    return 1 + (avg - 1) / 2;
+  }
+
+  // 28.2 後援会：選挙区に立てた候補者の後援会を作る。その区では強く、同じ県のほかの区では半分効く。
+  // 参院の選挙区に立てた候補者も作れる（19.2）
   function buildKoenkai(S, id) {
     const c = Sim.campaign.personById(S, id);
-    if (!c || !c.district) return { ok: false, reason: "衆院の選挙区に立てた候補者を選ぶ" };
-    if (c.koenkaiAt && c.koenkaiAt !== c.district) c.koenkai = Math.round((c.koenkai || 0) / 2); // 区を移ると半分になる
-    c.koenkaiAt = c.district; c.koenkai = clamp((c.koenkai || 0) + T().KOENKAI_GAIN, 0, 100);
+    const at = c?.district || c?.upperDistrict;
+    if (!c || !at) return { ok: false, reason: "衆院・参院の選挙区に立てた候補者を選ぶ" };
+    if (c.koenkaiAt && c.koenkaiAt !== at) c.koenkai = Math.round((c.koenkai || 0) / 2); // 区を移ると半分になる
+    c.koenkaiAt = at; c.koenkai = clamp((c.koenkai || 0) + T().KOENKAI_GAIN, 0, 100);
     Sim.cache.touch(S);
     return { ok: true };
   }
@@ -133,7 +142,11 @@
     const k = T().KOENKAI_K * c.koenkai / 100;
     if (c.koenkaiAt === d.id) return 1 + k;
     const at = Data.districts.find(x => x.id === c.koenkaiAt);
-    return at && (d.prefs ? d.prefs.includes(at.pref) : d.pref === at.pref) ? 1 + k / 2 : 1;
+    // 後援会のある区の都道府県。参院の選挙区（都道府県名や合区）で作った場合はその県
+    const atPrefs = at ? [at.pref] : (Data.prefTable.some(r => r[0] === c.koenkaiAt) ? [c.koenkaiAt]
+      : (Data.upperDistricts.find(x => x.id === c.koenkaiAt)?.prefs || []));
+    const here = d.prefs || [d.pref];
+    return atPrefs.some(p => here.includes(p)) ? 1 + k / 2 : 1;
   }
 
   // 初めの支部の置き場所（自党の議員の区、候補者の地元、有権者の多い県）
@@ -148,5 +161,5 @@
     for (const x of Object.keys(p.branchPrefs)) p.prefBase[x] = floorOf(S, x);
   }
 
-  Sim.stronghold = { FOCUS, TYPE_NAME, PREF_CAP_BRANCH, ensure, branchesIn, totalBranches, addBranch, removeBranch, sync, suggestPref, slots, focusCost, setFocus, focusLabel, monthly, mult, prMult, buildKoenkai, koenkaiMult, initBranches, floorOf, governorOf, blockOf };
+  Sim.stronghold = { FOCUS, TYPE_NAME, PREF_CAP_BRANCH, ensure, branchesIn, totalBranches, addBranch, removeBranch, sync, suggestPref, slots, focusCost, setFocus, focusLabel, monthly, mult, prMult, upperPrMult, buildKoenkai, koenkaiMult, initBranches, floorOf, governorOf, blockOf };
 })();

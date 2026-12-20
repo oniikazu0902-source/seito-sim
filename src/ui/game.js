@@ -70,10 +70,15 @@
   }
   function vitals() {
     const s = S(), P = s.player, me = s.parties.player;
-    const row = (l, v, show, max, cls = "") => `<div class="vit"><span>${l}</span><div class="meter ${cls}"><i style="width:${pct(v, max)}%"></i></div><b>${show}</b></div>`;
+    const row = (l, v, show, max, cls = "", note = "") => `<div class="vit"><span>${l}</span><div class="meter ${cls}"><i style="width:${pct(v, max)}%"></i></div><b>${show}</b>${note ? `<small class="vit-note">${note}</small>` : ""}</div>`;
     const cost = Object.values(Sim.partyFinance.monthlyCost(s)).reduce((a, b) => a + b, 0);
+    // 5章 信頼と注目の分け方。バーの下に、いまの値で計算した効きを1行出す
+    const pp = Sim.campaign.prParamBonus(s), pc = x => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(1)}%`;
+    const churn = (Data.TUNING.MEMBER_CHURN + Math.max(0, 50 - P.trust) * Data.TUNING.MEMBER_CHURN_LOW_TRUST) * Sim.state.orgK(s, "OPEN_GROWTH") * 100;
+    const trustNote = `ゆっくり動く評判。比例の得票 ${pc(pp.trust)}・個人寄付 ${money(Sim.partyFinance.monthlyIncome(s).donations)}円/月・他党の好感度 ${(P.trust - 50) * .25 >= 0 ? "+" : "−"}${Math.abs((P.trust - 50) * .25).toFixed(0)}・${Sim.state.memberWord(s)}の離れる割合 月${churn.toFixed(2)}%`;
+    const attNote = `速く冷める話題。選挙の月の比例の得票 ${pc(pp.attention)}・支持率の均衡 ${(P.attention - 20) * Data.TUNING.ATTENTION_EQ_K >= 0 ? "+" : "−"}${Math.abs((P.attention - 20) * Data.TUNING.ATTENTION_EQ_K).toFixed(2)}pt・放っておくと月−${(Data.TUNING.ATTENTION_DECAY_BASE + P.attention * Data.TUNING.ATTENTION_DECAY_RATE).toFixed(1)}`;
     return `<section class="card"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:2px"><h3>党の数字</h3><span class="meta">毎月の支出 ${money(cost)}円</span></div>
-     <div class="vitals">${row("信頼", P.trust, Math.round(P.trust), 100, "me")}${row("注目", P.attention, Math.round(P.attention), 100)}${row("結束", P.cohesion, Math.round(P.cohesion), 100)}${row("求心力", P.gravity ?? 55, Math.round(P.gravity ?? 55), 100)}
+     <div class="vitals">${row("信頼", P.trust, Math.round(P.trust), 100, "me", trustNote)}${row("注目", P.attention, Math.round(P.attention), 100, "", attNote)}${row("結束", P.cohesion, Math.round(P.cohesion), 100)}${row("求心力", P.gravity ?? 55, Math.round(P.gravity ?? 55), 100)}
      ${row(Sim.state.memberWord(s), P.members, fmt(P.members) + "人", Math.max(10000, P.members * 1.2))}${row("支部", P.branches, P.branches + "/47", 47)}${row("候補者", P.candidateList.length, P.candidateList.length + "人", Sim.campaign.cap(s))}
      ${Sim.supporters.held(s).map(b => row(`${Sim.supporters.defOf(b.id).name}基盤`, b.value, Math.round(b.value), 100)).join("")}
      ${row("地方組織", me.local.localPower, Math.round(me.local.localPower), 100)}${P.loan ? row("借入", P.loan, money(P.loan) + "円", Sim.partyFinance.limit(s)) : ""}</div></section>`;
