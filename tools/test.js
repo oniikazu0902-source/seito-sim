@@ -443,6 +443,56 @@ ok("供託金の数え漏れがない", () => {
   assert.strictEqual(S3.parties.player.support, sup, "候補者なしでは支持率が動かない");
   assert.strictEqual(S3.player.funds, funds, "候補者なしでは費用がかからない");
 });
+ok("選挙費用は最終の擁立で数える（29.4）：選挙区・比例単独・重複の総合", () => {
+  const fs = require("node:fs");
+  const S = Sim.state.newGame("center", { seed: 1 });
+  Sim.campaign.setAdBudget(S, 0);
+  const ds = Sim.elections.buildDistricts(S);
+  const person = (id, extra = {}) => ({ id, name: `試験 ${id}`, popularity: 50, home: "東京都", district: null, upperDistrict: null, upperPr: false, ...extra });
+  S.player.candidateList = [
+    person("cost-a", { district: ds[0].id }), // 名簿に明示していないが自動で重複になる
+    person("cost-b", { district: ds[1].id }), // 名簿から外すので重複にならない
+    person("cost-c"), // 比例単独
+    person("cost-e", { district: ds[2].id }), // 明示した重複（二重に数えない）
+  ];
+  S.player.legislators = S.player.legislators.filter(m => m.house !== "lower");
+  S.player.legislators.push(person("cost-d", { house: "lower", seatType: "pr", prBlock: ds[3].block })); // 比例現職
+  S.player.prList = { [ds[0].block]: [{ id: "cost-c", rank: 1 }, { id: "cost-e", rank: 1 }] }; // ds[0]〜ds[3] は同じブロック
+  S.player.prExclude = ["cost-b"];
+  let ec = Sim.campaign.electionCost(S, "lower");
+  assert.deepStrictEqual([ec.smd, ec.pr, ec.dual], [3, 2, 2], "選挙区3人・比例単独2人（比例現職を含む）・重複2人");
+  assert.strictEqual(ec.deposits, 3 * 800 + 2 * 600 + 2 * 300, "選挙区は供託金と公認料、比例単独は600万円、重複は300万円");
+  assert.strictEqual(ec.cost, ec.deposits, "広報費0なら選挙費用は供託金と公認料の合計");
+  assert.ok(Sim.campaign.readiness(S, "lower").items.some(i => i.text.includes("選挙区3人・比例単独2人・重複2人")), "点検に内訳が出る");
+  // 全国一区でも同じ人数で数える
+  S.lowerSystem.prNationwide = true;
+  S.player.prList = { nation: [{ id: "cost-c", rank: 1 }] };
+  ec = Sim.campaign.electionCost(S, "lower");
+  assert.deepStrictEqual([ec.smd, ec.pr, ec.dual, ec.deposits], [3, 2, 2, 4200], "全国一区でも比例単独と重複を数える");
+  // 比例の定数が0なら比例分はかからない
+  S.lowerSystem.prSeats = 0;
+  ec = Sim.campaign.electionCost(S, "lower");
+  assert.deepStrictEqual([ec.smd, ec.pr, ec.dual, ec.deposits], [3, 0, 0, 2400], "比例なしでは比例分を数えない");
+  // 参院も最終の選挙区と比例で数える
+  const U = Sim.state.newGame("center", { seed: 1 });
+  Sim.campaign.setAdBudget(U, 0);
+  const ud = Sim.elections.upperDistricts(U)[0];
+  U.player.candidateList = [person("cost-u1", { upperDistrict: ud.id }), person("cost-u2", { upperPr: true })];
+  U.player.legislators = U.player.legislators.filter(m => m.house !== "upper");
+  ec = Sim.campaign.electionCost(U, "upper");
+  assert.deepStrictEqual([ec.smd, ec.pr, ec.dual, ec.deposits], [1, 1, 0, 1400], "参院は選挙区1人と比例1人");
+  U.upperSystem.prSeats = 0;
+  assert.strictEqual(Sim.campaign.electionCost(U, "upper").pr, 0, "参院の比例なしでは比例分を数えない");
+  U.upperSystem.system = "appointed"; U.upperSystem.prSeats = 50;
+  ec = Sim.campaign.electionCost(U, "upper");
+  assert.deepStrictEqual([ec.smd, ec.pr, ec.deposits], [0, 0, 0], "任命制では選挙費用がかからない");
+  // 画面の見込みも同じ計算を使う（選挙区だけの集計が残っていない）
+  const tabs = fs.readFileSync("src/ui/tabs.js", "utf8");
+  assert.ok(tabs.includes('Sim.campaign.electionCost(s, "lower")') && tabs.includes('Sim.campaign.electionCost(s, "upper")'), "衆参の画面が同じ計算を使う");
+  assert.ok(!tabs.includes("const deposit ="), "選挙区だけの見込み計算が残っていない");
+  const spec = fs.readFileSync("docs/spec.md", "utf8");
+  assert.ok(spec.includes("最終段階で実際に立つ人数で計算する"), "仕様書29.4に最終の擁立で数える決まりがある");
+});
 ok("格差は選挙区人口から計算し、人口動態で動く（21.1）", () => {
   const S = Sim.state.newGame("minsha", { seed: 11 });
   const g0 = Sim.constitution.gap(S, "lower");

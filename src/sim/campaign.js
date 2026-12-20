@@ -208,30 +208,46 @@
     return upperPrList(S).sort((a, b) => b.popularity - a.popularity).slice(0, n).map(c => ({ id: c.id, name: c.name }));
   }
 
-  // 29.4 供託金と公認料
+  // 29.4 供託金と公認料。最終段階で実際に立つ人数で数える。
+  // 衆院は選挙区の候補全員に供託金と公認料、比例単独（比例現職を含む）に
+  // 比例の供託金、重複立候補に比例分の供託金を足す。選挙区に立てた候補は
+  // 名簿から外していない限り自動で重複になるため、明示した名簿の記載だけで
+  // 数えると現職などの重複分が漏れる。名簿は選挙の計算と同じ prListView で、
+  // 最終の選挙区候補を渡して作る（全国一区のときは全国の名簿で数える）
   function electionCost(S, kind) {
     const T = Data.TUNING;
     let smd = 0, pr = 0, dual = 0;
     if (kind === "lower") {
-      smd = sum(Object.values(lowerPlacement(S, Sim.elections.buildDistricts(S))).map(x => x.length));
       const districts = Sim.elections.buildDistricts(S);
-      const blocks = [...new Set(districts.map(d => d.block))];
-      const lists = blocks.flatMap(b => prListView(S, b, []));
-      pr = lists.filter(e => !personById(S, e.id)?.district).length;
-      dual = lists.filter(e => personById(S, e.id)?.district).length;
+      const placement = lowerPlacement(S, districts);
+      smd = sum(Object.values(placement).map(x => x.length));
+      if (S.lowerSystem.prSeats > 0) {
+        const finalDistricts = districts.map(d => ({ ...d, candidates: (placement[d.id] || []).map(c => ({ party: "player", personId: c.id })) }));
+        const blocks = S.lowerSystem.prNationwide ? ["nation"] : Object.keys(Data.blocks);
+        const seen = new Map();
+        for (const b of blocks) for (const e of prListView(S, b, finalDistricts)) if (!seen.has(e.id)) seen.set(e.id, e.kind);
+        dual = [...seen.values()].filter(k => k === "dual").length;
+        pr = seen.size - dual;
+      }
     } else {
-      smd = sum(Object.values(upperPlacement(S)).map(x => x.length));
-      pr = upperPrList(S).length;
+      const U = S.upperSystem;
+      // 選挙で決めない制度（間接選挙・任命制・自治体政府代表制）では選挙区の候補は立たない
+      if (!["indirect", "appointed", "stateGov"].includes(U.system)) {
+        const valid = new Set(Sim.elections.upperDistricts(S).map(d => d.id));
+        const placement = upperPlacement(S);
+        smd = sum(Object.entries(placement).filter(([id]) => valid.has(id)).map(([, x]) => x.length));
+      }
+      if (U.prSeats > 0 && U.system !== "appointed") pr = new Set(upperPrList(S).map(c => c.id)).size;
     }
     // 衆参同日の選挙では、広報費は衆院の側で1回だけ払う
     const ad = kind === "upper" && S.electionTurn?.kinds?.includes("lower") ? 0 : adBudget(S);
     const deposits = smd * (T.DEPOSIT_SMD + T.KOUNIN) + pr * T.DEPOSIT_PR + dual * (T.DEPOSIT_PR / 2);
-    return { cost: deposits + ad, deposits, ad, smd, pr };
+    return { cost: deposits + ad, deposits, ad, smd, pr, dual };
   }
   function payDeposits(S, kind) {
-    const { cost, smd, pr } = electionCost(S, kind);
+    const { cost, smd, pr, dual } = electionCost(S, kind);
     Sim.partyFinance.spend(S, cost, "election");
-    S.log.push({ type: "electionCost", amount: cost, smd, pr });
+    S.log.push({ type: "electionCost", amount: cost, smd, pr, dual });
   }
   // 当落を議員と候補者に反映する
   function afterLower(S, res) {
@@ -670,7 +686,7 @@
     if (kind === "lower") {
       const fc = Sim.elections.forecastLower(S), res = fc.res;
       seats = res.parties.player.smd + res.parties.player.pr;
-      const placed = Object.keys(lowerPlacement(S, res.districts)).length;
+      const placed = sum(Object.values(lowerPlacement(S, res.districts)).map(x => x.length));
       const inList = new Set(Object.values(P(S).prList).flat().map(e => e.id));
       const idle = free.filter(c => !inList.has(c.id));
       add(placed ? "ok" : "bad", placed ? `選挙区に${placed}人を立てている（予想 選挙区${res.parties.player.smd}議席）` : "選挙区に1人も立てていない", placed ? null : "autoPlace");
@@ -693,9 +709,10 @@
       if (prN >= prSeats) add("ok", `比例名簿は${prN}人（予想${prSeats}議席）`);
       else add("bad", `比例名簿が${prN}人で、予想${prSeats}議席に足りない。足りない${prSeats - prN}議席は他党に回る見込み`, "upAuto");
     }
-    const { cost } = electionCost(S, kind), funds = P(S).funds;
+    const ec = electionCost(S, kind), cost = ec.cost, funds = P(S).funds;
     const yen = n => Sim.util.money(n) + "円"; // 23章 1億円以上は億で出す
-    add(funds >= cost ? "ok" : "bad", funds >= cost ? `選挙費用の見込みは${yen(cost)}。資金${yen(funds)}で足りる` : `選挙費用の見込みは${yen(cost)}。資金${yen(Math.max(0, funds))}では足りず、足りない分は借入になる`);
+    const breakdown = kind === "lower" ? `選挙区${ec.smd}人・比例単独${ec.pr}人・重複${ec.dual}人の供託金と公認料に広報費を足した額` : `選挙区${ec.smd}人・比例${ec.pr}人の供託金と公認料に広報費を足した額`;
+    add(funds >= cost ? "ok" : "bad", funds >= cost ? `選挙費用の見込みは${yen(cost)}（${breakdown}）。資金${yen(funds)}で足りる` : `選挙費用の見込みは${yen(cost)}（${breakdown}）。資金${yen(Math.max(0, funds))}では足りず、足りない分は借入になる`);
     if (S.ap > 0) add("warn", `行動枠が${S.ap}つ残っている。選挙戦の行動（党首の全国遊説など）に使える`, "desk");
     return { kind, seats, cost, items };
   }
