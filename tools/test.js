@@ -1902,6 +1902,18 @@ ok("現職の表示と配置（23.13、28.3）：重ねて立てられず、区�
   assert.ok(tabs.includes("重ねては立てられない"), "重ねて立てられない理由を出す");
   assert.ok(tabs.includes("マスには自党の候補者の名前だけを出し、自党の候補がいない区は空ける") && !tabs.includes("マスの「現」") && !tabs.includes("現${incName"), "格子のマスは自党の候補者の名前だけを出す");
   assert.ok(spec.includes("各マスには、自党の候補者の名前だけを表示し、自党の候補がいない区は空ける"), "仕様書23.13も格子は自党の候補者の名前だけ");
+  // 他党の現職が立つ区では、候補名が現職本人の名前と一致する（「現職：A」と候補「B現」の食い違いを作らない）
+  const S2 = Sim.state.newGame("center", { seed: 7 });
+  const fc2 = Sim.elections.forecastLower(S2).res;
+  let incChecked = 0;
+  for (const d of fc2.districts) { const st = S2.districtState[d.id]; if (!st?.name || st.incumbent === "player") continue;
+    const c = d.candidates.find(x => x.party === st.incumbent); if (!c) continue; incChecked++;
+    assert.strictEqual(c.name, st.name, `${d.id}の現職候補名が現職本人と一致する`); assert.ok(c.incumbent, `${d.id}の現職候補に印がある`); }
+  assert.ok(incChecked > 50, `他党の現職候補を確かめた（${incChecked}区）`);
+  assert.ok(tabs.includes("isIncumbentCand"), "「現」は現職本人だけに付ける");
+  // 格子の行ずれ：名前のないマスも同じ高さにする
+  const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
+  assert.ok(css.includes("grid-auto-rows:1fr") && css.includes(".dcell small{font-size:10.5px;line-height:1.2;min-height:1.2em"), "格子のマスは名前の有無で高さが変わらない");
   assert.ok(!tabs.includes("選挙区現職は自分の選挙区から外せない") && !spec.includes("現職は自分の選挙区から外せない") && !spec.includes("現職の議員は、自分の選挙区から外せない"), "外せない決まりが残っていない");
 });
 

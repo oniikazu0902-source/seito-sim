@@ -245,7 +245,9 @@
         if (!cand[id].has(d.id)) continue;
         if (pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))) continue;
         const partners = gov && gov.coalition.includes(id) ? gov.coalition.filter(x => x !== id) : [];
-        cands.push({ party: id, name: fakeName(`${d.id}:${id}:${S.t}`), partners, quality: 1 });
+        // 現職の党がその区に立てる候補は現職本人。名前を現職とそろえる（別人を作ると「現職：A」と候補「B現」が食い違う）
+        const incHere = S.districtState[d.id]?.incumbent === id ? S.districtState[d.id] : null;
+        cands.push({ party: id, name: incHere?.name || fakeName(`${d.id}:${id}:${S.t}`), incumbent: !!incHere?.name, partners, quality: 1 });
       }
       for (const c of placement[d.id] || []) {
         const partners = pacts.filter(pc => pc.weDrop.length === 0 || !pc.weDrop.includes(d.id)).filter(pc => pc.theyDrop.includes(d.id)).map(pc => pc.party);
