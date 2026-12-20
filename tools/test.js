@@ -2095,3 +2095,45 @@ ok("国替えした現職は国替え先の現職として扱わない（28.3、
   assert.ok(spec.includes("国替え先の区では、その区の現職としては扱わない"), "仕様書に国替えの決まりがある");
   assert.ok(tabs.includes("isLowerIncumbentIn"), "画面の「現」も自分の選挙区だけに付ける");
 });
+
+ok("比例単独の候補を選ぶ（28.4）：外しても「戻す」に混ざらず、重複の順位は1位だけ", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const P = S.player;
+  const cand = P.candidateList.find(c => !c.district);
+  assert.ok(cand);
+  // 比例単独で載せて外すと、「外した候補」には残らない（選ぶ側に戻る）
+  Sim.campaign.addPr(S, "tokyo", cand.id, 2);
+  assert.ok(Sim.campaign.prListView(S, "tokyo", []).some(e => e.id === cand.id && e.kind === "single" && e.rank === 2), "比例単独で載る");
+  Sim.campaign.removePr(S, cand.id);
+  assert.ok(!(P.prExclude || []).includes(cand.id), "比例単独を外しても「外した候補」に残らない");
+  assert.ok(!Sim.campaign.prListView(S, "tokyo", []).some(e => e.id === cand.id), "外すと名簿から消える");
+  Sim.campaign.addPr(S, "tokyo", cand.id, 3);
+  assert.ok(Sim.campaign.prListView(S, "tokyo", []).some(e => e.id === cand.id && e.rank === 3), "選び直して載せられる");
+  // 重複立候補は順位を決められない。3位を指定しても1位になる
+  const dual = P.candidateList.find(c => !c.district && c.id !== cand.id);
+  const did = Sim.elections.buildDistricts(S).find(d => d.block === "tokyo" && !P.legislators.some(m => m.district === d.id) && !P.candidateList.some(c => c.district === d.id)).id;
+  assert.ok(Sim.campaign.place(S, dual.id, did));
+  Sim.campaign.addPr(S, "tokyo", dual.id, 3);
+  const fc = Sim.elections.forecastLower(S).res;
+  assert.ok(Sim.campaign.prListView(S, "tokyo", fc.districts).some(e => e.id === dual.id && e.kind === "dual" && e.rank === 1), "重複立候補は1位だけ");
+  // 重複を名簿から外すと「外した候補」に残り、選挙区から外すと印が消えて選ぶ側に戻る
+  Sim.campaign.removePr(S, dual.id);
+  assert.ok((P.prExclude || []).includes(dual.id), "重複を外すと「外した候補」に残る");
+  assert.ok(!Sim.campaign.prListView(S, "tokyo", fc.districts).some(e => e.id === dual.id), "重複を外すと名簿から消える");
+  assert.ok(Sim.campaign.unplace(S, dual.id));
+  assert.ok(!(P.prExclude || []).includes(dual.id), "選挙区から外すと「外した候補」の印が消える");
+  // 選挙区に立て直すと、名簿にも重複（1位）で戻る
+  Sim.campaign.place(S, dual.id, did);
+  Sim.campaign.removePr(S, dual.id);
+  assert.ok(Sim.campaign.unplace(S, dual.id));
+  assert.ok(Sim.campaign.place(S, dual.id, did));
+  assert.ok(Sim.campaign.prListView(S, "tokyo", Sim.elections.forecastLower(S).res.districts).some(e => e.id === dual.id && e.kind === "dual" && e.rank === 1), "立て直すと重複で名簿に戻る");
+  // 画面：重複の順位の選択肢は1位だけ。「戻す」は自動で入る人だけに出す
+  const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, "..");
+  const tabs = fs.readFileSync(path.join(root, "src", "ui", "tabs.js"), "utf8");
+  const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
+  assert.ok(tabs.includes('e.kind === "dual" ? [[1, "1位"]]'), "重複立候補の順位の選択肢は1位だけ");
+  assert.ok(tabs.includes("isAutoPr(c) && Sim.campaign.canPr"), "「外した候補を戻す」は自動で名簿に入る人だけ");
+  assert.ok(spec.includes("重複立候補の名簿順位は決められず、1位に固定する"), "仕様書28.4に重複の順位の決まりがある");
+  assert.ok(spec.includes("比例単独の候補者を外したときは「比例単独で載せる候補を選ぶ」に戻す"), "仕様書28.4に外した候補の決まりがある");
+});

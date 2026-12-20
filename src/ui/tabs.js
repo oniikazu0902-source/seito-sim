@@ -344,11 +344,16 @@
       const win = e.wonDistrict ? `<span class="fx">選挙区で当選の見込み</span>` : k++ < seats ? `<span class="fx up">当選圏</span>` : `<span class="fx">次点以下</span>`;
       const kind = e.kind === "dual" ? `重複（${esc(e.district)}${e.ratio !== null ? `・惜敗率${Math.round(e.ratio * 100)}%` : ""}）` : e.kind === "incumbent" ? "単独（現職）" : "単独";
       const lp = Sim.campaign.personById(s, e.id), prLocked = !!Sim.campaign.locksOf(lp).pr;
-      return `<tr><td>${csel(`data-in="prRank" data-id="${e.id}" data-b="${bid}" aria-label="${esc(e.name)}の順位"`, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [n, n + "位"]), e.rank)}</td><td>${esc(e.name)}${seatBadge(lp)}</td><td>${e.popularity}</td><td>${kind}${e.auto ? `<small class="mut">（自動）</small>` : ""}</td><td>${win}</td><td>${lockBtn(lp, "pr", bid, `比例（${blockName(bid)}）`)}${prLocked ? "" : `<button class="btn ghost" data-act="prRemove" data-id="${e.id}">外す</button>`}</td></tr>`;
+      // 重複立候補の順位は決められない（同じ1位で、惜敗率の高い順）。選択肢は1位だけにする
+      const rankOpts = e.kind === "dual" ? [[1, "1位"]] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [n, n + "位"]);
+      return `<tr><td>${csel(`data-in="prRank" data-id="${e.id}" data-b="${bid}" aria-label="${esc(e.name)}の順位"`, rankOpts, e.rank)}</td><td>${esc(e.name)}${seatBadge(lp)}</td><td>${e.popularity}</td><td>${kind}${e.auto ? `<small class="mut">（自動）</small>` : ""}</td><td>${win}</td><td>${lockBtn(lp, "pr", bid, `比例（${blockName(bid)}）`)}${prLocked ? "" : `<button class="btn ghost" data-act="prRemove" data-id="${e.id}">外す</button>`}</td></tr>`;
     }).join("");
     const inList = new Set(Object.values(P.prList).flat().map(e => e.id));
-    const addable = [...P.candidateList, ...P.legislators.filter(m => m.house === "lower")].filter(c => !c.district && !c.upperDistrict && !c.upperPr && !inList.has(c.id) && !(P.prExclude || []).includes(c.id) && Sim.campaign.canPr(s, c, bid));
-    const excluded = (P.prExclude || []).map(id => Sim.campaign.personById(s, id)).filter(c => c && Sim.campaign.canPr(s, c, bid));
+    // 「外した候補」は、自動で名簿に入る人（重複立候補と比例現職）を外したときだけ。
+    // 比例単独の候補者は、外しても「比例単独で載せる候補を選ぶ」に出す（古い保存データで
+    // 「外した候補」に混ざっている分も、こちらに出す）
+    const addable = [...P.candidateList, ...P.legislators.filter(m => m.house === "lower")].filter(c => !c.district && !c.upperDistrict && !c.upperPr && !inList.has(c.id) && (!Sim.campaign.isAutoPr(c) || !(P.prExclude || []).includes(c.id)) && Sim.campaign.canPr(s, c, bid));
+    const excluded = (P.prExclude || []).map(id => Sim.campaign.personById(s, id)).filter(c => c && Sim.campaign.isAutoPr(c) && Sim.campaign.canPr(s, c, bid));
     return `<div class="sec"><div class="sec-h"><h2>比例名簿（${esc(b?.name || "")}）</h2><span class="meta">予想 ${seats}議席・名簿の人気で得票+${(Sim.campaign.prPopularityBonus(view) * 100).toFixed(1)}%</span></div>
       <p class="note">順位の数字が小さいほど先に当選する。同じ順位の重複立候補者は、選挙区の惜敗率が高い順。選挙区で当選した人は比例の枠を使わない。このブロックの選挙区に立てた候補は、自動で重複（1位）として載る。名簿の人数が獲得議席より少ないと、足りない分は他党に回る。人気50を超える候補が名簿にいると、このブロックの比例得票が増える（人気の高い順に、2人目以降は効きが小さくなる）。</p>
       ${rows ? `<div class="tscroll"><table class="ptable wide"><thead><tr><th>順位</th><th>候補</th><th>人気</th><th>種類</th><th>見込み</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">名簿は空。</p>`}
