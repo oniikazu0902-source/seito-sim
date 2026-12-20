@@ -2552,5 +2552,59 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
-  assert.ok(index.includes('"v3.0.0"'), "バージョン表示はv3.0.0");
+  assert.ok(index.includes('"v3.1.0"'), "バージョン表示はv3.1.0");
+});
+ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
+  const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
+  const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
+  assert.ok(spec.includes("国政報告会は議員が地元で国会の活動を報告する行動") && spec.includes("座談会は少人数で話を聞く行動"), "仕様書に2つの行動がある");
+  const game = fs.readFileSync(path.join(root, "src", "ui", "game.js"), "utf8");
+  assert.ok(game.includes("meetingPreview"), "画面に議席数での見込みが出る");
+  for (const id of ["reportMeeting", "zadankai"]) {
+    const a = Sim.actions.byId(id);
+    assert.ok(a && a.cat === "voice" && (a.ap ?? 1) === 1, `${id} は発信の行動枠1`);
+    assert.ok(Sim.actions.FX[id].length >= 4, `${id} の効果の見込みが出る`);
+  }
+  assert.strictEqual(Sim.actions.byId("zadankai").cost(), 50, "座談会は安い");
+  // 議員がいなければ国政報告会は行えない
+  { const S = Sim.state.newGame("center", { seed: 1 }); S.player.legislators = []; S.player.funds = 100000; S.ap = 9;
+    assert.ok(!Sim.actions.execute(S, "reportMeeting").ok, "議員がいないと国政報告会は行えない"); }
+  // 議席が多いほど効く（見込み）
+  const pvAt = seats => { const S = Sim.state.newGame("center", { seed: 1 });
+    S.parties.player.lower = seats; S.parties.player.upperA = 0; S.parties.player.upperB = 0;
+    return Sim.actions.meetingPreview(S); };
+  assert.ok(pvAt(64).scale > pvAt(16).scale && pvAt(16).scale > pvAt(4).scale, "議席が多いほど倍率が大きい");
+  assert.ok(pvAt(400).support[1] <= .12, "議席が多くても支持率の伸びは0.12を超えない");
+  // 実測：支持率・信頼・地盤・基盤・年代への届き方
+  const measure = id => { let sup = 0, trust = 0, ground = 0, base = 0, seg = 0; const N = 200;
+    for (let seed = 1; seed <= N; seed++) { const S = Sim.state.newGame("center", { seed });
+      S.player.funds = 1000000; S.ap = 99;
+      const b = { sup: S.parties.player.support, trust: S.player.trust,
+        ground: Object.values(S.player.prefBase || {}).reduce((x, y) => x + y, 0),
+        base: Sim.supporters.held(S).reduce((x, y) => x + y.value, 0),
+        seg: S.segments.reduce((x, g) => x + (S.player.segBonus[g.name] || 0), 0) };
+      assert.ok(Sim.actions.execute(S, id).ok, `${id} が行える`);
+      sup += S.parties.player.support - b.sup; trust += S.player.trust - b.trust;
+      ground += Object.values(S.player.prefBase || {}).reduce((x, y) => x + y, 0) - b.ground;
+      base += Sim.supporters.held(S).reduce((x, y) => x + y.value, 0) - b.base;
+      seg += S.segments.reduce((x, g) => x + (S.player.segBonus[g.name] || 0), 0) - b.seg; }
+    return { sup: sup / N, trust: trust / N, ground: ground / N, base: base / N, seg: seg / N }; };
+  const rep = measure("reportMeeting"), zad = measure("zadankai"), speech = measure("speech"), sns = measure("sns");
+  assert.ok(rep.ground > 1 && rep.trust > 1, `国政報告会は地盤と信頼に効く ground=${rep.ground.toFixed(2)} trust=${rep.trust.toFixed(2)}`);
+  assert.ok(zad.trust > 2 && zad.base > 1 && zad.seg > 2, `座談会は信頼と基盤と年代に効く trust=${zad.trust.toFixed(2)} base=${zad.base.toFixed(2)} seg=${zad.seg.toFixed(2)}`);
+  assert.ok(rep.sup < speech.sup && zad.sup < speech.sup && rep.sup < sns.sup && zad.sup < sns.sup,
+    `支持率の伸びは街頭・SNSを超えない rep=${rep.sup.toFixed(3)} zad=${zad.sup.toFixed(3)} speech=${speech.sup.toFixed(3)} sns=${sns.sup.toFixed(3)}`);
+  // くり返しの逓減が地盤と年代への届き方にも掛かる
+  { const S = Sim.state.newGame("center", { seed: 3 }); S.player.funds = 1000000; S.ap = 99;
+    const g0 = Object.values(S.player.prefBase).reduce((x, y) => x + y, 0);
+    Sim.actions.execute(S, "reportMeeting");
+    const g1 = Object.values(S.player.prefBase).reduce((x, y) => x + y, 0) - g0;
+    Sim.actions.execute(S, "reportMeeting");
+    const g2 = Object.values(S.player.prefBase).reduce((x, y) => x + y, 0) - g0 - g1;
+    assert.ok(g2 < g1 && Math.abs(g2 / g1 - .8) < .01, `国政報告会の地盤は2回目で0.8倍 ${g1.toFixed(2)}->${g2.toFixed(2)}`); }
+  { const S = Sim.state.newGame("center", { seed: 3 }); S.player.funds = 1000000; S.ap = 99;
+    const segOf = () => S.segments.reduce((x, g) => x + (S.player.segBonus[g.name] || 0), 0);
+    const s0 = segOf(); Sim.actions.execute(S, "zadankai"); const s1 = segOf() - s0;
+    Sim.actions.execute(S, "zadankai"); const s2 = segOf() - s0 - s1;
+    assert.ok(s2 < s1, `座談会の年代への届き方はくり返しで細る ${s1.toFixed(2)}->${s2.toFixed(2)}`); }
 });

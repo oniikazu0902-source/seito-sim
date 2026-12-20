@@ -187,6 +187,11 @@
     if (a.id === "branch") { const cur = Sim.partyFinance.branchTier(s), nx = Sim.partyFinance.branchTier(s, 1); rows[2] = ["毎月の支出", `−${money(nx.cost * (P.branches + 1) - cur.cost * P.branches)}円（${nx.name}：1支部${nx.cost}万円）`]; }
     if (a.id === "branch" || a.id === "tour") { const cur = Sim.partyFinance.branchTier(s); now.支部 = `${P.branches}/47・${cur.name}（党員${fmt(cur.per)}人/支部、1支部${cur.cost}万円/月）`; }
     if (a.id === "fund") { const n = (P.actionHistory.fund || []).filter(t => s.t - t < 3).length; const m = me.support * Data.TUNING.FUNDRAISE_SUPPORT + P.trust * Data.TUNING.FUNDRAISE_TRUST, k = Math.pow(.6, n), fl = Data.TUNING.FUNDRAISE_MIN; rows[0] = ["資金", `+${money(Math.max(fl, m * .7) * k)}〜${money(Math.max(fl, m * 1.3) * k)}円`]; }
+    if (a.id === "reportMeeting") { const pv = Sim.actions.meetingPreview(s);
+      rows[0] = [`議員の地元の県の地盤（${pv.prefs.length}県）`, `+${pv.ground.toFixed(1)}`];
+      rows[1] = ["信頼", `+${pv.trust[0].toFixed(1)}〜${pv.trust[1].toFixed(1)}（議席${pv.seats}）`];
+      rows[2] = [W, `+${pv.members[0]}〜${pv.members[1]}人`];
+      rows[3] = ["支持率", `+${pv.support[0].toFixed(2)}〜${pv.support[1].toFixed(2)}`]; }
     const body = rows.map(([l, v]) => `<div class="row"><span>${esc(l)}${now[l] !== undefined ? `<small class="mut">（いま ${now[l]}）</small>` : ""}</span><span class="${v[0] === "+" ? "up" : v[0] === "−" ? "down" : ""}">${esc(v)}</span></div>`).join("");
     const notes = [];
     if (rf < 1) notes.push(`3か月以内に同じ行動をしたため、効果は×${rf}になる（18.2）。`);

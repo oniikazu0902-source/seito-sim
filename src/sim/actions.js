@@ -19,6 +19,26 @@
       bases: Sim.supporters.held(S).map(b => ({ id: b.id, name: Sim.supporters.defOf(b.id).name, delta: 4 * Sim.votes.directionEval(Sim.supporters.defOf(b.id).v, lever, dir) })) };
   }
 
+  // 国政報告会の効き。議席が多いほど開ける会場と集まる人が増えるが、平方根で細らせる
+  // （議席4で0.5、16で1、64以上で1.6）。地盤は議員の地元の県に分けて入る
+  const reportScale = S => clamp(Math.sqrt(Math.max(1, Sim.state.mpCount(me(S)))) / 4, .35, 1.6);
+  const reportPrefs = S => [...new Set(P(S).legislators.map(m => {
+    const d = Data.districts.find(x => x.id === (m.district || m.upperDistrict));
+    return m.home || d?.pref || (d?.prefs || [])[0];
+  }).filter(Boolean))];
+  // 画面で選ぶ前に出す見込み（逓減とくり返しの倍率を掛ける前）
+  // execute は実行前に履歴へ今月を入れるため、地盤と年代への上乗せは今月を除いて数える
+  const repeatBefore = (S, id) => { const hist = P(S).actionHistory[id] || [];
+    const n = hist.slice(0, -1).filter(t => S.t - t < 3).length; // 末尾は今の実行分
+    return n === 0 ? 1 : n === 1 ? Data.TUNING.REPEAT_2ND : Data.TUNING.REPEAT_3RD; };
+  function meetingPreview(S) {
+    const k = reportScale(S), prefs = reportPrefs(S);
+    return { seats: Sim.state.mpCount(me(S)), scale: k, prefs,
+      ground: prefs.length ? clamp(6 * k / Math.sqrt(prefs.length), .8, 4) : 0,
+      support: [.02 * k, .07 * k], trust: [1.5 * (.7 + .3 * k), 3 * (.7 + .3 * k)],
+      members: [Math.round(120 * k), Math.round(320 * k)] };
+  }
+
   // 6章の行動。cost は万円。ap は行動枠。cat は画面の分類。run は結果の文字列を返さず、S.log に記録する
   const LIST = [
     // 組織
@@ -82,6 +102,23 @@
       run: S => { const pf = Sim.stronghold.suggestPref(S); if (pf) Sim.stronghold.addBranch(S, pf); Sim.supporters.gainHeld(S, "elderLocal", 4); Sim.supporters.gainHeld(S, "localOrg", 4); me(S).support += R(S, .10, .24); P(S).members += Math.round(R(S, 200, 520)); } },
     { id: "rally", cat: "voice", name: "大規模集会", desc: "支持者を動員し、勢いを見せる。", cost: () => 3000, style: 85,
       run: S => { P(S).attention += 15; Sim.supporters.gainHeld(S, "youthNet", 7); me(S).support += R(S, .14, .38); P(S).trust += R(S, -3, 1); } },
+    // 議員が地元で国会の活動を報告する。注目より地盤・信頼・党員に効き、議席があるほど効く
+    { id: "reportMeeting", cat: "voice", name: "国政報告会", desc: "議員が地元で国会の活動を報告する。議員の地元の県の地盤が育ち、信頼と党員が増える。議席が多いほど効く。", cost: () => 300, style: 15,
+      avail: S => !P(S).legislators.length ? "議員がいない" : null,
+      run: S => { const pv = meetingPreview(S), rf = repeatBefore(S, "reportMeeting");
+        const p = Sim.stronghold.ensure(S);
+        for (const pref of pv.prefs) p.prefBase[pref] = clamp((p.prefBase[pref] || 0) + pv.ground * rf, 0, 100);
+        Sim.cache.touch(S);
+        P(S).attention += 2; P(S).trust += R(S, pv.trust[0], pv.trust[1]);
+        me(S).support += R(S, pv.support[0], pv.support[1]);
+        P(S).members += Math.round(R(S, pv.members[0], pv.members[1])); } },
+    // 少人数で話を聞く。費用は安く、信頼と基盤・年代への届き方に効く。支持率の伸びは小さい
+    { id: "zadankai", cat: "voice", name: "座談会", desc: "少人数で集まって話を聞く。信頼が上がり、持つ基盤との関係と年代への届き方が少し良くなる。", cost: () => 50, style: 20,
+      run: S => { const rf = repeatBefore(S, "zadankai");
+        P(S).attention += 1; P(S).trust += R(S, 2, 4);
+        for (const b of Sim.supporters.held(S)) Sim.supporters.gain(S, b.id, 3);
+        for (const seg of S.segments) P(S).segBonus[seg.name] = clamp((P(S).segBonus[seg.name] || 0) + .7 * rf, -15, 15);
+        me(S).support += R(S, .01, .04); P(S).members += Math.round(R(S, 30, 90)); } },
     { id: "reviseManifesto", cat: "voice", name: "公約を修正する", desc: "党大会で公約の5軸を自分で調整する。画面には今の党の位置と支持層の位置が出る。大きく変えるほど信頼が下がる。12か月に1回。", cost: () => 500, screen: "manifesto",
       avail: S => P(S).manifestoAt != null && S.t - P(S).manifestoAt < 12 ? "12か月に1回まで" : null,
       run: (S, a) => { if (!Array.isArray(a.axes) || a.axes.length !== 5) { S.log.push({ type: "fail", reason: "公約の位置を決めていない" }); return; }
@@ -191,6 +228,8 @@
     sns: [["注目", "+12"], ["若年ネット基盤", "+5前後（持つ場合）"], ["支持率", "+0.10〜0.34"], ["信頼", "±2"]],
     tour: [["支部", "+1"], ["高齢・地域基盤", "+4前後（持つ場合）"], ["地域の団体基盤", "+4前後（持つ場合）"], ["支持率", "+0.10〜0.24"], ["党員", "+200〜520人"]],
     rally: [["注目", "+15"], ["若年ネット基盤", "+7前後（持つ場合）"], ["支持率", "+0.14〜0.38"], ["信頼", "−3〜+1"]],
+    reportMeeting: [["議員の地元の県の地盤", "+0.8〜4（議席数による）"], ["信頼", "+1.3〜3.5（議席数による）"], ["党員", "+42〜512人（議席数による）"], ["支持率", "+0.01〜0.11（議席数による）"], ["注目", "+2"]],
+    zadankai: [["信頼", "+2〜4"], ["持つ基盤", "+3前後（路線との近さによる）"], ["年代への届き方", "+0.7（毎月0.9倍に細る）"], ["支持率", "+0.01〜0.04"], ["党員", "+30〜90人"], ["注目", "+1"]],
     reviseManifesto: [["公約のぶれ", "−半分"],["信頼", "−（変えた幅による、最大8）"]],
     policy: [["支持層", "±（選んだ政策との距離による）"], ["基盤", "±（選んだ政策との距離による）"], ["支持率", "+0〜0.35（選んだ政策との距離による）"], ["選んだ政策の注目度", "+0.10"]],
     appeal: [["選んだ政策の注目度", "+0.15"], ["注目", "+6"], ["支持率", "+0.02〜0.08"]],
@@ -305,6 +344,6 @@
     p.members = Math.max(0, Math.round(p.members)); p.branches = clamp(Math.round(p.branches), 0, 47 * Sim.stronghold.PREF_CAP_BRANCH);
     me(S).support = clamp(me(S).support, .2, 60);
   }
-  Sim.actions = { LIST, FX, repeatFactor, supportGainFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth, policyPreview };
+  Sim.actions = { LIST, FX, repeatFactor, supportGainFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth, policyPreview, meetingPreview };
   void ym;
 })();
