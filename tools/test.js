@@ -2232,7 +2232,13 @@ ok("ボタンを押しても元のボタンがずれない（23章）：位置�
   // 場所の確保：選挙区の詳細欄、重点地域の札、鍵マークと「外す」、連立交渉の見込み、区選びの印
   assert.ok(tabs.includes('class="info district-sel"') && tabs.includes("選挙区のマスを選ぶと"), "選挙区の詳細欄は選んでいないときも場所を確保する");
   assert.ok(css.includes(".district-sel{min-height:") && css.includes(".focus-top .chips{min-height:"), "詳細欄と重点の札の高さを確保する");
-  assert.ok(tabs.includes("lockSlot") && tabs.includes("btnSlot"), "鍵マークと「外す」は場所だけ確保する");
+  assert.ok(tabs.includes("lockSlot"), "行の途中に出る鍵マークは場所だけ確保する");
+  // 「外す」は列幅の固定ではなく位置で解決する：行の右端（最終列）に置き、場所確保の部品は使わない
+  assert.ok(!tabs.includes("btnSlot") && !css.includes(".btn-slot"), "「外す」の場所確保（btnSlot）は使わない");
+  assert.ok(tabs.includes('<td>${prLocked ? "" : `<button class="btn ghost" data-act="prRemove"'), "比例名簿の「外す」は鍵と分けて最終列に置く");
+  assert.ok(tabs.includes('<th>比例ブロック</th><th></th>') && tabs.includes('<td>${c.district && !Sim.campaign.locksOf(c).district ? `<button class="btn ghost" data-act="unplace"'), "候補者表の「外す」は最終列に置く");
+  assert.ok(tabs.includes("return add + out.join(\"\")"), "擁立状況では＋候補を立てるを先に置き、「外す」は末尾にする");
+  assert.ok(spec.includes("行の右端（表では最終列）に置き"), "仕様書に「外す」の位置の決まりがある");
   assert.ok(sheets.includes('class="talk-ev"') && css.includes(".talk-ev{display:block;min-height:"), "連立交渉の受け入れ見込みの行を確保する");
   assert.ok(sheets.includes('<span class="pact-tags">${tags}</span>') && css.includes(".pact-tags{flex-basis:100%;min-height:"), "区選びの印の行を確保する");
   assert.ok(spec.includes("押した元のボタン自体がずれる形にしない"), "仕様書23章に決まりがある");

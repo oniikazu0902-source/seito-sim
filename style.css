@@ -774,7 +774,7 @@ details.dres summary{cursor:pointer}
 /* 23章 押したボタンがずれないための場所の確保 */
 .district-sel{min-height:210px}
 .focus-top .chips{min-height:58px;align-content:flex-start}
-.lock-slot,.btn-slot{visibility:hidden}
+.lock-slot{visibility:hidden}
 .talk-ev{display:block;min-height:1.5em}
 .field-slot{visibility:hidden}
 .start-stats .near b{min-height:2.8em}
