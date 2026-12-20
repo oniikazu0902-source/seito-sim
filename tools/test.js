@@ -2187,3 +2187,32 @@ ok("比例単独の候補を選ぶ（28.4）：外しても「戻す」に混ざ
   assert.ok(spec.includes("重複立候補の名簿順位は決められず、1位に固定する"), "仕様書28.4に重複の順位の決まりがある");
   assert.ok(spec.includes("比例単独の候補者を外したときは「比例単独で載せる候補を選ぶ」に戻す"), "仕様書28.4に外した候補の決まりがある");
 });
+ok("選挙方式を変えると見込みが変わる（12.2、23.6b）：元のままにならない", () => {
+  const S = Sim.state.newGame("center", { seed: 3, difficulty: "hard" });
+  const before = Sim.elections.forecastLower(S);
+  // 制度を直接変えても（版を進めなくても）見込みは作り直される
+  S.lowerSystem.prSeats = 300; S.lowerSystem.smdSeats = 165;
+  const after = Sim.elections.forecastLower(S);
+  assert.notDeepStrictEqual(after.seats, before.seats, "制度を変えたら見込みが変わる");
+  S.lowerSystem.prSeats = 176; S.lowerSystem.smdSeats = 289;
+  // 成立した場合の見込み（プレビュー）は元の状態を変えず、方式ごとに変わる
+  for (const key of ["pr", "mid", "renyo", "heiyo", "unified", "sainte", "nationwide"]) {
+    const pv = Sim.systems.preview(S, key);
+    assert.ok(pv.applied, `${key} は適用できる`);
+    assert.ok(pv.lower.after.ruling !== pv.lower.before.ruling || pv.lower.after.opp !== pv.lower.before.opp || pv.lower.after.player !== pv.lower.before.player,
+      `${key} で衆院の見込みが変わる（与党${pv.lower.before.ruling}→${pv.lower.after.ruling}）`);
+  }
+  const pvU = Sim.systems.preview(S, "upperPRonly");
+  assert.ok(pvU.upper.after !== pvU.upper.before, "参院の制度でも見込みが変わる");
+  assert.strictEqual(S.lowerSystem.linkage, "parallel", "プレビューで元の制度は変わらない");
+  assert.strictEqual(S.lowerSystem.unifiedList, false, "プレビューで統一名簿は有効にならない");
+  // 統一名簿そのものも配分に効く（近い党の得票を合わせて配る）
+  Sim.systems.apply(S, "unified", null);
+  const uni = Sim.elections.forecastLower(S);
+  assert.notDeepStrictEqual(uni.seats, before.seats, "統一名簿で配分が変わる");
+  const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, "..");
+  const sheets = fs.readFileSync(path.join(root, "src", "ui", "sheets.js"), "utf8");
+  const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
+  assert.ok(sheets.includes("成立した場合の見込み") && sheets.includes("Sim.systems.preview"), "選挙制度の法案画面に成立した場合の見込みが出る");
+  assert.ok(spec.includes("選挙制度を変えたら、見込みは新しい制度で計算し直す"), "仕様書に見込みの決まりがある");
+});

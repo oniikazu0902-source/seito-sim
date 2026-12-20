@@ -125,7 +125,14 @@
     const seq0 = s.seq.bill; const b = Sim.bills.makeSystemBill(s, "player", f.key); s.seq.bill = seq0;
     const rows = rivalsAlive().map(id => { const sc = Sim.votes.score(s, s.parties[id], b); const ev = Sim.deals.evaluate(s, id, { type: "cosponsor", bill: b }); return `<tr><td>${esc(sn(s, id))}</td><td>${s.parties[id].lower}</td><td>${(Data.systemBills[f.key].house === "upper" ? s.parties[id].upperStance : s.parties[id].stance).toFixed(2)}</td><td>${sc.toFixed(2)} ${att(sc)}</td><td><label><input type="checkbox" data-f="inv" value="${id}" ${f.inv.includes(id) ? "checked" : ""}> 誘う（${Sim.deals.chanceText(ev)}）</label></td></tr>`; }).join("");
     const lo = Sim.votes.tally(s, { ...b, playerVote: "yes" }, "lower", { dry: true });
-    const body = `${gtabs}<div class="optlist">${list}</div><div class="info"><b class="k">票読み（衆院）</b>賛成${lo.yes}・反対${lo.no}・保留${lo.abstain}。制度観（0に近いほど比例重視）と議席の取り方で賛否が決まる（4.3）。</div>
+    // 成立した場合の選挙の見込みを、いまの制度の見込みと並べて出す（選ぶたびに計算し直す）
+    const pv = Sim.systems.preview(s, f.key), house = Data.systemBills[f.key].house;
+    const sg = n => (n > 0 ? "+" : "") + n;
+    const fcText = !pv.applied ? "後から決めた配分方式を優先するため、この法案が成立しても方式は変わらない。"
+      : house === "upper" ? `参院選の自党の見込み ${pv.upper.before}議席 → ${pv.upper.after}議席（${sg(pv.upper.after - pv.upper.before)}）。`
+      : house === "lower" ? `衆院選の自党の見込み ${pv.lower.before.player}議席（選挙区${pv.lower.before.smd}・比例${pv.lower.before.pr}）→ ${pv.lower.after.player}議席（選挙区${pv.lower.after.smd}・比例${pv.lower.after.pr}、${sg(pv.lower.after.player - pv.lower.before.player)}）。与党（自党を除く）${pv.lower.before.ruling}→${pv.lower.after.ruling}、野党第一党の陣営 ${pv.lower.before.opp}→${pv.lower.after.opp}。`
+      : "選挙の議席の見込みは変わらない（国会のルールの変更）。";
+    const body = `${gtabs}<div class="optlist">${list}</div><div class="info"><b class="k">成立した場合の見込み</b>${esc(fcText)}</div><div class="info"><b class="k">票読み（衆院）</b>賛成${lo.yes}・反対${lo.no}・保留${lo.abstain}。制度観（0に近いほど比例重視）と議席の取り方で賛否が決まる（4.3）。</div>
      <table class="ptable"><thead><tr><th>党</th><th>衆</th><th>制度観</th><th>判定値</th><th>連名</th></tr></thead><tbody>${rows}</tbody></table>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("systemBill"));
     return shell("選挙制度の法案を出す", body, `<button class="btn primary" data-act="sysGo" ${why ? "disabled" : ""}>提出する</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);

@@ -278,6 +278,42 @@
     for (let k = byRem.length - 1; diff < 0; k = (k - 1 + byRem.length) % byRem.length) { if (out[byRem[k]] > 0) { out[byRem[k]]--; diff++; } }
     return out;
   }
+  // 12.2 比例統一名簿：路線の近い党（一致度0.90以上）は名簿をひとつにまとめ、
+  // 得票を合わせて配分してから、組の中で得票に応じて分ける。
+  // 統一名簿でなければ通常の配分そのまま。名簿の人数の上限（caps）と
+  // 連用制の数え始め（start）は、組の合計で効かせる。
+  function allocatePr(S, ids, votes, seats, method, start = null, caps = null) {
+    if (!S.lowerSystem.unifiedList) return allocate(votes, seats, method, start, caps);
+    const parent = ids.map((_, i) => i);
+    const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+    const pairs = [];
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++)
+      if (votes[i] > 0 && votes[j] > 0) pairs.push([A2(S.parties[ids[i]].axes, S.parties[ids[j]].axes), i, j]);
+    pairs.sort((a, b) => b[0] - a[0]);
+    const size = ids.map(() => 1);
+    for (const [a2, i, j] of pairs) {
+      if (a2 < .90) break;
+      const ri = find(i), rj = find(j);
+      if (ri === rj || size[ri] + size[rj] > 3) continue; // 組は3党まで
+      parent[rj] = ri; size[ri] += size[rj];
+    }
+    const groups = new Map();
+    ids.forEach((_, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); });
+    const gl = [...groups.values()];
+    if (gl.every(g => g.length === 1)) return allocate(votes, seats, method, start, caps);
+    const gVotes = gl.map(g => sum(g.map(i => votes[i])));
+    const gStart = start ? gl.map(g => sum(g.map(i => start[i]))) : null;
+    const gCaps = caps ? gl.map(g => sum(g.map(i => caps[i]))) : null;
+    const gAlloc = allocate(gVotes, seats, method, gStart, gCaps);
+    const out = votes.map(() => 0);
+    gl.forEach((g, gi) => {
+      if (g.length === 1) { out[g[0]] = gAlloc[gi]; return; }
+      const inner = allocate(g.map(i => votes[i]), gAlloc[gi], method,
+        start ? g.map(i => start[i]) : null, caps ? g.map(i => caps[i]) : null);
+      g.forEach((i, k) => out[i] = inner[k]);
+    });
+    return out;
+  }
   // 12.2 阻止条項：全国の比例の得票が threshold% に届かない党の票を0にする
   function applyThreshold(S, ids, votesOf) {
     const th = S.lowerSystem.threshold || 0; if (!th) return () => true;
@@ -374,8 +410,8 @@
         return dual + Math.ceil(seats * share * .6) + 1;
       };
       const caps = ids.map((id, i) => i === pi ? cap : rivalCap(id, i));
-      const alloc = allocate(pv, seats, S.lowerSystem.allocation, start, caps);
-      const free = allocate(pv, seats, S.lowerSystem.allocation, start);
+      const alloc = allocatePr(S, ids, pv, seats, S.lowerSystem.allocation, start, caps);
+      const free = allocatePr(S, ids, pv, seats, S.lowerSystem.allocation, start);
       const listShort = pi >= 0 ? Math.max(0, free[pi] - alloc[pi]) : 0;
       const shortBy = {}; ids.forEach((id, i) => { if (free[i] > alloc[i]) shortBy[id] = free[i] - alloc[i]; });
       const elected = { player: pi >= 0 && alloc[pi] > 0 ? Sim.campaign.prWinners(S, bk, res.districts, alloc[pi], fillUsed) : [] };

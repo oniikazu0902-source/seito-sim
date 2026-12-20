@@ -136,5 +136,17 @@
     if (S.bills.some(b => b.systemKey === key)) return "同じ法案が審議中";
     return null;
   }
-  Sim.systems = { apply, lockReason, quota, allocHouse, stampAllocation };
+  // 成立した場合の見込み。状態を複製して制度だけを変え、衆参の見込みを比べる。
+  // 元の状態は変えない（選挙方式を選ぶ画面で、予測が元のままに見えないようにする）。
+  function preview(S, key) {
+    const before = { lower: Sim.elections.forecastLower(S), upper: Sim.elections.forecastUpper(S) };
+    const C = JSON.parse(JSON.stringify(S));
+    const applied = apply(C, key, null);
+    const after = { lower: Sim.elections.forecastLower(C), upper: Sim.elections.forecastUpper(C) };
+    const seatsOf = f => ({ player: f.seats.player || 0, smd: f.smd, pr: f.pr, first: f.firstParty, firstSeats: f.seats[f.firstParty] || 0, ruling: f.ruling, opp: f.opp });
+    return { applied,
+      lower: { before: seatsOf(before.lower), after: seatsOf(after.lower) },
+      upper: { before: before.upper.seats, after: after.upper.seats } };
+  }
+  Sim.systems = { apply, lockReason, quota, allocHouse, stampAllocation, preview };
 })();
