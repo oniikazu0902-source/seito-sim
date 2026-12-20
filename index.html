@@ -9,15 +9,25 @@
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#1d1b17">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2c2822">
+<meta name="theme-color" id="themeColor" content="#1d1b17">
 <meta name="color-scheme" content="light dark">
+<style>html{background:#efe9dc}html[data-theme="dark"]{background:#171512}</style>
+<script>
+  // ダークモード（23章）：トグルで選んだ設定を先に読み、なければ端末の設定に追従する。
+  // 画面を描く前に決めるので、開いた直後に明暗が入れ替わらない
+  try {
+    const saved = localStorage.getItem("seito-sim-theme");
+    const theme = saved === "dark" || saved === "light" ? saved : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = theme;
+    document.getElementById("themeColor").content = theme === "dark" ? "#2c2822" : "#1d1b17";
+  } catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
 <meta name="apple-mobile-web-app-title" content="政党シム">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <script>
   // 版（仕様 25.8b）。変更のたびにここだけを上げる。画面右上の表示と、読み込むファイルのURLに使う
-  window.APP_VERSION = "v2.22.2";
+  window.APP_VERSION = "v2.23.0";
   // URLに版を付けて、ブラウザが古いファイルを使い続けないようにする
   document.write('<link rel="stylesheet" href="style.css?' + APP_VERSION + '">');
   document.write('<script src="src/manifest.js?' + APP_VERSION + '"><\/script>');

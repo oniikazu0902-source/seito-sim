@@ -1,7 +1,7 @@
 "use strict";
 // 23.1 結党画面
 (() => {
-  const { esc, V, H } = UI.c;
+  const { esc, V, H, themeToggle } = UI.c;
   const GROUPS = [{ title: "既成政党の流れ", keys: ["minsha", "center", "conservative", "progressive"] }, { title: "新興政党の型", keys: ["tisza", "reform", "afd", "africa", "independent"] }];
   const LINE = { minsha: "労組と組織票を軸に、堅実に積む", center: "どの層にも少しずつ届く", conservative: "業界団体と高齢・地域を基盤にする", progressive: "若年・子育て層に強い", tisza: "SNSと地方行脚で無党派をつかむ", reform: "支持は伸びやすいが、信頼が低い", afd: "支部とネットで伸ばす。反発も強い", africa: "集会で若者を動員する", independent: "組織に頼らない。信頼が高い" };
   function init(type = "minsha") {
@@ -24,7 +24,7 @@
     const f = V.form, custom = f.type === "custom", sv = UI.c.loadSave();
     const btn = k => `<button class="type" data-act="pickType" data-k="${k}" aria-pressed="${f.type === k}"><b>${esc(Data.presets[k].name)}</b><span>${esc(LINE[k])}</span></button>`;
     return `<main class="setup">
-    <header class="setup-head"><div class="vert" aria-hidden="true">結党</div><div><h1>党を立ち上げる</h1><p>2026年12月。既存の政党を離れた議員と新党を結成するか、議席0から始めるかを選ぶ。</p></div></header>
+    <header class="setup-head"><div class="vert" aria-hidden="true">結党</div><div><h1>党を立ち上げる</h1><p>2026年12月。既存の政党を離れた議員と新党を結成するか、議席0から始めるかを選ぶ。</p></div>${themeToggle()}</header>
     ${sv?.legacy ? `<div class="resume"><div>以前の版の保存データは読み込めません。新しく始めてください。</div></div>` : sv ? `<div class="resume"><div><small class="mut">前回の続き</small><br><b>${esc(sv.S.parties.player.name)}</b>　${Sim.util.dateText(sv.S.t)}　支持率${sv.S.parties.player.support.toFixed(1)}%</div><button class="btn" data-act="resume">続きから遊ぶ</button></div>` : ""}
     <div class="rules"><div><b>2<small>回</small></b><span>月に動ける回数（首相と選挙の前の月は3回）</span></div><div><b>毎年</b><span>12月に年次決算。2037年12月に総決算。その後も続けられる</span></div><div><b>連立</b><span>政権に入れるかは、選挙のあとの連立交渉で決まる</span></div></div>
     <div class="setup-body">

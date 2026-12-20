@@ -1,12 +1,12 @@
 "use strict";
 // 選挙速報と、詳しい結果（23.15）
 (() => {
-  const { esc, fmt, V, H, col, sn, csel } = UI.c;
+  const { esc, fmt, V, H, col, sn, csel, themeToggle } = UI.c;
   const S = () => UI.c.S;
   const NAME = { lower: "衆院選", upper: "参院選", local: "統一地方選", bye: "補欠選挙" };
   function html() {
     const s = S(), E = V.elec, r = E.list[E.idx];
-    const head = `<div class="ev-banner"><span class="live">開票速報</span><h1>${NAME[r.kind] || "選挙"}</h1><span class="date">${Sim.util.dateText(r.t)}</span></div>`;
+    const head = `<div class="ev-banner"><span class="live">開票速報</span><h1>${NAME[r.kind] || "選挙"}</h1><span class="date">${Sim.util.dateText(r.t)}</span>${themeToggle()}</div>`;
     let body = "";
     if (r.kind === "bye") {
       const results = r.results || [{ district: r.district, won: r.won }];

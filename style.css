@@ -7,7 +7,7 @@
  --field:#fff;--raise:#fff;--memo-bg:rgba(255,255,255,.35);
  --win-bg:#d9ecd9;--close-bg:#f6ebc4;--lose-bg:#f3d6cf;--me-row:#f3e3dc;--won-me-bg:#cdeccd;
  --accent:#c8392b;--accent-text:#c8392b;--stripe:rgba(29,27,23,.07);
- color-scheme:light dark;accent-color:var(--me);
+ color-scheme:light;accent-color:var(--me);
  --serif:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","IPAexMincho","IPAMincho",serif;
  --sans:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic","Noto Sans JP","IPAexGothic","IPAGothic",sans-serif;
  --w:1180px;
@@ -23,6 +23,13 @@ small{font-size:12px}
 .mut{color:var(--mute)}
 .num{font-variant-numeric:tabular-nums}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* ダークモードのトグル（23章）。結党画面・ヘッダー・選挙速報で同じ形にする */
+.theme-toggle{display:inline-flex;align-items:center;gap:7px;flex:none;border:0;background:none;color:inherit;padding:4px 2px;font-size:12px;font-weight:800;letter-spacing:.04em;line-height:1}
+.theme-switch{position:relative;width:38px;height:21px;flex:none;border:1.5px solid currentColor;border-radius:999px;background:transparent;transition:background .15s}
+.theme-knob{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:currentColor;transition:transform .15s}
+.theme-toggle[aria-pressed="true"] .theme-switch{background:var(--me);border-color:var(--me)}
+.theme-toggle[aria-pressed="true"] .theme-knob{transform:translateX(17px);background:var(--inv-text)}
+.setup-head .theme-toggle{align-self:start;margin-top:6px}
 
 /* ---------- 共通部品 ---------- */
 .btn{border:1.5px solid var(--line);background:var(--paper-hi);padding:9px 16px;font-weight:700;line-height:1.3;transition:background .12s,color .12s,transform .08s}
@@ -62,7 +69,7 @@ small{font-size:12px}
 
 /* ---------- 結党画面 ---------- */
 .setup{max-width:1100px;margin:0 auto;padding:30px 20px 90px}
-.setup-head{display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:end;padding-bottom:18px;border-bottom:3px solid var(--line)}
+.setup-head{display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:end;padding-bottom:18px;border-bottom:3px solid var(--line)}
 .vert{writing-mode:vertical-rl;background:var(--me);color:#fff;font-weight:900;font-size:40px;letter-spacing:.25em;padding:16px 9px 8px;line-height:1;transform:rotate(-2deg)}
 .setup-head h1{margin:0;font-size:clamp(30px,5.2vw,54px);line-height:1.12;font-weight:900;letter-spacing:-.01em}
 .setup-head p{margin:8px 0 0;color:var(--ink-2);max-width:42em}
@@ -120,7 +127,7 @@ small{font-size:12px}
 
 /* ---------- ゲーム画面: 上部 ---------- */
 .bar{position:sticky;top:0;z-index:30;background:var(--inv-bg);color:var(--inv-text)}
-.bar-in{max-width:var(--w);margin:0 auto;display:flex;align-items:center;gap:26px;padding:9px 20px}
+.bar-in{max-width:var(--w);margin:0 auto;display:flex;align-items:center;gap:26px;padding:9px 66px 9px 20px}
 .bar-id{display:flex;align-items:center;gap:11px;min-width:0}
 .seal{flex:none;width:40px;height:40px;display:grid;place-items:center;background:var(--me);color:#fff;font-weight:900;font-size:21px;transform:rotate(-3deg);box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
 .bar-id b{display:block;font-size:15px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -414,7 +421,7 @@ small{font-size:12px}
  .start-stats div:nth-child(2){border-right:0}
  .start-stats div:nth-child(-n+2){border-bottom:1px solid var(--line)}
  .sheet{padding:16px 15px 18px;box-shadow:4px 4px 0 var(--paper-3)}
- .bar-in{gap:12px;padding:8px 12px}
+ .bar-in{gap:12px;padding:8px 58px 8px 12px}
  .bar-id>div{display:none}
  .seal{width:34px;height:34px;font-size:18px}
  .bar-date b{font-size:19px}
@@ -422,6 +429,9 @@ small{font-size:12px}
  .bar-nums dt{font-size:10px}
  .bar-nums dd{font-size:15px}
  .bar-nums .opt{display:none}
+ .bar .theme-toggle-label{display:none}
+ .setup-head{gap:14px}
+ .setup-head .theme-toggle-label{display:none}
  .tlwrap{padding:28px 12px 2px}
  .tl-flag span{font-size:10.5px;padding:0 3px;line-height:15px}
  .tabs{padding:0 6px}
@@ -729,12 +739,13 @@ details.dres summary{cursor:pointer}
 .pact-choice:disabled{opacity:.4;cursor:default}
 
 /* ---------- ダークモード（23章） ----------
-   端末の設定に追従する。変数だけを差し替え、配置と文字の大きさは変えない。
+   初めは端末の設定に追従し、トグルで選ぶとその設定を覚えて優先する。
+   変数だけを差し替え、配置と文字の大きさは変えない。
    文字と背景のコントラストはライト以上に保つ（本文・補助文字・朱・緑・赤の文字は
    紙色とカード色のどちらに対しても4.5以上）。反転表示の面は明るくせず、
    ページより少し明るい墨色にして境目が分かる形にする。 */
-@media (prefers-color-scheme:dark){
- :root{
+:root[data-theme="dark"]{
+ color-scheme:dark;
   --paper:#171512;--paper-hi:#221f1a;--paper-2:#2c2822;--paper-3:#453f34;
   --ink:#f0e9da;--ink-2:#cfc6b2;--mute:#a79d88;
   --me:#c93a22;--me-d:#a82f1c;--me-text:#ff7a5c;--up:#7fd6a4;--down:#ffa08a;
@@ -744,18 +755,17 @@ details.dres summary{cursor:pointer}
   --accent:#c93a22;--accent-text:#ff7a5c;--stripe:rgba(240,233,218,.09);
  }
  /* 紙の質感は明るい粒に替える */
- body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .85 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+:root[data-theme="dark"] body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .85 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
  /* 反転表示の面とページの境目 */
- .bar{border-bottom:1.5px solid var(--paper-3)}
- .dock{outline:1.5px solid var(--paper-3)}
- .overlay{background:rgba(0,0,0,.65)}
- .sheet2,.csel-list{box-shadow:8px 8px 0 rgba(0,0,0,.45)}
- .pick{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+:root[data-theme="dark"] .bar{border-bottom:1.5px solid var(--paper-3)}
+:root[data-theme="dark"] .dock{outline:1.5px solid var(--paper-3)}
+:root[data-theme="dark"] .overlay{background:rgba(0,0,0,.65)}
+:root[data-theme="dark"] .sheet2,:root[data-theme="dark"] .csel-list{box-shadow:8px 8px 0 rgba(0,0,0,.45)}
+:root[data-theme="dark"] .pick{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
  /* 党の色の文字は暗い党色でも読める明るさにする */
- .cand b{filter:brightness(1.6)}
- .ptable .dot,.legend i{box-shadow:inset 0 0 0 1px rgba(240,233,218,.35)}
+:root[data-theme="dark"] .cand b{filter:brightness(1.6)}
+:root[data-theme="dark"] .ptable .dot,:root[data-theme="dark"] .legend i{box-shadow:inset 0 0 0 1px rgba(240,233,218,.35)}
  /* 無効なボタンと降りた札は、薄くしても読める範囲に留める */
- .btn:disabled{opacity:.55}
- .cand.dropped{opacity:.75}
- .pact-row.safe{opacity:.8}
-}
+:root[data-theme="dark"] .btn:disabled{opacity:.55}
+:root[data-theme="dark"] .cand.dropped{opacity:.75}
+:root[data-theme="dark"] .pact-row.safe{opacity:.8}

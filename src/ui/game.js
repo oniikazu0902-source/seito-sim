@@ -1,7 +1,7 @@
 "use strict";
 // ゲーム画面：ヘッダー、年表（23章の冒頭）、タブ、本部（23.2）、右の列
 (() => {
-  const { esc, fmt, money, sgn, pct, V, H, col, sn } = UI.c;
+  const { esc, fmt, money, sgn, pct, V, H, col, sn, themeToggle } = UI.c;
   const S = () => UI.c.S;
   const CATS = [{ id: "org", name: "組織", sub: "人と足場" }, { id: "voice", name: "発信", sub: "注目と支持" }, { id: "money", name: "資金・信頼", sub: "お金と評判" }, { id: "diet", name: "国会", sub: "法案と交渉" }, { id: "gov", name: "政権", sub: "与党のとき" }, { id: "campaign", name: "選挙戦", sub: "選挙の前の月" }];
 
@@ -12,7 +12,7 @@
     return `<header class="bar"><div class="bar-in">
      <div class="bar-id"><span class="seal" aria-hidden="true">${esc([...me.short][0] || "党")}</span><div><b>${esc(me.name)}</b><small>${P.leader === "党首" ? "党首" : "党首 " + esc(P.leader)}${s.government.pm === "player" ? "・首相" : s.government.coalition.includes("player") ? "・与党" : ""}</small></div></div>
      <div class="bar-date"><b>${Sim.util.dateText(s.t)}</b><small>${esc(next)}</small></div>
-     <dl class="bar-nums">${num("funds", "資金", money(P.funds), "円")}${num("support", "支持率", me.support.toFixed(1), "%")}${num("lower", "衆院", me.lower, "", true)}${num("upper", "参院", me.upperA + me.upperB, "", true)}</dl></div></header>`;
+     <dl class="bar-nums">${num("funds", "資金", money(P.funds), "円")}${num("support", "支持率", me.support.toFixed(1), "%")}${num("lower", "衆院", me.lower, "", true)}${num("upper", "参院", me.upperA + me.upperB, "", true)}</dl>${themeToggle()}</div></header>`;
   }
   // 年表：今の月から36か月
   function timeline() {

@@ -79,9 +79,27 @@
     try { const raw = localStorage.getItem(SAVE_KEY); if (!raw) return localStorage.getItem("seito-sim-save-v1") ? { legacy: true } : null; return { S: Sim.state.deserialize(raw) }; }
     catch (e) { return { legacy: true }; }
   }
+  // 23章 ダークモードのトグル。初めは端末の設定に追従し、トグルで選んだら
+  // その設定を覚えて次回も優先する。切り替えでは画面を描き直さず、色だけを替える
+  const THEME_KEY = "seito-sim-theme";
+  const savedTheme = () => { try { const t = localStorage.getItem(THEME_KEY); return t === "dark" || t === "light" ? t : null; } catch (e) { return null; } };
+  const currentTheme = () => document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  function applyTheme(theme, save = false) {
+    document.documentElement.dataset.theme = theme;
+    const meta = document.getElementById("themeColor"); if (meta) meta.content = theme === "dark" ? "#2c2822" : "#1d1b17";
+    if (save) { try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* 保存できない環境では今回だけ効く */ } }
+    document.querySelectorAll('[data-act="themeToggle"]').forEach(b => {
+      b.setAttribute("aria-pressed", String(theme === "dark"));
+      b.title = theme === "dark" ? "ライトモードに切り替える" : "ダークモードに切り替える";
+    });
+  }
+  if (!document.documentElement.dataset.theme) applyTheme(savedTheme() || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  // まだトグルで選んでいないあいだは、端末の設定の変更にも追従する
+  matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", e => { if (!savedTheme()) applyTheme(e.matches ? "dark" : "light"); });
+  const themeToggle = () => `<button type="button" class="theme-toggle" data-act="themeToggle" aria-pressed="${currentTheme() === "dark"}" aria-label="ダークモード" title="${currentTheme() === "dark" ? "ライトモードに切り替える" : "ダークモードに切り替える"}"><span class="theme-toggle-label">ダーク</span><span class="theme-switch" aria-hidden="true"><span class="theme-knob"></span></span></button>`;
   // 12.3 見込みは重いので、月と操作の回数ごとに1回だけ計算する
   const forecast = () => Sim.elections.forecastLower(S);
-  const H = {};
+  const H = { themeToggle() { applyTheme(currentTheme() === "dark" ? "light" : "dark", true); } };
   // 描き直しても、押したボタンの位置がずれないようにする。内側のスクロール位置、ページのスクロール位置、押したボタンへの焦点を覚えて戻す。
   // 別の画面や別のシートに変わったときは戻さない
   const scrollKey = () => `${V.screen}:${V.sheet?.kind || ""}:${V.picker ? "p" : ""}`;
@@ -117,6 +135,6 @@
     V.enter = false;
   }
   function bump() { V.version++; if (S) Sim.cache.touch(S); }
-  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, seatBadge, faceSVG, abilityFace, abilityFaceValue, lockIcon, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
+  UI.c = { root, esc, fmt, money, sgn, pct, ME, col, sn, AXES, leverText, seatBadge, faceSVG, abilityFace, abilityFaceValue, lockIcon, themeToggle, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
   UI.money = money;
 })();

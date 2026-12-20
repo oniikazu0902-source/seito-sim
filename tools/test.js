@@ -1810,17 +1810,28 @@ ok("大義がなくても解散できる（13.2）：大義は看板政策の発
   assert.ok(game.includes("causeReason") && game.includes("大義"), "解散の画面に大義の有無が出る");
 });
 
-ok("ダークモード（23章）：端末の設定に追従し、視認性を保つ", () => {
+ok("ダークモード（23章）：トグルで切り替えられ、視認性を保つ", () => {
   const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, "..");
   const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const tabs = fs.readFileSync(path.join(root, "src", "ui", "tabs.js"), "utf8");
   const sheets = fs.readFileSync(path.join(root, "src", "ui", "sheets.js"), "utf8");
   const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
-  assert.ok(css.includes("@media (prefers-color-scheme:dark)"), "端末のダーク設定に追従する");
-  assert.ok(css.includes("color-scheme:light dark"), "入力欄とスクロールバーも追従する");
-  assert.ok(index.includes('media="(prefers-color-scheme: dark)"'), "ブラウザのバーの色をダーク用に分ける");
-  assert.ok(spec.includes("ダークモード"), "仕様書に決まりがある");
+  const common = fs.readFileSync(path.join(root, "src", "ui", "common.js"), "utf8");
+  const setup = fs.readFileSync(path.join(root, "src", "ui", "setup.js"), "utf8");
+  const game = fs.readFileSync(path.join(root, "src", "ui", "game.js"), "utf8");
+  const election = fs.readFileSync(path.join(root, "src", "ui", "election.js"), "utf8");
+  // トグル：結党画面・ヘッダー・選挙速報に出て、押すと明暗が入れ替わり、設定を覚える
+  assert.ok(common.includes('data-act="themeToggle"') && common.includes('aria-pressed='), "トグルは押した状態が分かる形で出す");
+  assert.ok(setup.includes("themeToggle()") && game.includes("themeToggle()") && election.includes("themeToggle()"), "結党画面・ヘッダー・選挙速報にトグルがある");
+  assert.ok(common.includes('localStorage.setItem(THEME_KEY, theme)') && common.includes('"seito-sim-theme"'), "トグルで選んだ設定を保存する");
+  assert.ok(index.includes('localStorage.getItem("seito-sim-theme")') && index.indexOf("seito-sim-theme") < index.indexOf("style.css"), "画面を描く前に保存した設定を読む");
+  assert.ok(index.includes('matchMedia("(prefers-color-scheme: dark)")') && common.includes('addEventListener?.("change"'), "選んでいないあいだは端末の設定に追従する");
+  assert.ok(css.includes(':root[data-theme="dark"]'), "トグルで選んだダークが色の変数に効く");
+  assert.ok(!css.includes("@media (prefers-color-scheme:dark)"), "端末の設定だけで決まる形が残っていない（ライトに固定できないため）");
+  assert.ok(css.includes("color-scheme:light") && css.includes("color-scheme:dark"), "入力欄とスクロールバーも明暗に追従する");
+  assert.ok(index.includes('id="themeColor"') && common.includes('getElementById("themeColor")'), "ブラウザのバーの色もトグルに合わせる");
+  assert.ok(spec.includes("ダークモードはトグルで切り替えられる"), "仕様書に決まりがある");
   // 反転表示の面は専用変数で持ち、ダークで大きな面が明るくならない
   for (const sel of [".bar{", ".dock{", ".ev{"]) {
     const rule = css.slice(css.indexOf(sel), css.indexOf("}", css.indexOf(sel)));
@@ -1831,7 +1842,7 @@ ok("ダークモード（23章）：端末の設定に追従し、視認性を�
   assert.ok(tabs.includes('color: "currentColor"'), "指標と財政の線は文字色に追従する");
   assert.ok(!sheets.includes("#2a7f62") && !sheets.includes("background:#ddd"), "公約の図の色が固定色で残っていない");
   // ダークの変数を読み、文字と背景のコントラスト比を計算する
-  const dark = css.slice(css.indexOf("@media (prefers-color-scheme:dark)"));
+  const dark = css.slice(css.indexOf(':root[data-theme="dark"]{\n color-scheme:dark;'));
   const vars = {};
   for (const m of dark.matchAll(/--([a-z0-9-]+):(#[0-9a-f]{6})/g)) vars[m[1]] = m[2];
   const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
