@@ -2552,7 +2552,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
-  assert.ok(index.includes('"v3.2.0"'), "バージョン表示はv3.2.0");
+  assert.ok(index.includes('"v3.2.1"'), "バージョン表示はv3.2.1");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
   const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
@@ -2617,7 +2617,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("信頼・自党への信用・協力関係の違い") && tabs.includes("効き先は、政策は政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.2.0"'), "バージョン表示はv3.2.0");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.2.1"'), "バージョン表示はv3.2.1");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -2672,4 +2672,53 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(mob.lo > base.lo && mob.up > base.up, `動員最大で衆参とも増える ${base.lo}->${mob.lo} ${base.up}->${mob.up}`);
   assert.ok(all.lo > base.lo && all.lo - base.lo <= 6, `全部最大でも衆院の増分は小さい ${base.lo}->${all.lo}`);
   assert.ok(all.up > base.up && all.up - base.up <= 4, `全部最大でも参院の増分は小さい ${base.up}->${all.up}`);
+});
+
+ok("決選投票（12.4）：落ちた候補の票は割れて棄権も出る。参院には効かず、惜敗率は1回目の票", () => {
+  const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
+  const spec = fs.readFileSync(path.join(root, "docs", "spec.md"), "utf8");
+  const elec = fs.readFileSync(path.join(root, "src", "ui", "election.js"), "utf8");
+  assert.ok(spec.includes("**決選投票**") && spec.includes("どちらからも遠いほど棄権が増える") && spec.includes("参院には効かない"), "仕様書12.4に決選投票の形がある");
+  assert.ok(elec.includes("1回目") && elec.includes("決選") && elec.includes("runoffValid"), "結果画面で1回目と決選の票が分かる");
+  assert.ok(Data.TUNING.RUNOFF_ABSTAIN > 0 && Data.TUNING.RUNOFF_RETAIN < 1, "係数はData.TUNINGにある");
+  const setup = support => { const S = Sim.state.newGame("center", { seed: 1, difficulty: "easy" });
+    S.parties.player.support = support; S.player.branches = 40; S.player.branchPrefs = {}; S.player.prefBase = {};
+    for (const [pref] of Data.prefTable) { S.player.branchPrefs[pref] = 1; S.player.prefBase[pref] = 30; }
+    S.parties.player.local.localPower = 40;
+    while (S.player.candidateList.length < 330) { if (!Sim.campaign.addCandidate(S, { origin: "new" })) break; }
+    Sim.people.autoOfficers(S); Sim.systems.apply(S, "runoff", null);
+    const districts = Sim.elections.buildDistricts(S), free = [...S.player.candidateList];
+    for (const d of districts) { const idx = free.findIndex(c => c.home === d.pref);
+      const c = idx >= 0 ? free.splice(idx, 1)[0] : free.shift(); c.district = d.id; Sim.campaign.setPr(S, d.block, c.id, 1); }
+    free.forEach((c, i) => { const b = Object.keys(Data.blocks); Sim.campaign.setPr(S, b[i % b.length], c.id, 2 + Math.floor(i / b.length)); });
+    Sim.cache.touch(S); return S; };
+  const S = setup(15), res = Sim.elections.computeLower(S, { dry: true });
+  const ro = res.districts.filter(d => d.runoff);
+  assert.ok(ro.length > 200, `決選投票になる区が多い ${ro.length}`);
+  for (const d of ro) {
+    const top2 = d.candidates.filter(c => c.final != null), elim = d.candidates.filter(c => c.final == null);
+    assert.strictEqual(top2.length, 2, "決選に残るのは上位2人");
+    assert.strictEqual(d.runoffValid, top2[0].final + top2[1].final, "決選の有効票は上位2人の決選の票の合計");
+    // 落ちた候補の票は全部は移らない（棄権が出る）し、遠い方にも割れる区がある
+    const moved = d.runoffValid - (top2[0].votes + top2[1].votes) * Data.TUNING.RUNOFF_RETAIN;
+    const elimVotes = elim.reduce((a, c) => a + c.votes, 0);
+    assert.ok(moved < elimVotes * .95, `落ちた票の全部は移らない ${d.id}`);
+    // 惜敗率は1回目の票で計算する（当選者の1回目の票が分母）
+    const winner = d.candidates.find(c => c.won);
+    for (const c of d.candidates) if (!c.won)
+      assert.ok(Math.abs(c.ratio - c.votes / winner.votes) < 1e-9, `惜敗率は1回目の票 ${d.id}`);
+  }
+  assert.ok(ro.some(d => { const t = d.candidates.filter(c => c.final != null);
+    return t.every(c => c.final > c.votes * Data.TUNING.RUNOFF_RETAIN); }), "上位2人のどちらにも票が割れて入る区がある");
+  // 支持率15%・地盤30：現行76議席に対して、全部移っていた頃の199議席にはならない
+  const seats = res.parties.player.smd + res.parties.player.pr;
+  assert.ok(seats > 76 && seats < 160, `決選投票制の議席は現行より多いが跳ねすぎない ${seats}`);
+  // 参院には効かない（衆院の決選投票制でも参院の区に決選は出ない）
+  const up = Sim.elections.computeUpper(S, { dry: true });
+  assert.ok(up.districts.every(d => !d.runoff && d.candidates.every(c => c.final == null)), "参院には決選投票が効かない");
+  // 記録にも1回目と決選の票が残る
+  const rec = Sim.elections.record(S, "lower", res, {});
+  const rd = rec.districts.find(d => d.runoff);
+  assert.ok(rd && rd.runoffValid > 0 && rd.candidates.filter(c => c.final != null).length === 2
+    && rd.candidates.every(c => c.votes > 0), "記録に1回目と決選の票が残る");
 });

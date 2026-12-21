@@ -184,7 +184,7 @@
   const unifyPartners = (drops, districtId, partyId) => (drops[districtId] || []).filter(x => x.to === partyId);
 
   // 1つの選挙区の計算。noise=false なら乱数なしの見込み
-  function runDistrict(S, d, cands, { noise }) {
+  function runDistrict(S, d, cands, { noise, runoff = false }) {
     const turnout = clamp(Sim.indicators.turnoutRate(S) + (noise ? Sim.rng.range(S, -.04, .04) : 0), .3, .85);
     const valid = Math.round(d.voters * turnout);
     const list = cands.map(c => {
@@ -215,21 +215,29 @@
     const total = sum(list.map(c => c.raw)) || 1;
     list.forEach(c => { c.votes = Math.round(valid * c.raw / total); c.share = c.raw / total; });
     list.sort((a, b) => b.votes - a.votes);
-    // 決選投票（単記・1人区）
-    if (S.lowerSystem.ballot === "runoff" && d.seats === 1 && list.length > 2 && list[0].share < .5) {
+    // 決選投票（単記・1人区。衆院と補欠選挙だけ。参院には決選投票の制度がないので効かせない）
+    // 落ちた候補の票は全部は移らない。上位2人との一致度で分け合い、どちらからも遠いほど棄権が増える。
+    // votes は1回目の票のまま残し、決選の票は final に入れる（惜敗率は1回目の票で計算する）
+    let runoffValid = null;
+    if (runoff && d.seats === 1 && list.length > 2 && list[0].share < .5) {
       const [a, b] = list;
+      a.final = a.votes * T().RUNOFF_RETAIN; b.final = b.votes * T().RUNOFF_RETAIN;
       for (const c of list.slice(2)) {
         const pa = A2(S.parties[c.party].axes, S.parties[a.party].axes), pb = A2(S.parties[c.party].axes, S.parties[b.party].axes);
-        if (pa >= pb) a.final = (a.final || a.votes) + c.votes; else b.final = (b.final || b.votes) + c.votes;
+        const wa = Math.max(0, pa - T().RUNOFF_FLOOR) ** T().RUNOFF_POWER;
+        const wb = Math.max(0, pb - T().RUNOFF_FLOOR) ** T().RUNOFF_POWER;
+        const tot = wa + wb + T().RUNOFF_ABSTAIN;
+        a.final += c.votes * wa / tot; b.final += c.votes * wb / tot; // 残り（棄権の重みの分）はどちらにも入らない
       }
-      a.final = a.final || a.votes; b.final = b.final || b.votes;
+      a.final = Math.round(a.final); b.final = Math.round(b.final);
+      runoffValid = a.final + b.final;
       if (b.final > a.final) { list[0] = b; list[1] = a; }
       d.runoff = true;
     }
     list.forEach((c, i) => { c.won = i < d.seats; });
     const top = list[0]?.votes || 1;
     list.forEach(c => { c.ratio = c.won ? 1 : c.votes / (list[d.seats - 1]?.votes || top); });
-    return { id: d.id, pref: d.pref, prefs: d.prefs || [d.pref], block: d.block, seats: d.seats, valid, candidates: list };
+    return { id: d.id, pref: d.pref, prefs: d.prefs || [d.pref], block: d.block, seats: d.seats, valid, runoff: !!d.runoff, runoffValid, candidates: list };
   }
 
   // 比例の配分
@@ -377,7 +385,7 @@
       // 共闘で、第三の党が降りた区：その党の票が、立てる党の候補に移る
       for (const pc of pacts) { const to = pc.runner?.[d.id]; if (to && pc.theyDrop.includes(d.id)) { const c = cands.find(x => x.party === to); if (c) { c.partners = [...(c.partners || []), pc.party]; c.partnerRate = c.partnerRate || .3 + (S.player.ties[to] || 0) / 100; } } }
       if (!cands.length) continue;
-      const r = runDistrict(S, d, cands, { noise });
+      const r = runDistrict(S, d, cands, { noise, runoff: S.lowerSystem.ballot === "runoff" });
       if (unify[d.id]?.length) r.unifiedDrops = unify[d.id]; // 候補者統一で降りた党（擁立状況に出す）
       res.districts.push(r);
       for (const c of r.candidates) { res.parties[c.party].votesSmd += c.votes; if (c.won) res.parties[c.party].smd++; }
@@ -464,7 +472,7 @@
 
   // 23.15 結果の記録
   function record(S, kind, res, before) {
-    const rec = { kind, t: S.t, parties: {}, districts: res.districts?.map(d => ({ id: d.id, pref: d.pref, block: d.block, seats: d.seats, valid: d.valid, runoff: !!d.runoff, candidates: d.candidates.map(c => ({ party: c.party, name: c.name, votes: c.votes, won: c.won, ratio: Math.round(c.ratio * 1000) / 10, prRevived: !!c.prRevived })) })), blocks: res.blocks };
+    const rec = { kind, t: S.t, parties: {}, districts: res.districts?.map(d => ({ id: d.id, pref: d.pref, block: d.block, seats: d.seats, valid: d.valid, runoff: !!d.runoff, runoffValid: d.runoffValid ?? null, candidates: d.candidates.map(c => ({ party: c.party, name: c.name, votes: c.votes, final: c.final ?? null, won: c.won, ratio: Math.round(c.ratio * 1000) / 10, prRevived: !!c.prRevived })) })), blocks: res.blocks };
     for (const [id, r] of Object.entries(res.parties)) rec.parties[id] = { smd: r.smd, pr: r.pr, votesSmd: r.votesSmd, votesPr: r.votesPr, before: before?.[id] ?? null, name: S.parties[id]?.name };
     S.electionLog.push(rec);
     // 候補者ごとの得票は直近4回だけ残す（23.15）
@@ -607,7 +615,7 @@
         for (const pc of pacts) { const to = pc.runner?.[d.id]; if (to && pc.theyDrop.includes(d.id)) { const c = cands.find(x => x.party === to); if (c) { c.partners = [...(c.partners || []), pc.party]; c.partnerRate = c.partnerRate || .3 + (S.player.ties[to] || 0) / 100; } } }
         if (!cands.length) continue;
         if (U.system === "stv") for (const c of cands) c.bonus = (c.bonus || 0) + (c.party === "player" ? (avgFav(S) - 50) / 500 : 0);
-        const r = runDistrict(S, { ...d, seats: d.seats }, cands, { noise });
+        const r = runDistrict(S, { ...d, seats: d.seats }, cands, { noise, runoff: false }); // 参院に決選投票はない。衆院の制度を参院へ効かせない
         if (unify[d.id]?.length) r.unifiedDrops = unify[d.id];
         res.districts.push(r);
         for (const c of r.candidates) { res.parties[c.party].votesSmd += c.votes; if (c.won) res.parties[c.party].smd++; }
@@ -721,7 +729,7 @@
       });
       if (candidate) cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d), bonus: Sim.campaign.bonus(S, d.id) }); // 4.8 基盤の動員力は bonus に含まれる（選挙区で最大+8%）
       if (candidate) Sim.partyFinance.spend(S, Data.TUNING.DEPOSIT_SMD + Data.TUNING.KOUNIN, "election");
-      const r = runDistrict(S, d, cands, { noise: true });
+      const r = runDistrict(S, d, cands, { noise: true, runoff: S.lowerSystem.ballot === "runoff" }); // 補欠選挙は衆院の選挙区なので決選投票が効く
       if (candidate) { const me = r.candidates.find(c => c.party === "player"); if (me && me.votes >= r.valid / 10) Sim.partyFinance.earn(S, Data.TUNING.DEPOSIT_SMD, "refund"); }
       const winner = r.candidates[0], won = winner.party === "player";
       // 空席の分は辞職のときに引いてあるので、勝った党に1議席足すだけ
