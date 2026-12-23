@@ -13,23 +13,62 @@
   }
 
   // 12.4 いまの衆院の制度から選挙区を作る
+  // 部品は分ける：区の単位 districtUnit（single／grouped＝小選挙区を約4区ずつ束ねる81区の形／
+  // prefecture＝47都道府県そのまま／balanced＝大きな県は分け小さい県は隣と合わせて定数3〜5にそろえる）、
+  // 定数の幅 magnitude・magnitudeMin・magnitudeMax、区の中で議席を分ける方法 districtRule（sntv／pr）、
+  // 比例の層 prSeats。どれか1つを変える法案は、ほかの部品を変えない
+  const unitOf = L => L.districtUnit || (L.district === "large" ? "prefecture" : L.district === "multi" ? "grouped" : "single");
   function buildDistricts(S) {
     const L = S.lowerSystem, base = Data.districts.map(d => ({ ...d, voters: S.population?.voters[d.id] ?? d.voters }));
     if (L.smdSeats <= 0) return [];
+    const unit = unitOf(L);
+    const short = pref => pref === "北海道" ? pref : pref.replace(/[都府県]$/, "");
+    const mk = (part, id) => ({ id, pref: part[0].pref, prefs: [...new Set(part.map(x => x.pref))], block: part[0].block, type: part[0].type, voters: sum(part.map(x => x.voters)), weight: part.length, members: part.map(x => x.id) });
     let groups = [];
-    if (L.district === "multi") {
+    if (unit === "grouped" || unit === "prefecture") {
       const byPref = {};
       for (const d of base) (byPref[d.pref] = byPref[d.pref] || []).push(d);
       for (const [pref, list] of Object.entries(byPref)) {
-        const k = Math.max(1, Math.round(list.length / 4));
+        // grouped は小選挙区を隣り合う順に連続して束ねる。区の数は比例の層の有無で変わらない
+        // （81区のまま比例を廃止すると、定数が3〜8人になる）
+        const k = unit === "prefecture" ? 1 : Math.max(1, Math.min(list.length, Math.round(list.length / (L.magnitude || 4))));
         for (let i = 0; i < k; i++) {
-          const part = list.filter((_, j) => j % k === i);
-          groups.push({ id: `${pref === "北海道" ? pref : pref.replace(/[都府県]$/, "")}${i + 1}区`, pref, block: part[0].block, type: part[0].type, voters: sum(part.map(x => x.voters)), weight: part.length, members: part.map(x => x.id) });
+          const part = list.slice(Math.floor(i * list.length / k), Math.floor((i + 1) * list.length / k));
+          if (part.length) groups.push(mk(part, unit === "prefecture" ? pref : `${short(pref)}${i + 1}区`));
         }
       }
+    } else if (unit === "balanced") {
+      const min = L.magnitudeMin || 3, max = L.magnitudeMax || 5;
+      let n = Math.round(L.smdSeats / (L.magnitude || 4));
+      n = Math.max(Math.ceil(L.smdSeats / max), Math.min(Math.floor(L.smdSeats / Math.max(1, min)) || n, n));
+      const tv = sum(base.map(d => d.voters));
+      // 隣り合う県の順に並べ直す（小さい県は隣と合わせる）
+      const prefOrder = ["北海道","青森県","岩手県","宮城県","秋田県","山形県","福島県","茨城県","栃木県","群馬県","埼玉県","千葉県","神奈川県","山梨県","東京都","新潟県","富山県","石川県","福井県","長野県","岐阜県","静岡県","愛知県","三重県","滋賀県","京都府","奈良県","和歌山県","大阪府","兵庫県","鳥取県","島根県","岡山県","広島県","山口県","徳島県","香川県","愛媛県","高知県","福岡県","佐賀県","長崎県","熊本県","大分県","宮崎県","鹿児島県","沖縄県"];
+      const ordered = prefOrder.flatMap(pf => base.filter(d => d.pref === pf));
+      const chunk = target => { const out = []; let cur = [], v = 0;
+        for (const d of ordered) { cur.push(d); v += d.voters; if (v >= target) { out.push(cur); cur = []; v = 0; } }
+        if (cur.length) { if (out.length && v < target * .45) out[out.length - 1].push(...cur); else out.push(cur); }
+        return out; };
+      let lo = tv / (n * 2), hi = tv / Math.max(1, n / 2), best = chunk(tv / n);
+      for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2, c = chunk(mid);
+        if (Math.abs(c.length - n) < Math.abs(best.length - n)) best = c;
+        if (c.length > n) lo = mid; else hi = mid; }
+      // 区の数を n に合わせる（大きい区を割る／小さい区を隣と合わせる）
+      while (best.length > n) { let bi = 0, bv = Infinity;
+        best.forEach((c, i) => { const v = sum(c.map(x => x.voters)); if (v < bv) { bv = v; bi = i; } });
+        const j = bi === 0 ? 1 : bi - 1; best[j] = j < bi ? [...best[j], ...best[bi]] : [...best[bi], ...best[j]]; best.splice(bi, 1); }
+      while (best.length < n) { let bi = -1, bv = -1;
+        best.forEach((c, i) => { const v = sum(c.map(x => x.voters)); if (c.length > 1 && v > bv) { bv = v; bi = i; } });
+        if (bi < 0) break; const c = best[bi], half = Math.ceil(c.length / 2); best.splice(bi, 1, c.slice(0, half), c.slice(half)); }
+      const seen = {};
+      groups = best.map(part => { const prefs = [...new Set(part.map(x => x.pref))];
+        const main = prefs.map(pf => [pf, sum(part.filter(x => x.pref === pf).map(x => x.voters))]).sort((a, b) => b[1] - a[1])[0][0];
+        seen[main] = (seen[main] || 0) + 1;
+        const id = prefs.length > 1 ? `${prefs.map(short).join("・")}区` : `${short(main)}${seen[main]}区`;
+        return mk(part, id); });
+      const ids = {}; for (const g of groups) { if (ids[g.id]) g.id += "・" + (++ids[g.id]); else ids[g.id] = 1; }
     } else {
-      groups = base.map(d => ({ ...d, weight: 1, members: [d.id] }));
-      // 選挙区が減ったら、選挙区の多い都道府県から隣どうしを統合する
+      groups = base.map(d => ({ ...d, prefs: [d.pref], weight: 1, members: [d.id] }));
       while (groups.length > L.smdSeats) {
         const counts = {}; for (const g of groups) counts[g.pref] = (counts[g.pref] || 0) + 1;
         const pref = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
@@ -37,31 +76,32 @@
         a.voters += b.voters; a.weight += b.weight; a.members = [...a.members, ...b.members]; a.id = a.id.replace(/(\d+)$/, "$1・") + b.id.replace(/^\D+/, "");
         groups.splice(groups.indexOf(b), 1);
       }
-    }
-    // 選挙区が足りなければ、1区あたりの有権者が最も多い区を2つに分ける（「神奈川4a」「神奈川4b」と呼ぶ）
-    if (L.district !== "multi") {
-      // 分けた区は「神奈川4a」「神奈川4b」…と呼ぶ
       const letter = n => String.fromCharCode(97 + n);
       while (groups.length < L.smdSeats) {
         const g = groups.reduce((m, x) => x.voters > m.voters ? x : m, groups[0]);
-        const base = g.base || g.id, sibs = groups.filter(x => (x.base || x.id) === base);
-        if (!g.base) { g.base = base; g.id = base + letter(0); }
+        const baseId = g.base || g.id, sibs = groups.filter(x => (x.base || x.id) === baseId);
+        if (!g.base) { g.base = baseId; g.id = baseId + letter(0); }
         g.voters /= 2; g.weight /= 2;
-        groups.splice(groups.indexOf(g) + 1, 0, { ...g, id: base + letter(sibs.length), members: [...g.members], split: true });
+        groups.splice(groups.indexOf(g) + 1, 0, { ...g, id: baseId + letter(sibs.length), members: [...g.members], split: true });
       }
+      groups.forEach(g => g.seats = 1); return groups;
     }
-    // 小選挙区は1区1人。統合した区も1人（選挙区の数がちょうど定数になる）
-    if (L.district !== "multi") { groups.forEach(g => g.seats = 1); return groups; }
-    // 中選挙区は定数を配る（最大剰余）。1区に1人以上
-    const tw = sum(groups.map(g => g.weight)), quotaSeats = L.smdSeats;
-    const raw = groups.map(g => quotaSeats * g.weight / tw);
-    groups.forEach((g, i) => g.seats = Math.max(1, Math.floor(raw[i])));
-    let rest = quotaSeats - sum(groups.map(g => g.seats));
-    const order = groups.map((g, i) => [raw[i] - Math.floor(raw[i]), i]).sort((a, b) => b[0] - a[0]);
-    for (let k = 0; rest > 0; k = (k + 1) % order.length) { groups[order[k][1]].seats++; rest--; }
-    // 1人以上を保証したために配りすぎたときは、剰余の小さい区から1人ずつ減らす
-    for (let k = order.length - 1; rest < 0 && groups.some(g => g.seats > 1); k = (k - 1 + order.length) % order.length) { const g = groups[order[k][1]]; if (g.seats > 1) { g.seats--; rest++; } }
-    return groups;
+    // 定数は有権者数で配る（最大剰余）。balanced は定数の幅の中に収める。合計は選挙区定数に合わせる
+    // grouped／prefecture は束ねた小選挙区の数で配る（81区のまま比例を廃止すると定数3〜8、
+    // 都道府県そのまま465議席では鳥取3・東京49程度）。balanced は有権者数で配る
+    const basis = g => unit === "balanced" ? g.voters : g.weight;
+    const tv = sum(groups.map(basis)) || 1, quotaSeats = L.smdSeats;
+    const raw = groups.map(g => quotaSeats * basis(g) / tv);
+    const lo = unit === "balanced" ? (L.magnitudeMin || 3) : 1, hi = unit === "balanced" ? (L.magnitudeMax || 5) : Infinity;
+    groups.forEach((g, i) => g.seats = Math.max(lo, Math.min(hi, Math.round(raw[i]))));
+    let diff = quotaSeats - sum(groups.map(g => g.seats));
+    const order = groups.map((g, i) => [raw[i] - g.seats, i]).sort((a, b) => b[0] - a[0]);
+    for (let k = 0, guard = 0; diff !== 0 && guard < 10000; k = (k + 1) % order.length, guard++) {
+      const g = groups[diff > 0 ? order[k][1] : order[order.length - 1 - k][1]];
+      if (diff > 0 && g.seats < hi) { g.seats++; diff--; }
+      else if (diff < 0 && g.seats > lo) { g.seats--; diff++; }
+    }
+    return groups.filter(g => g.seats > 0);
   }
 
   const regional = (id, d) => {
@@ -84,11 +124,12 @@
     const first = by(all), opp = by(all.filter(id => !gov.includes(id) && id !== first));
     return [first, opp].filter(id => id && id !== "player");
   }
+  // 返り値：党ID → Map（選挙区ID → 立てる人数）。複数人区では他党も複数立てる。
+  // 人数は、その区で見込める議席の割合から決める（同じ党の候補は票を分け合う）
   function rivalCandidacy(S, districts) {
     const out = {}, gov = S.government, L = S.lowerSystem;
     const ids = Sim.state.rivals(S);
     const scale = L.smdSeats / 289;
-    // 連立・会派の組
     const allies = id => {
       const set = new Set();
       if (gov && gov.coalition.includes(id)) gov.coalition.forEach(x => set.add(x));
@@ -96,26 +137,46 @@
       for (const x of ids) if (S.parties[x].bloc === id) set.add(x);
       set.delete(id); return set;
     };
-    const taken = {}; // districtId -> [party] の重複を避ける
-    const sorted = [...ids].sort((a, b) => S.parties[a].smdCandidates - S.parties[b].smdCandidates); // 小さい党から地盤を取る
-    // 12.4 比較第一党と野党第一党は、ほぼすべての区に立てる（連立・会派の仲間が立てた区は除く）。
-    // ほかの党は、党ごとの擁立数だけ、自党が強い区から立てる。小さい党から先に地盤を取る
+    const taken = {};
+    const sorted = [...ids].sort((a, b) => S.parties[a].smdCandidates - S.parties[b].smdCandidates);
     const big = bigTwo(S);
+    const totals = {}; for (const d of districts) totals[d.id] = sum(Sim.state.alive(S).map(id => strength(S, S.parties[id], d))) || 1;
+    const totalStrength = d => totals[d.id];
     for (const id of sorted) {
       const p = S.parties[id];
-      let n = big.includes(id) ? districts.length : Math.round(p.smdCandidates * scale * (S.schedule.wind > 0 ? 1.05 : 1));
+      // 候補者の総数。比較第一党・野党第一党はほぼ全区に立て、複数人区では複数立てる
+      let budget = big.includes(id) ? Math.max(districts.length, Math.round(L.smdSeats * .95))
+        : Math.min(L.smdSeats, Math.max(Math.round(p.smdCandidates * scale * (S.schedule.wind > 0 ? 1.05 : 1)),
+            districts.some(d => d.seats > 1) ? Math.round(districts.length * Math.min(1, p.support / 14) * (L.districtRule === "pr" || ["limited","complete","partyBlock"].includes(L.ballot) ? 2.2 : 1)) : 0));
       const al = allies(id);
       const ranked = districts.map(d => ({ d, s: strength(S, p, d) })).sort((a, b) => b.s - a.s);
-      out[id] = new Set();
-      for (const { d } of ranked) {
-        if (n <= 0) break;
-        if ((taken[d.id] || []).some(x => al.has(x)) && d.seats === 1) continue;
-        out[id].add(d.id); (taken[d.id] = taken[d.id] || []).push(id); n--;
+      out[id] = new Map();
+      const desiredCache = {};
+      const desired = d => { if (desiredCache[d.id] != null) return desiredCache[d.id]; const v = (() => {
+        if (d.seats === 1) return 1;
+        const share = strength(S, p, d) / totalStrength(d);
+        let n = Math.round(share * d.seats * 1.55); // 見込める議席より少し多めに立てる
+        if (big.includes(id)) n = Math.max(1, n);
+        else if (share * d.seats >= .35) n = Math.max(1, n);
+        // 名簿・連記・ブロックでは、他党も名簿をそろえる（自党だけ定数まで立てて有利にならない）
+        if (L.districtRule === "pr" && share >= .03) n = d.seats;
+        else if (["limited","complete","partyBlock"].includes(L.ballot) && share >= .07) n = d.seats;
+        else if (["stv","decreasing"].includes(L.ballot) && share * d.seats >= .5) n = Math.min(d.seats, n + 1);
+        return Math.max(0, Math.min(d.seats, n));
+      })(); desiredCache[d.id] = v; return v; };
+      // まず1人ずつ強い区から立て、次に2人目以降を足す
+      for (let round = 1; round <= Math.max(1, ...districts.map(d => d.seats)); round++) {
+        for (const { d } of ranked) {
+          if (budget <= 0) break;
+          if (desired(d) < round) continue;
+          if (round === 1 && (taken[d.id] || []).some(x => al.has(x)) && d.seats === 1) continue;
+          out[id].set(d.id, round); budget--;
+          if (round === 1) (taken[d.id] = taken[d.id] || []).push(id);
+        }
       }
     }
-    // 22.9 国政へ出た元知事は、地元の県の選挙区に必ず立つ
     for (const [did, cand] of Object.entries(Sim.local.governorCandidateDistricts(S, "lower", districts))) {
-      if (out[cand.party]) out[cand.party].add(did);
+      if (out[cand.party] && !out[cand.party].has(did)) out[cand.party].set(did, 1);
     }
     return out;
   }
@@ -183,61 +244,169 @@
   }
   const unifyPartners = (drops, districtId, partyId) => (drops[districtId] || []).filter(x => x.to === partyId);
 
+  // 12.5 票の移り先の重み。同じ党の残りの候補を先にし、他党は路線の近さで分け合い、
+  // どちらからも遠い分は棄権になる（全部は移らない）
+  function transferWeights(S, from, targets) {
+    return targets.map(c => {
+      if (c.party === from.party) return 2.2;
+      const a2 = A2(S.parties[from.party].axes, S.parties[c.party].axes);
+      return Math.max(0, a2 - T().RUNOFF_FLOOR) ** T().RUNOFF_POWER;
+    });
+  }
+  function moveVotes(S, from, amount, targets, decay = 1) {
+    if (!targets.length || amount <= 0) return;
+    const w = transferWeights(S, from, targets), tot = sum(w) + T().RUNOFF_ABSTAIN;
+    targets.forEach((c, i) => c.current += amount * decay * w[i] / tot);
+  }
+  // 単記移譲式・選択投票制の開票。quota に達した候補の余りと、最下位の票を移す
+  function countTransferable(S, list, seats, valid, decreasing = false) {
+    const quota = valid / (seats + 1) + 1;
+    list.forEach(c => { c.current = c.votes; c.won = false; });
+    let alive = [...list];
+    while (list.filter(c => c.won).length < seats && alive.length) {
+      const rest = seats - list.filter(c => c.won).length;
+      if (alive.length <= rest) { alive.forEach(c => c.won = true); break; }
+      alive.sort((a, b) => b.current - a.current);
+      const top = alive[0];
+      if (top.current >= quota) {
+        top.won = true; alive = alive.filter(c => c !== top);
+        // 逓減連記：2順位へ移る票は1/2票、3順位は1/3票（移るたびに価値を下げる）
+        moveVotes(S, top, top.current - quota, alive, decreasing ? 1 / ((top.gen || 0) + 2) / (1 / ((top.gen || 0) + 1)) : 1);
+        alive.forEach(c => c.gen = Math.max(c.gen || 0, (top.gen || 0) + 1));
+        top.current = quota;
+      } else {
+        const low = alive[alive.length - 1];
+        alive = alive.filter(c => c !== low);
+        moveVotes(S, low, low.current, alive, decreasing ? 1 / ((low.gen || 0) + 2) / (1 / ((low.gen || 0) + 1)) : 1);
+        alive.forEach(c => c.gen = Math.max(c.gen || 0, (low.gen || 0) + 1));
+        low.final = Math.round(low.current);
+      }
+    }
+    list.forEach(c => c.final = Math.round(c.current));
+  }
   // 1つの選挙区の計算。noise=false なら乱数なしの見込み
-  function runDistrict(S, d, cands, { noise, runoff = false }) {
+  // ballot：single/runoff/twoRound/av（1人区）、limited/complete/cumulative/partyBlock/stv（複数人区）、
+  // partyCandidate（中選挙区比例代表制。districtRule="pr" と組で使う）
+  function runDistrict(S, d, cands, { noise, runoff = false, ballot = null, districtRule = "sntv", allocation = "dhondt" }) {
+    ballot = ballot || (runoff ? "runoff" : "single");
     const turnout = clamp(Sim.indicators.turnoutRate(S) + (noise ? Sim.rng.range(S, -.04, .04) : 0), .3, .85);
     const valid = Math.round(d.voters * turnout);
     const list = cands.map(c => {
       const p = S.parties[c.party];
-      let v = strength(S, p, d) / (c.split || 1);
-      // 現職の上乗せはその区の現職本人だけ。自党は自分の選挙区に立つ現職だけ（国替え先では付かない）
-      if (!c.governor && (c.party === "player" ? c.incumbent : S.districtState[d.id]?.incumbent === c.party)) v *= T().INCUMBENT_BONUS; // 22.9 国政へ出た元知事は現職本人ではない
+      let v = strength(S, p, d) / (c.split || 1); // 同じ党の複数候補は票を分け合う
+      if (!c.governor && (c.party === "player" ? c.incumbent : S.districtState[d.id]?.incumbent === c.party)) v *= T().INCUMBENT_BONUS;
       v *= c.quality || 1;
       v *= (1 + (c.bonus || 0));
       if (noise) v *= Sim.rng.range(S, .9, 1.1);
       return { ...c, raw: v };
     });
-    // 立てていない党の支持者は、路線の近い候補に移る（同じ連立・協定の相手なら移りやすい）
     const running = new Set(list.map(c => c.party));
     for (const id of Sim.state.alive(S)) {
       if (running.has(id)) continue;
-      const p = S.parties[id], base = strength(S, p, d);
+      const p = S.parties[id], baseV = strength(S, p, d);
       for (const c of list) {
         const q = S.parties[c.party];
-        // 12.4 候補者統一で降りた党の票は、一本化した候補へそのまま移る（候補の数で割らない。
-        // 割ると一本化の意味がなくなり、野党が割れたまま与党が勝ち続ける）
-        if (c.unifiedWith && c.unifiedWith.includes(id)) { c.raw += base * T().PARTNER_TRANSFER * (c.partnerRate || 1); continue; }
+        if (c.unifiedWith && c.unifiedWith.includes(id)) { c.raw += baseV * T().PARTNER_TRANSFER * (c.partnerRate || 1) / (c.split || 1); continue; }
         let share = Math.max(0, A2(p.axes, q.axes) - .5) * .5;
         if (c.partners && c.partners.includes(id)) share = T().PARTNER_TRANSFER * (c.partnerRate || 1);
-        c.raw += base * share / Math.max(1, list.length * .5);
+        c.raw += baseV * share / Math.max(1, list.length * .5);
       }
+    }
+    // 党ごとの票の山（候補者で分け合う前の大きさ）
+    const pool = {};
+    for (const c of list) pool[c.party] = (pool[c.party] || 0) + c.raw;
+    const partyCount = {};
+    for (const c of list) partyCount[c.party] = (partyCount[c.party] || 0) + 1;
+    let marks = 1; // 有権者1人が書ける数
+    if (d.seats > 1 && (ballot === "limited" || ballot === "complete" || ballot === "cumulative")) {
+      marks = ballot === "limited" ? Math.max(1, d.seats - 1) : d.seats;
+      const raw2 = list.map(() => 0);
+      if (ballot === "cumulative") {
+        // 定数分の票を、同じ候補者に重ねられる。支持者は質の高い候補に寄せる
+        for (const [party, pv] of Object.entries(pool)) {
+          const mine = list.map((c, i) => [c, i]).filter(([c]) => c.party === party);
+          const w = mine.map(([c]) => (c.quality || 1) ** 3 * (1 + (c.popularity || 0) / 100));
+          const tw = sum(w) || 1;
+          mine.forEach(([, i], k) => raw2[i] += pv * marks * w[k] / tw);
+        }
+      } else {
+        // 連記：自党の候補を先に書き、余った分は路線の近い他党の候補に書く
+        list.forEach((c, i) => {
+          const n = partyCount[c.party];
+          raw2[i] += pool[c.party] * Math.min(1, marks / n) * (c.raw / Math.max(1e-9, pool[c.party]) * n);
+        });
+        for (const [party, pv] of Object.entries(pool)) {
+          const left = marks - Math.min(marks, partyCount[party]);
+          if (left <= 0) continue;
+          const others = list.map((c, i) => [c, i]).filter(([c]) => c.party !== party);
+          const w = others.map(([c]) => Math.max(0, A2(S.parties[party].axes, S.parties[c.party].axes) - .5));
+          const tw = sum(w); if (!tw) continue;
+          others.forEach(([, i], k) => raw2[i] += pv * left * w[k] / tw);
+        }
+      }
+      list.forEach((c, i) => c.raw = raw2[i]);
     }
     const total = sum(list.map(c => c.raw)) || 1;
-    list.forEach(c => { c.votes = Math.round(valid * c.raw / total); c.share = c.raw / total; });
+    list.forEach(c => { c.votes = Math.round(valid * marks * c.raw / total); c.share = c.raw / total; });
     list.sort((a, b) => b.votes - a.votes);
-    // 決選投票（単記・1人区。衆院と補欠選挙だけ。参院には決選投票の制度がないので効かせない）
-    // 落ちた候補の票は全部は移らない。上位2人との一致度で分け合い、どちらからも遠いほど棄権が増える。
-    // votes は1回目の票のまま残し、決選の票は final に入れる（惜敗率は1回目の票で計算する）
     let runoffValid = null;
-    if (runoff && d.seats === 1 && list.length > 2 && list[0].share < .5) {
-      const [a, b] = list;
-      a.final = a.votes * T().RUNOFF_RETAIN; b.final = b.votes * T().RUNOFF_RETAIN;
-      for (const c of list.slice(2)) {
-        const pa = A2(S.parties[c.party].axes, S.parties[a.party].axes), pb = A2(S.parties[c.party].axes, S.parties[b.party].axes);
-        const wa = Math.max(0, pa - T().RUNOFF_FLOOR) ** T().RUNOFF_POWER;
-        const wb = Math.max(0, pb - T().RUNOFF_FLOOR) ** T().RUNOFF_POWER;
-        const tot = wa + wb + T().RUNOFF_ABSTAIN;
-        a.final += c.votes * wa / tot; b.final += c.votes * wb / tot; // 残り（棄権の重みの分）はどちらにも入らない
+    const finish = () => {
+      const top = list[0]?.votes || 1;
+      list.forEach(c => { c.ratio = c.won ? 1 : c.votes / (list.filter(x => x.won).sort((a, b) => a.votes - b.votes)[0]?.votes || top); });
+      return { id: d.id, pref: d.pref, prefs: d.prefs || [d.pref], block: d.block, seats: d.seats, valid, runoff: !!d.runoff, runoffValid, ballot, districtRule, candidates: list };
+    };
+    // 中選挙区比例代表制：区の中で政党の得票（政党名票＋候補者名票）に応じて比例配分し、
+    // 党の中では候補者名票の多い順に当選する（非拘束名簿）。候補者の人数が上限になる
+    if (districtRule === "pr" && d.seats > 1) {
+      const ids = [...new Set(list.map(c => c.party))];
+      const pv = ids.map(id => sum(list.filter(c => c.party === id).map(c => c.votes)));
+      const caps = ids.map(id => partyCount[id]);
+      const alloc = allocate(ids.map((id, i) => S.parties[id].independent ? 0 : pv[i]), d.seats, allocation, null, caps);
+      // 無所属は名簿1人の政党として扱う
+      const indIdx = ids.map((id, i) => S.parties[id].independent ? i : -1).filter(i => i >= 0);
+      if (indIdx.length && sum(alloc) < d.seats) {
+        const rest = allocate(pv, d.seats, allocation, null, caps);
+        ids.forEach((id, i) => alloc[i] = rest[i]);
       }
-      a.final = Math.round(a.final); b.final = Math.round(b.final);
-      runoffValid = a.final + b.final;
-      if (b.final > a.final) { list[0] = b; list[1] = a; }
+      ids.forEach((id, i) => {
+        const mine = list.filter(c => c.party === id).sort((a, b) => b.votes - a.votes);
+        mine.forEach((c, k) => { c.won = k < alloc[i]; c.partyVotes = pv[i]; c.partySeats = alloc[i]; });
+      });
+      list.sort((a, b) => (b.won - a.won) || b.votes - a.votes);
+      return finish();
+    }
+    // 政党ブロック投票制：1位の名簿が区の全議席を取る
+    if (ballot === "partyBlock" && d.seats > 1) {
+      const ids = [...new Set(list.map(c => c.party))];
+      const pv = ids.map(id => sum(list.filter(c => c.party === id).map(c => c.votes)));
+      const winParty = ids[pv.indexOf(Math.max(...pv))];
+      let takenSeats = 0;
+      for (const c of list) { c.partyVotes = pv[ids.indexOf(c.party)]; c.won = c.party === winParty && takenSeats < d.seats; if (c.won) takenSeats++; }
+      list.sort((a, b) => (b.won - a.won) || b.votes - a.votes);
+      return finish();
+    }
+    if (((ballot === "stv" || ballot === "decreasing") && d.seats > 1) || (ballot === "av" && d.seats === 1)) {
+      if (list.length > d.seats) countTransferable(S, list, d.seats, valid, ballot === "decreasing");
+      else list.forEach(c => { c.won = true; c.final = c.votes; });
+      list.sort((a, b) => (b.won - a.won) || (b.final || 0) - (a.final || 0));
+      return finish();
+    }
+    if ((ballot === "runoff" || ballot === "twoRound") && d.seats === 1 && list.length > 2 && list[0].share < .5) {
+      // 決選投票は上位2人、2回投票制は得票率12.5%以上の候補者（最低2人）が2回目に進む
+      let adv = ballot === "runoff" ? list.slice(0, 2) : list.filter(c => c.share >= .125);
+      if (adv.length < 2) adv = list.slice(0, 2);
+      adv.forEach(c => c.current = c.votes * T().RUNOFF_RETAIN);
+      for (const c of list.filter(x => !adv.includes(x))) moveVotes(S, c, c.votes, adv);
+      adv.forEach(c => c.final = Math.round(c.current));
+      runoffValid = sum(adv.map(c => c.final));
+      adv.sort((a, b) => b.final - a.final);
+      list.sort((a, b) => (adv.includes(b) - adv.includes(a)) || (b.final || 0) - (a.final || 0) || b.votes - a.votes);
       d.runoff = true;
+      list.forEach((c, i) => c.won = i < d.seats);
+      return finish();
     }
     list.forEach((c, i) => { c.won = i < d.seats; });
-    const top = list[0]?.votes || 1;
-    list.forEach(c => { c.ratio = c.won ? 1 : c.votes / (list[d.seats - 1]?.votes || top); });
-    return { id: d.id, pref: d.pref, prefs: d.prefs || [d.pref], block: d.block, seats: d.seats, valid, runoff: !!d.runoff, runoffValid, candidates: list };
+    return finish();
   }
 
   // 比例の配分
@@ -374,18 +543,20 @@
         // 現職の党がその区に立てる候補は現職本人。名前を現職とそろえる（別人を作ると「現職：A」と候補「B現」が食い違う）
         const incHere = S.districtState[d.id]?.incumbent === id ? S.districtState[d.id] : null;
         const govCand = govCands[d.id]?.party === id ? govCands[d.id] : null; // 22.9 元知事がその党の候補になる
-        cands.push({ party: id, name: govCand?.name || incHere?.name || fakeName(`${d.id}:${id}:${S.t}`), incumbent: !govCand && !!incHere?.name, governor: !!govCand, partners, partnerRate: uni.length ? Math.max(...uni.map(x => x.rate)) : undefined, unifiedWith: uni.map(x => x.party), quality: govCand ? govCand.quality : 1 });
+        const nCand = cand[id].get(d.id) || 1;
+        for (let k = 0; k < nCand; k++)
+          cands.push({ party: id, name: k === 0 ? (govCand?.name || incHere?.name || fakeName(`${d.id}:${id}:${S.t}`)) : fakeName(`${d.id}:${id}:${k}:${S.t}`), incumbent: k === 0 && !govCand && !!incHere?.name, governor: k === 0 && !!govCand, partners: k === 0 ? partners : [], partnerRate: k === 0 && uni.length ? Math.max(...uni.map(x => x.rate)) : undefined, unifiedWith: k === 0 ? uni.map(x => x.party) : [], quality: k === 0 && govCand ? govCand.quality : 1, split: nCand });
       }
       for (const c of placement[d.id] || []) {
         const partners = pacts.filter(pc => pc.weDrop.length === 0 || !pc.weDrop.includes(d.id)).filter(pc => pc.theyDrop.includes(d.id)).map(pc => pc.party);
-        cands.push({ party: "player", name: c.name, personId: c.id, incumbent: Sim.campaign.isLowerIncumbentIn(c, d.id), quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), partners, partnerRate: .3 + (S.player.ties[partners[0]] || 0) / 100, split: (placement[d.id] || []).length > d.seats ? 1 : 1 });
+        cands.push({ party: "player", name: c.name, personId: c.id, incumbent: Sim.campaign.isLowerIncumbentIn(c, d.id), quality: Sim.campaign.quality(S, c, d), bonus: Sim.campaign.bonus(S, d.id), partners, partnerRate: .3 + (S.player.ties[partners[0]] || 0) / 100, split: (placement[d.id] || []).length || 1 });
       }
       // 協定で自党が降りた選挙区：協定の相手に自党の支持者が移る
       for (const pc of pacts) if (pc.weDrop.includes(d.id)) { const c = cands.find(x => x.party === pc.party); if (c) { c.partners = [...(c.partners || []), "player"]; c.partnerRate = Math.max(c.partnerRate || 0, .3 + (S.player.ties[pc.party] || 0) / 100); } }
       // 共闘で、第三の党が降りた区：その党の票が、立てる党の候補に移る
       for (const pc of pacts) { const to = pc.runner?.[d.id]; if (to && pc.theyDrop.includes(d.id)) { const c = cands.find(x => x.party === to); if (c) { c.partners = [...(c.partners || []), pc.party]; c.partnerRate = c.partnerRate || .3 + (S.player.ties[to] || 0) / 100; } } }
       if (!cands.length) continue;
-      const r = runDistrict(S, d, cands, { noise, runoff: S.lowerSystem.ballot === "runoff" });
+      const r = runDistrict(S, d, cands, { noise, ballot: S.lowerSystem.ballot, districtRule: S.lowerSystem.districtRule || "sntv", allocation: S.lowerSystem.allocation });
       if (unify[d.id]?.length) r.unifiedDrops = unify[d.id]; // 候補者統一で降りた党（擁立状況に出す）
       res.districts.push(r);
       for (const c of r.candidates) { res.parties[c.party].votesSmd += c.votes; if (c.won) res.parties[c.party].smd++; }
@@ -451,7 +622,7 @@
     for (const id of Sim.state.alive(S)) {
       const p = S.parties[id], r = res.parties[id];
       p.lower = r.smd + r.pr; p.lowerSmd = r.smd;
-      const share = r.votesPr / totalPr * 100;
+      const share = totalPr > 1 ? r.votesPr / totalPr * 100 : r.votesSmd / Math.max(1, sum(Object.values(res.parties).map(x => x.votesSmd))) * 100; // 比例の別枠がない制度では選挙区の得票率を使う
       if (id !== "player") {
         p.lastPrShare = share; p.anchor = .7 * p.anchor + .3 * share;
         p.smdShare = p.lower ? r.smd / p.lower : p.smdShare;
@@ -472,7 +643,7 @@
 
   // 23.15 結果の記録
   function record(S, kind, res, before) {
-    const rec = { kind, t: S.t, parties: {}, districts: res.districts?.map(d => ({ id: d.id, pref: d.pref, block: d.block, seats: d.seats, valid: d.valid, runoff: !!d.runoff, runoffValid: d.runoffValid ?? null, candidates: d.candidates.map(c => ({ party: c.party, name: c.name, votes: c.votes, final: c.final ?? null, won: c.won, ratio: Math.round(c.ratio * 1000) / 10, prRevived: !!c.prRevived })) })), blocks: res.blocks };
+    const rec = { kind, t: S.t, parties: {}, districts: res.districts?.map(d => ({ id: d.id, pref: d.pref, block: d.block, seats: d.seats, valid: d.valid, runoff: !!d.runoff, runoffValid: d.runoffValid ?? null, ballot: d.ballot || null, districtRule: d.districtRule || null, candidates: d.candidates.map(c => ({ party: c.party, name: c.name, votes: c.votes, final: c.final ?? null, partyVotes: c.partyVotes ?? null, won: c.won, ratio: Math.round(c.ratio * 1000) / 10, prRevived: !!c.prRevived })) })), blocks: res.blocks };
     for (const [id, r] of Object.entries(res.parties)) rec.parties[id] = { smd: r.smd, pr: r.pr, votesSmd: r.votesSmd, votesPr: r.votesPr, before: before?.[id] ?? null, name: S.parties[id]?.name };
     S.electionLog.push(rec);
     // 候補者ごとの得票は直近4回だけ残す（23.15）
@@ -528,11 +699,12 @@
         if (!cand[id].has(d.id)) continue;
         if (pacts.some(pc => pc.party === id && pc.theyDrop.includes(d.id))) continue;
         if ((unify[d.id] || []).some(x => x.party === id)) continue;
-        let v = strength(S, S.parties[id], d);
-        if (govCands[d.id]?.party === id) v *= govCands[d.id].quality; // 22.9 元知事の人気
+        const nCand = cand[id].get(d.id) || 1;
+        let v = strength(S, S.parties[id], d) / nCand;
+        if (govCands[d.id]?.party === id) v *= govCands[d.id].quality;
         else if (S.districtState[d.id]?.incumbent === id) v *= T().INCUMBENT_BONUS;
-        for (const x of unifyPartners(unify, d.id, id)) v += strength(S, S.parties[x.party], d) * T().PARTNER_TRANSFER * x.rate;
-        raws.push(v);
+        for (const x of unifyPartners(unify, d.id, id)) v += strength(S, S.parties[x.party], d) * T().PARTNER_TRANSFER * x.rate / nCand;
+        for (let k = 0; k < nCand; k++) raws.push(v);
       }
       out[d.id] = raws.sort((a, b) => b - a);
     }
@@ -614,8 +786,7 @@
         // 共闘で、第三の党が降りた区：その党の票が、立てる党の候補に移る
         for (const pc of pacts) { const to = pc.runner?.[d.id]; if (to && pc.theyDrop.includes(d.id)) { const c = cands.find(x => x.party === to); if (c) { c.partners = [...(c.partners || []), pc.party]; c.partnerRate = c.partnerRate || .3 + (S.player.ties[to] || 0) / 100; } } }
         if (!cands.length) continue;
-        if (U.system === "stv") for (const c of cands) c.bonus = (c.bonus || 0) + (c.party === "player" ? (avgFav(S) - 50) / 500 : 0);
-        const r = runDistrict(S, { ...d, seats: d.seats }, cands, { noise, runoff: false }); // 参院に決選投票はない。衆院の制度を参院へ効かせない
+        const r = runDistrict(S, { ...d, seats: d.seats }, cands, { noise, ballot: U.ballot || (U.system === "stv" ? "stv" : "single") }); // 参院の投票方法は衆院とは別に持つ
         if (unify[d.id]?.length) r.unifiedDrops = unify[d.id];
         res.districts.push(r);
         for (const c of r.candidates) { res.parties[c.party].votesSmd += c.votes; if (c.won) res.parties[c.party].smd++; }
@@ -729,7 +900,7 @@
       });
       if (candidate) cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d), bonus: Sim.campaign.bonus(S, d.id) }); // 4.8 基盤の動員力は bonus に含まれる（選挙区で最大+8%）
       if (candidate) Sim.partyFinance.spend(S, Data.TUNING.DEPOSIT_SMD + Data.TUNING.KOUNIN, "election");
-      const r = runDistrict(S, d, cands, { noise: true, runoff: S.lowerSystem.ballot === "runoff" }); // 補欠選挙は衆院の選挙区なので決選投票が効く
+      const r = runDistrict(S, d, cands, { noise: true, ballot: S.lowerSystem.ballot }); // 補欠選挙は衆院の選挙区なので、1人区の投票方法が効く
       if (candidate) { const me = r.candidates.find(c => c.party === "player"); if (me && me.votes >= r.valid / 10) Sim.partyFinance.earn(S, Data.TUNING.DEPOSIT_SMD, "refund"); }
       const winner = r.candidates[0], won = winner.party === "player";
       // 空席の分は辞職のときに引いてあるので、勝った党に1議席足すだけ

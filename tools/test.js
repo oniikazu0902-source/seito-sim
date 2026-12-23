@@ -2552,7 +2552,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
-  assert.ok(index.includes('"v3.2.1"'), "バージョン表示はv3.2.1");
+  assert.ok(index.includes('"v3.3.0"'), "バージョン表示はv3.3.0");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
   const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
@@ -2617,7 +2617,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("信頼・自党への信用・協力関係の違い") && tabs.includes("効き先は、政策は政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.2.1"'), "バージョン表示はv3.2.1");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.0"'), "バージョン表示はv3.3.0");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -2721,4 +2721,85 @@ ok("決選投票（12.4）：落ちた候補の票は割れて棄権も出る。
   const rd = rec.districts.find(d => d.runoff);
   assert.ok(rd && rd.runoffValid > 0 && rd.candidates.filter(c => c.final != null).length === 2
     && rd.candidates.every(c => c.votes > 0), "記録に1回目と決選の票が残る");
+});
+
+ok("区割りの形（12.5）：3つの形を全部残し、区の単位・定数の幅・比例の層を分けて選べる", () => {
+  const shape = keys => { const S = Sim.state.newGame("center", { seed: 3 });
+    for (const k of keys) Sim.systems.apply(S, k, null);
+    const ds = Sim.elections.buildDistricts(S);
+    return { S, ds, n: ds.length, min: Math.min(...ds.map(d => d.seats)), max: Math.max(...ds.map(d => d.seats)),
+      total: ds.reduce((a, d) => a + d.seats, 0) }; };
+  // 1. 定数3〜5を守る形（小さい県は隣と合わせ、全県2人区を作らない）
+  let r = shape(["unitBalanced"]);
+  assert.strictEqual(r.total, 289); assert.ok(r.min >= 3 && r.max <= 5, `3〜5人区 ${r.min}-${r.max}`);
+  assert.ok(r.ds.every(d => !(d.prefs.length === 1 && d.seats < 3)), "全県2人区はない");
+  r = shape(["unitBalanced", "prLayerOff"]);
+  assert.strictEqual(r.total, 465); assert.strictEqual(r.n, 116); assert.ok(r.min >= 3 && r.max <= 5);
+  // 2. 全県区の形（47都道府県そのまま。比例を廃止すると465、鳥取3・東京48）
+  r = shape(["unitPrefecture", "prLayerOff"]);
+  assert.strictEqual(r.n, 47); assert.strictEqual(r.total, 465);
+  assert.strictEqual(r.ds.find(d => d.pref === "鳥取県").seats, 3);
+  assert.strictEqual(r.ds.find(d => d.pref === "東京都").seats, 48);
+  // 3. 81区の形（比例を廃止すると定数3〜8）
+  r = shape(["mid"]);
+  assert.strictEqual(r.n, 81); assert.strictEqual(r.total, 289); assert.strictEqual(r.S.lowerSystem.prSeats, 176, "比例の層はそのまま");
+  r = shape(["mid", "prLayerOff"]);
+  assert.strictEqual(r.n, 81); assert.strictEqual(r.total, 465); assert.ok(r.min >= 3 && r.max <= 8, `3〜8人区 ${r.min}-${r.max}`);
+  // 軸は別：区の単位を変えても比例の層は変わらず、比例の層を戻しても区割りは変わらない
+  r = shape(["midPR", "unitGrouped", "prLayerOff", "prLayerOn"]);
+  assert.strictEqual(r.S.lowerSystem.districtUnit, "grouped");
+  assert.strictEqual(r.S.lowerSystem.districtRule, "pr");
+  assert.strictEqual(r.S.lowerSystem.prSeats, 176);
+  // 中選挙区比例代表制は区の中で比例配分し、単記非移譲式とは違う結果になる
+  const seatsOf = keys => { const S = Sim.state.newGame("center", { seed: 3 }); S.parties.player.support = 15;
+    for (const k of keys) Sim.systems.apply(S, k, null);
+    const ds = Sim.elections.buildDistricts(S); S.player.candidateList = []; let n = 0;
+    for (const d of ds) for (let k = 0; k < d.seats; k++)
+      S.player.candidateList.push({ id: "x" + (++n), name: "候補" + n, district: d.id, home: d.pref, popularity: 50,
+        axes: [50,50,50,50,50], policy: 5, debate: 5, coord: 5, campaign: 5, terms: 0, house: null, seatType: null,
+        upperDistrict: null, prBlock: null, origin: "new", shown: { policy: 5, debate: 5, coord: 5, campaign: 5 } });
+    Sim.cache.touch(S); return Sim.elections.forecastLower(S).seats.player; };
+  assert.ok(seatsOf(["midPR", "prLayerOff"]) > seatsOf(["unitBalanced", "prLayerOff"]), "区内比例は単記非移譲より小党に届く");
+});
+
+ok("投票の方法（12.5）：連記・累積・逓減・政党ブロック・移譲・選択・2回投票・名簿の形", () => {
+  const run = keys => { const S = Sim.state.newGame("center", { seed: 3 }); S.parties.player.support = 15;
+    for (const k of keys) Sim.systems.apply(S, k, null);
+    const ds = Sim.elections.buildDistricts(S); S.player.candidateList = []; let n = 0;
+    for (const d of ds) for (let k = 0; k < d.seats; k++)
+      S.player.candidateList.push({ id: "x" + (++n), name: "候補" + n, district: d.id, home: d.pref, popularity: 50,
+        axes: [50,50,50,50,50], policy: 5, debate: 5, coord: 5, campaign: 5, terms: 0, house: null, seatType: null,
+        upperDistrict: null, prBlock: null, origin: "new", shown: { policy: 5, debate: 5, coord: 5, campaign: 5 } });
+    Sim.cache.touch(S); return { S, f: Sim.elections.forecastLower(S) }; };
+  for (const k of ["limited", "complete", "cumulative", "decreasing", "partyBlock", "stv", "av", "twoRound"]) {
+    const { f } = run([k]);
+    const total = Object.values(f.seats).reduce((a, x) => a + x, 0);
+    assert.ok(total <= 465 && total > 400, `${k} 議席の合計 ${total}`);
+    assert.ok(f.seats.player < 233, `${k} 支持率15%で単独過半数にはならない ${f.seats.player}`);
+  }
+  // 他党も複数立てる（自党だけ定数まで立てて票が分かれない形にしない）
+  const { f } = run(["mid"]);
+  const multi = f.res.districts.filter(d => ["ldp", "cdp", "dpfp", "komeito"].some(id => d.candidates.filter(c => c.party === id).length > 1));
+  assert.ok(multi.length > 20, `他党も複数立てる区が多い ${multi.length}`);
+  // 名簿の形は衆参で別々に切り替わる
+  const S = Sim.state.newGame("center", { seed: 3 });
+  Sim.systems.apply(S, "openList", null); Sim.systems.apply(S, "upperClosedList", null);
+  assert.strictEqual(S.lowerSystem.listType, "open"); assert.strictEqual(S.upperSystem.listType, "closed");
+  Sim.systems.apply(S, "freeList", null); assert.strictEqual(S.lowerSystem.listType, "free");
+  // 参院の投票方法は衆院へ漏れない
+  Sim.systems.apply(S, "upperLimited", null);
+  assert.strictEqual(S.upperSystem.ballot, "limited"); assert.notStrictEqual(S.lowerSystem.ballot, "limited");
+  const up = Sim.elections.computeUpper(S, { dry: true });
+  assert.ok(up.districts.length > 0, "参院の制限連記でも計算できる");
+});
+
+ok("保存データの移行（12.5）：古い保存に区の単位と定数の幅を補う", () => {
+  const S = Sim.state.newGame("center", { seed: 3 });
+  const old = JSON.parse(JSON.stringify(S));
+  delete old.lowerSystem.districtUnit; delete old.lowerSystem.magnitudeMin; delete old.lowerSystem.magnitudeMax;
+  old.lowerSystem.district = "multi"; old.upperSystem.system = "stv"; delete old.upperSystem.ballot;
+  const mig = Sim.state.migrate({ version: 10, state: old }).state;
+  assert.strictEqual(mig.lowerSystem.districtUnit, "grouped");
+  assert.strictEqual(mig.upperSystem.ballot, "stv");
+  assert.strictEqual(mig.lowerSystem.magnitudeMin, 3);
 });

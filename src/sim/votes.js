@@ -59,7 +59,15 @@
     const sys = bill.systemKey && Data.systemBills[bill.systemKey];
     if (sys) {
       const stance = sys.house === "upper" ? r.upperStance : r.stance;
+      // 多党制志向・二大政党制志向（stance）は選挙制度の法案にだけ効く
       s += t.VOTE_SYSTEM_WEIGHT * sys.e * (2 * stance - 1);
+      // 議席への影響：成立した場合の見込みで、その党の議席が増えるか減るか
+      if (sys.house === "lower" || sys.house === "upper") {
+        const pv = Sim.cache.get(S, `sysImpact:${bill.systemKey}`, () => Sim.systems.preview(S, bill.systemKey, sys.house));
+        const part = sys.house === "upper" ? pv.upper : pv.lower;
+        const before = part.partiesBefore?.[r.id] || 0, after = part.partiesAfter?.[r.id] || 0;
+        s += clamp((after - before) / Math.max(12, before), -.5, .5) * .7;
+      }
       if (sys.baseBias && r.base >= .7) s += sys.baseBias;
       if (sys.special && sys.special[r.id]) s += sys.special[r.id];
       // 7.3 R：定数を減らす法案で、議席が提出要件の2倍未満の党

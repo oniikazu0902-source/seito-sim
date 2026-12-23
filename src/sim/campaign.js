@@ -197,7 +197,11 @@
     return out;
   }
   function prWinners(S, block, districts, n, used = new Set()) {
-    return prListView(S, block, districts, { fillTo: n + (prListView(S, block, districts).filter(e => e.wonDistrict).length), used }).filter(e => !e.wonDistrict).slice(0, n).map(e => ({ id: e.id, name: e.name, dual: e.kind === "dual" }));
+    const list = prListView(S, block, districts, { fillTo: n + (prListView(S, block, districts).filter(e => e.wonDistrict).length), used }).filter(e => !e.wonDistrict);
+    // 12.5 名簿の形：拘束は政党の順位、非拘束・自由は候補者名票（人気と惜敗率）の多い順
+    if (S.lowerSystem.listType === "open" || S.lowerSystem.listType === "free")
+      list.sort((a, b) => ((b.popularity || 0) + (b.ratio || 0)) - ((a.popularity || 0) + (a.ratio || 0)));
+    return list.slice(0, n).map(e => ({ id: e.id, name: e.name, dual: e.kind === "dual" }));
   }
   // 画面の操作
   function removePr(S, id) {
@@ -218,7 +222,10 @@
     const p = personById(S, id); if (p) p.prBlock = block;
   }
   function upperPrWinners(S, n) {
-    return upperPrList(S).sort((a, b) => b.popularity - a.popularity).slice(0, n).map(c => ({ id: c.id, name: c.name }));
+    const list = upperPrList(S);
+    // 参院は非拘束が現行。拘束名簿式では名簿に載せた順のまま当選する
+    if ((S.upperSystem.listType || "open") === "open") list.sort((a, b) => b.popularity - a.popularity);
+    return list.slice(0, n).map(c => ({ id: c.id, name: c.name }));
   }
 
   // 29.4 供託金と公認料。最終段階で実際に立つ人数で数える。
@@ -269,7 +276,7 @@
     for (const b of res.blocks) for (const id of b.parties.player?.electedIds || []) { wonPr.add(id); wonPrBlock[id] = b.id; }
     // 没収されなかった供託金を返す（得票が1/10以上）
     let refund = 0;
-    for (const d of res.districts) for (const c of d.candidates) if (c.party === "player" && c.votes >= d.valid / 10) refund += Data.TUNING.DEPOSIT_SMD;
+    for (const d of res.districts) for (const c of d.candidates) if (c.party === "player" && (c.votes >= d.valid / 10 || (c.partyVotes || 0) >= d.valid / 10)) refund += Data.TUNING.DEPOSIT_SMD; // 中選挙区比例代表制では政党の得票で見る
     if (refund) Sim.partyFinance.earn(S, refund, "refund");
     const keep = [];
     for (const m of P(S).legislators) {
@@ -552,7 +559,7 @@
   function assignMax(scores) {
     if (!scores.length || !scores[0].length) return [];
     if (scores.length > scores[0].length) return assignMax(scores[0].map((_, j) => scores.map(r => r[j]))).map(([j, i]) => [i, j]);
-    const n = scores.length, m = scores[0].length, max = Math.max(...scores.flat());
+    const n = scores.length, m = scores[0].length; let max = -Infinity; for (const row of scores) for (const x of row) if (x > max) max = x; // 候補者が465人でも溢れない
     const a = [null, ...scores.map(r => [0, ...r.map(x => max - x)])];
     const u = Array(n + 1).fill(0), v = Array(m + 1).fill(0), p = Array(m + 1).fill(0), way = Array(m + 1).fill(0);
     for (let i = 1; i <= n; i++) {
@@ -597,7 +604,7 @@
           const q = skill >= 7 ? quality(S, c, d) : 1 + (Sim.people.ability(c, "campaign") - 5) * .03 + (c.popularity || 0) / 500;
           ratio = (factor * q + add) / (threshold ?? factor * q / 2);
         }
-        const p = winProb(ratio);
+        const p = winProb(ratio / (1 + (d.slot || 0) * .55)); // 同じ区の2人目以降は票が割れる
         let score = p, exp = p;
         if (revival && skill >= 4) { const rev = (1 - p) * (skill >= 7 ? .15 : .07) * Math.min(1, ratio) ** 2; score += rev; exp += rev; }
         if (revival && skill >= 7) score += Math.min(.02, Math.max(0, (c.popularity || 0) - Data.TUNING.PR_POP_BASE) * .0005) * (Data.TUNING.PR_POP_DECAY ** (blockFamous[d.block] || 0));
@@ -613,14 +620,15 @@
   function autoPlace(S) { Sim.cache.touch(S);
     const ec = Sim.people.officer(S, "ec"); if (!ec) return { ok: false, reason: "選挙対策委員長がいない" };
     const skill = Sim.people.ability(ec, "campaign");
-    const districts = Sim.elections.buildDistricts(S), taken = new Set();
-    for (const m of P(S).legislators) if (m.house === "lower" && m.district) taken.add(m.district);
-    for (const c of P(S).candidateList) if (c.district) taken.add(c.district);
+    const districts = Sim.elections.buildDistricts(S), takenCount = {};
+    for (const m of P(S).legislators) if (m.house === "lower" && m.district) takenCount[m.district] = (takenCount[m.district] || 0) + 1;
+    for (const c of P(S).candidateList) if (c.district) takenCount[c.district] = (takenCount[c.district] || 0) + 1;
     const drop = new Set(activePacts(S, false, "lower").flatMap(pc => pc.weDrop));
-    // 比例単独で名簿に載せた候補者は、その決定を尊重して動かさない
     const inList = new Set(Object.values(P(S).prList).flat().map(e => e.id));
     const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr && !inList.has(c.id)).sort(byStrength);
-    const avail = districts.filter(d => !taken.has(d.id) && !drop.has(d.id));
+    // 複数人区では定数まで枠がある。2人目以降は票が割れる分、点数を割り引く
+    const avail = [];
+    for (const d of districts) { if (drop.has(d.id)) continue; const room = d.seats - (takenCount[d.id] || 0); for (let k = 0; k < room; k++) avail.push({ ...d, slot: (takenCount[d.id] || 0) + k }); }
     let placed = 0, expected = 0;
     const assigned = new Set();
     if (free.length && avail.length) {
@@ -656,9 +664,10 @@
     const skill = Sim.people.ability(ec, "campaign");
     const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr).sort(byStrength);
     const districts = Sim.elections.upperDistricts(S);
-    const taken = new Set(Object.keys(upperPlacement(S)));
+    const placedNow = upperPlacement(S);
     const drop = new Set(activePacts(S, false, "upper").flatMap(pc => pc.weDrop));
-    const avail = districts.filter(d => !taken.has(d.id) && !drop.has(d.id));
+    // 参院の自動配置は同じ区に2人目を立てない（28.8。複数を立てるのは手で選ぶ）
+    const avail = districts.filter(d => !drop.has(d.id) && !(placedNow[d.id] || []).length);
     if (!free.length) return { ok: true, placed: 0, expected: 0 };
     // 比例の枠と選挙区を合わせて、合計の当選見込みが最大になる組み合わせで決める。
     // 人気のある候補者は比例で得票を稼ぐ（28.4）ため、比例の枠の点数は人気で上がる

@@ -132,7 +132,8 @@
       : house === "upper" ? `参院選の自党の見込み ${pv.upper.before}議席 → ${pv.upper.after}議席（${sg(pv.upper.after - pv.upper.before)}）。`
       : house === "lower" ? `衆院選の自党の見込み ${pv.lower.before.player}議席（選挙区${pv.lower.before.smd}・比例${pv.lower.before.pr}）→ ${pv.lower.after.player}議席（選挙区${pv.lower.after.smd}・比例${pv.lower.after.pr}、${sg(pv.lower.after.player - pv.lower.before.player)}）。与党（自党を除く）${pv.lower.before.ruling}→${pv.lower.after.ruling}、野党第一党の陣営 ${pv.lower.before.opp}→${pv.lower.after.opp}。`
       : "選挙の議席の見込みは変わらない（国会のルールの変更）。";
-    const body = `${gtabs}<div class="optlist">${list}</div><div class="info"><b class="k">成立した場合の見込み</b>${esc(fcText)}</div><div class="info"><b class="k">票読み（衆院）</b>賛成${lo.yes}・反対${lo.no}・保留${lo.abstain}。制度観（0に近いほど比例重視）と議席の取り方で賛否が決まる（4.3）。</div>
+    const shapeText = pv.lower.shapeAfter && house === "lower" ? `区割りは${pv.lower.shapeBefore.districts}区・${pv.lower.shapeBefore.min}〜${pv.lower.shapeBefore.max}人区 → ${pv.lower.shapeAfter.districts}区・${pv.lower.shapeAfter.min}〜${pv.lower.shapeAfter.max}人区、比例の層は${pv.lower.shapeAfter.prSeats ? pv.lower.shapeAfter.prSeats + "議席" : "なし"}。` : "";
+    const body = `${gtabs}<div class="optlist">${list}</div><div class="info"><b class="k">成立した場合の見込み</b>${esc(fcText + shapeText)}</div><div class="info"><b class="k">票読み（衆院）</b>賛成${lo.yes}・反対${lo.no}・保留${lo.abstain}。制度観（0に近いほど比例重視）と議席の取り方で賛否が決まる（4.3）。</div>
      <table class="ptable"><thead><tr><th>党</th><th>衆</th><th>制度観</th><th>判定値</th><th>連名</th></tr></thead><tbody>${rows}</tbody></table>`;
     const why = Sim.actions.lock(s, Sim.actions.byId("systemBill"));
     return shell("選挙制度の法案を出す", body, `<button class="btn primary" data-act="sysGo" ${why ? "disabled" : ""}>提出する</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);

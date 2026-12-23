@@ -53,8 +53,8 @@
       segments: Data.segmentsInit.map(s => ({ ...s, v: [...s.v] })),
       levers: {}, bills: [], billHistory: [], deals: [], offers: [], log: [], events: [], history: [],
       fiscal: Data.fiscalInit(), indicators: Data.indicatorsInit(), indicatorFx: [],
-      lowerSystem: { district: "single", ballot: "single", allocation: "dhondt", linkage: "parallel", unifiedList: false, smdSeats: 289, prSeats: 176, magnitude: 1 },
-      upperSystem: { districtSeats: 74, prSeats: 50, goku: true, specialFrame: true, system: "standard", allocation: "dhondt", pending: null },
+      lowerSystem: { district: "single", districtUnit: "single", ballot: "single", districtRule: "sntv", listType: "closed", allocation: "dhondt", linkage: "parallel", unifiedList: false, smdSeats: 289, prSeats: 176, magnitude: 1, magnitudeMin: 3, magnitudeMax: 5 },
+      upperSystem: { districtSeats: 74, prSeats: 50, goku: true, specialFrame: true, system: "standard", ballot: "single", listType: "open", allocation: "dhondt", pending: null },
       submitReqScale: 1,
       courts: { pending: [], correction: null },
       population: { voters: Object.fromEntries(Data.districts.map(d => [d.id, d.voters])) },
@@ -146,7 +146,7 @@
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
   // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
-  const SCHEMA = 10;
+  const SCHEMA = 11;
   const MIGRATIONS = {
     // 22.7 支部を都道府県ごとに持つ。地盤と重点地域を加える
     6: st => { Sim.stronghold.initBranches(st, st.player.branches || 3); st.version = 7; return st; },
@@ -156,6 +156,14 @@
     8: st => { Sim.local.ensureAll(st); st.version = 9; return st; },
     // 22.9 知事を人として持つ（名前・推薦した党・任期・人気）。前の版は推薦した党のIDの配列
     9: st => { Sim.local.normalizeGovernors(st); Sim.local.syncGovernorCounts(st); st.version = 10; return st; },
+    // 12.5 選挙制度の部品（区の中で議席を分ける方法・名簿の形・参院の投票方法）を足す
+    10: st => { st.lowerSystem.districtRule = st.lowerSystem.districtRule || "sntv"; st.lowerSystem.listType = st.lowerSystem.listType || "closed";
+      st.upperSystem.ballot = st.upperSystem.ballot || (st.upperSystem.system === "stv" ? "stv" : "single");
+      if (st.upperSystem.system === "stv") st.upperSystem.system = "standard";
+      st.upperSystem.listType = st.upperSystem.listType || "open";
+      st.lowerSystem.districtUnit = st.lowerSystem.districtUnit || (st.lowerSystem.district === "large" ? "prefecture" : st.lowerSystem.district === "multi" ? "grouped" : "single");
+      st.lowerSystem.magnitudeMin = st.lowerSystem.magnitudeMin || 3; st.lowerSystem.magnitudeMax = st.lowerSystem.magnitudeMax || 5;
+      st.version = 11; return st; },
     2: st => { delete st._fcCache; st.rev = 0; st.scenario = st.scenario || st.difficulty; st.version = 3; return st; },
     3: st => { st.player.membership = st.player.membership || "dues"; st.player.membershipAt = null; st.version = 4; return st; },
     4: st => { st.population = { voters: Object.fromEntries(Data.districts.map(d => [d.id, d.voters])) }; delete st.courts.gapLower; delete st.courts.gapUpper; st.levers.decentral = st.levers.decentral || { value: 0, salience: .5, lastChanged: null }; st.version = 5; return st; },
