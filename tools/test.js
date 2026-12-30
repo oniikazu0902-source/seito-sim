@@ -439,11 +439,13 @@ ok("候補者表・議員一覧・比例名簿・参院選の表・擁立状況�
   assert.ok(/\.ptable\.wide th,\.ptable\.wide td\{[^}]*white-space:nowrap/.test(css), "セルが折り返さない");
   assert.ok(/\.ptable\.wide \.fx,\.ptable\.wide \.btn\{white-space:nowrap\}/.test(css), "札とボタンが割れない");
   assert.ok(/\.ptable\.wide th:first-child,\.ptable\.wide td:first-child\{position:sticky/.test(css), "先頭の列が左に固定される");
-  assert.ok(/\.slate\{[^}]*width:max-content/.test(css), "擁立状況の表が中身の幅まで広がる");
-  assert.ok(/\.slate th,\.slate td\{[^}]*white-space:nowrap/.test(css), "擁立状況のセルが折り返さない");
+  assert.ok(/\.slate\{[^}]*min-width:620px/.test(css), "擁立状況の表は最小幅を持ち、狭い画面では内側スクロールの中に収まる");
+  assert.ok(/\.tscroll\{[^}]*overflow-x:auto[^}]*min-width:0/.test(css), "内側スクロールの枠が画面の幅を超えない");
   assert.ok(/\.slate th:first-child\{position:sticky/.test(css), "擁立状況の選挙区の列が左に固定される");
-  assert.ok(/\.cand\{[^}]*white-space:nowrap/.test(css), "候補の札が割れない");
-  assert.ok(tabs.includes('class="slate-c-cands"') && /\.slate \.slate-c-cands\{width:380px\}/.test(css), "候補の列に幅があり、札はその中で次の行へ回る");
+  assert.ok(/\.cand\{[^}]*max-width:100%[^}]*overflow-wrap:anywhere/.test(css), "候補の札が列の外へ出ない");
+  assert.ok(/\.cand small\{white-space:normal/.test(css), "票数と割合が札の中で折り返せる");
+  assert.ok(tabs.includes('class="slate-c-cands"') && /\.slate \.cands\{[^}]*flex-wrap:wrap[^}]*max-width:100%/.test(css), "札は候補の列の中で次の行へ回る");
+  assert.ok(/\.ov-detail\{[^}]*overflow:hidden/.test(css) && /\.ov-multi-row\{[^}]*minmax\(0,1fr\)/.test(css), "俯瞰図の詳細と複数人区の札も枠の外へ出ない");
 });
 ok("供託金の数え漏れがない", () => {
   const S = Sim.state.newGame("minsha", { seed: 7 });
@@ -2572,7 +2574,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
-  assert.ok(index.includes('"v3.3.2"'), "バージョン表示はv3.3.2");
+  assert.ok(index.includes('"v3.3.5"'), "バージョン表示はv3.3.5");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
   const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
@@ -2637,7 +2639,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("信頼・自党への信用・協力関係の違い") && tabs.includes("効き先は、政策は政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.2"'), "バージョン表示はv3.3.2");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.5"'), "バージョン表示はv3.3.5");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -2844,7 +2846,9 @@ ok("擁立状況の表示（23.13）：自党の区を太字にせず、予測�
   assert.ok(css.includes(".slate th{text-align:left;white-space:nowrap;font-weight:400}"), "選挙区名は太字にしない");
   assert.ok(css.includes(".ptable.slate tr.me td{font-weight:400}"), "自党が立てている区の行を太字にしない");
   assert.ok(!css.includes(".cand.mine{box-shadow:inset 0 0 0 1px var(--pc);font-weight"), "自党候補の札を太字にしない");
-  assert.ok(css.includes(".slate{table-layout:fixed;width:100%}"), "擁立状況の表は画面の幅に収まる");
-  assert.ok(css.includes(".cand{display:inline-flex;flex-wrap:wrap;"), "候補の札は中で折り返し、票数と割合が見切れない");
+  assert.ok(css.includes(".slate{table-layout:fixed;width:100%;min-width:620px}"), "擁立状況の表は最小幅を持ち、内側スクロールの中に収まる");
+  assert.ok(css.includes(".cand{display:inline-flex;flex:0 1 auto;flex-wrap:wrap;"), "候補の札は中で折り返し、票数と割合が見切れない");
+  assert.ok(css.includes(".cand small{white-space:normal;overflow-wrap:anywhere}"), "票数と割合は札の中で折り返し、スクロールの外へ出ない");
+  assert.ok(css.includes(".ov-detail{max-width:100%;min-width:0;overflow:hidden;"), "俯瞰図の詳細の札も枠の外へ出ない");
   assert.ok(!tabs.includes("空席：<b>"), "補欠選挙の区名も太字にしない");
 });
