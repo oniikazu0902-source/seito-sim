@@ -256,10 +256,14 @@
     afterMonth(before);
   }
   // 月末の処理が終わったあと（選挙ターンのあとも、ここに来る）
-  function afterMonth(before) {
+  function afterMonth(before, opts = {}) {
     const s = S();
-    const lines = UI.text.lines(s, s.log.filter(x => x.type !== "action"));
-    V.dispatch = { tag: "月末の報告", lines: lines.length ? lines : [`${Sim.util.dateText(s.t)}になった。`], chips: before ? chips(before, s) : "" };
+    // 選挙ターンのあとは、選挙前の出来事（公示で出した月末の報告）と選挙結果を繰り返さず、
+    // 選挙の実施より後の出来事だけを出す（28.9）
+    const afterTurn = opts.afterElectionTurn && s.lastResults && s.lastResults.length;
+    const from = afterTurn && Number.isInteger(s.logAfterElection) ? s.logAfterElection : 0;
+    const lines = UI.text.lines(s, s.log.slice(from).filter(x => x.type !== "action"));
+    V.dispatch = { tag: afterTurn && lines.length ? "選挙のあとの報告" : "月末の報告", lines: lines.length ? lines : [`${Sim.util.dateText(s.t)}になった。`], chips: before ? chips(before, s) : "" };
     Object.assign(V, { confirmEnd: false, sel: null, enter: true, tab: "desk" });
     UI.c.bump();
     if (s.lastResults && s.lastResults.length) { V.elec = { list: s.lastResults.filter(Boolean), idx: 0 }; V.screen = "election"; }

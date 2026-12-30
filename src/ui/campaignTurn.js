@@ -31,7 +31,7 @@
       const rows = r.items.filter(x => !/行動枠/.test(x.text)).map(x => `<tr><td><span class="fx ${MARK[x.level][0]}">${MARK[x.level][1]}</span></td><td>${esc(x.text)}</td><td>${fix(x.fix)}</td></tr>`).join("");
       return `<div class="sec"><div class="sec-h"><h2>${NAME[k]}の点検</h2><span class="meta">いまの予想 ${r.seats}議席</span></div><table class="ptable prep"><tbody>${rows}</tbody></table></div>`;
     }).join("");
-    return `${news ? `<details class="sec turn-news"><summary>月末の報告（${(V.turnNews || []).length}件）</summary><ul>${news}</ul></details>` : ""}
+    return `${news ? `<details class="sec turn-news" open><summary>月末の報告（${(V.turnNews || []).length}件）</summary><ul>${news}</ul></details>` : ""}
       <p class="turn-lead">公示の前に、候補者の配置と比例名簿を確定する。下の選挙対策から選挙協力も持ちかけられる。公示すると、供託金・公認料・広報費の<b>${money(cost)}円</b>を払い、配置は変えられなくなる。</p>
       ${checks}
       <div class="ad-row">${UI.tabs.adPicker(s)}</div>
@@ -103,7 +103,7 @@
       redraw();
     },
     turnNext() { V.turnMsg = null; Sim.electionTurn.endRound(S()); redraw(); window.scrollTo({ top: 0 }); },
-    turnVote() { const s = S(); V.turnMsg = null; Sim.electionTurn.finish(s); V.screen = "game"; UI.game.afterMonth(V.turnBefore); },
+    turnVote() { const s = S(); V.turnMsg = null; Sim.electionTurn.finish(s); V.screen = "game"; UI.game.afterMonth(V.turnBefore, { afterElectionTurn: true }); },
   });
   UI.turn = { html };
 })();

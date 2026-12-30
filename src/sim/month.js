@@ -63,7 +63,7 @@
   }
   // 3章 月末の処理。順番を変えるときや手順を足すときは、この表を直す
   const STEPS = [
-    { id: "start", spec: "3章", run: S => { S.log = []; S.events = []; S.t++; Sim.cache.touch(S); } },
+    { id: "start", spec: "3章", run: S => { S.log = []; S.events = []; S.logAfterElection = null; S.t++; Sim.cache.touch(S); } },
     { id: "style", spec: "4.6, 10.2, 10.3", run: S => {
       if (P(S).styleLog.length) { P(S).style = clamp(.9 * P(S).style + .1 * sum(P(S).styleLog) / P(S).styleLog.length, 0, 100); P(S).styleLog = []; }
       const pr = Sim.people.officer(S, "pr");
@@ -145,6 +145,8 @@
         if (kinds.length) { Sim.electionTurn.open(S, i, kinds); return false; }
       }
       step.run(S);
+      // 選挙の実施が終わった位置。選挙ターンのあとの報告は、ここより後の出来事だけを出す（28.9）
+      if (step.id === "elections") S.logAfterElection = S.log.length;
     }
     S.electionTurn = null;
     return true;
