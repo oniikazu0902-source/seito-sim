@@ -241,7 +241,7 @@
     if (!cols.includes("player")) cols.unshift("player");
     const candN = id => res.districts.reduce((a, d) => a + d.candidates.filter(c => c.party === id).length, 0);
     const legend = `<div class="ov-legend">${cols.map(id => `<span class="${id === "player" ? "me" : ""}"><i style="background:${col(s, id)}"></i>${esc(sn(s, id))}${special ? "" : ` ${candN(id)}人`}</span>`).join("")}</div>
-      <p class="note">色のマス＝候補を立てている党（数字はその区の候補の人数）。「現」＝現職本人、「協」＝選挙協力で降りた党（斜線のマス）、「統」＝野党の候補者統一で降りた党（斜線のマス）。一本化した候補のマスにも「協」「統」が付く。下線＝優勢（乱数を除いた見込みで当選圏）。自党の列は枠で囲む。マスや選挙区名を押すと、その区の候補が出る。</p>`;
+      <p class="note">色のマス＝候補を立てている党（数字はその区の候補の人数）。「現」＝現職本人、「協」＝選挙協力で降りた党（斜線のマス）、「統」＝野党の候補者統一で降りた党（斜線のマス）。一本化した候補のマスにも「協」「統」が付く。下線＝優勢（乱数を除いた見込みで当選圏）。自党の列は枠で囲む。区の行を押すと、その区の候補を行の下に出す。</p>`;
     // 選挙区で選ばない制度：比例の配分、または配分の見込みを党の札で出す
     if (special) {
       const chip = (id, main, sub) => `<span class="ov-chip ${id === "player" ? "mine" : ""}" style="--pc:${col(s, id)}"><b>${esc(sn(s, id))}</b>${main}${sub ? `<small>${sub}</small>` : ""}</span>`;
@@ -261,17 +261,18 @@
     }
     const selId = V.slateDetail && V.slateDetail.startsWith(house + ":") ? V.slateDetail.slice(house.length + 1) : null;
     const sel = districts.find(d => d.id === selId) || null;
-    // 押した区の詳細。場所を先に確保し、押したマスがずれない形にする（23章）
-    const detail = (() => {
-      if (!sel) return `<div class="ov-detail"><p class="note">マスや選挙区名を押すと、その区の候補をここに出す。</p></div>`;
+    // 押した区の詳細は、その区の行のすぐ下に出す。表の上に出すと、表を送って
+    // 下の方の区を選んだときに詳細が画面の外にあって「選択中なのに出てこない」形になる
+    const detailHtml = () => {
       const rd = resById[sel.id], list = [...(rd?.candidates || [])].sort((a, b) => b.votes - a.votes);
       const inc = house === "lower" ? s.districtState[sel.id] : null;
       const incShown = inc && list.some(c => isIncumbentCand(s, c, sel.id));
       const lines = list.map(c => `<span class="cand ${c.party === "player" ? "mine" : ""}" style="--pc:${col(s, c.party)}"><b>${esc(sn(s, c.party))}</b>${esc(c.name)}${house === "lower" && isIncumbentCand(s, c, sel.id) ? "<em>現</em>" : ""}${c.unifiedWith?.length ? `<em class="coop">統一</em>` : ""}${c.won ? "<i>優勢</i>" : ""}<small>${fmt(c.votes)}票${rd?.valid ? `（${(c.votes / rd.valid * 100).toFixed(1)}%）` : ""}</small></span>`).join("")
         + (inc?.incumbent && !incShown ? `<span class="cand dropped" style="--pc:${col(s, inc.incumbent)}"><b>${esc(sn(s, inc.incumbent))}</b>${esc(inc.name || "")}<em>現</em>（この区には立っていない）</span>` : "")
         + dropsOf(sel).map(x => `<span class="cand dropped ${x.party === "player" ? "mine" : ""}" style="--pc:${col(s, x.party)}"><b>${esc(sn(s, x.party))}</b>降りる（${x.kind === "coop" ? "協力" : "統一"}）</span>`).join("");
-      return `<div class="ov-detail"><h3>${esc(sel.id)}<small>${house === "upper" ? `改選${sel.seats}` : sel.seats > 1 ? `定数${sel.seats}` : "小選挙区"}・候補${list.length}人</small></h3><div class="cands">${lines || `<span class="note">候補はいない。</span>`}</div></div>`;
-    })();
+      return `<div class="ov-detail inline"><h3>${esc(sel.id)}<small>${house === "upper" ? `改選${sel.seats}` : sel.seats > 1 ? `定数${sel.seats}` : "小選挙区"}・候補${list.length}人</small></h3><div class="cands">${lines || `<span class="note">候補はいない。</span>`}</div></div>`;
+    };
+    const detail = sel ? "" : `<div class="ov-detail"><p class="note">区の行を押すと、その区の候補を行の下に出す。</p></div>`;
     // マスの中身：候補がいる党は色で塗り、降りた党は斜線にする
     const cellInfo = (d, id) => {
       const cands = (resById[d.id]?.candidates || []).filter(c => c.party === id);
@@ -297,7 +298,8 @@
       const body = list.map(d => {
         const ph = prefHeads && d.pref && d.pref !== lastPref ? `<tr class="ov-pref"><th colspan="${cols.length + 1}">${esc(d.pref)}</th></tr>` : "";
         lastPref = d.pref;
-        return ph + `<tr class="${selId === d.id ? "on" : ""}"><th>${distBtn(d)}</th>${cols.map(id => cell(d, id)).join("")}</tr>`;
+        return ph + `<tr class="ov-row ${selId === d.id ? "on" : ""}" data-act="slateDetail" data-id="${house}:${esc(d.id)}"><th>${distBtn(d)}</th>${cols.map(id => cell(d, id)).join("")}</tr>`
+          + (selId === d.id ? `<tr class="ov-detail-row"><td colspan="${cols.length + 1}">${detailHtml()}</td></tr>` : "");
       }).join("");
       return `<div class="tscroll ov-scroll"><table class="ov-table"><thead><tr><th class="ov-corner">選挙区</th>${cols.map(id => `<th class="${id === "player" ? "mine" : ""}"><span class="ov-party" style="--pc:${col(s, id)}">${esc(sn(s, id))}</span></th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
     };
@@ -315,11 +317,11 @@
         const prefs = [...new Set(districts.map(d => d.pref))];
         const openPref = districts.find(d => d.block === bk)?.pref;
         body += prefs.map(pref => { const list = districts.filter(d => d.pref === pref);
-          return `<details class="ov-group" ${pref === openPref ? "open" : ""}><summary>${esc(pref)}（${list.length}区）</summary>${table(list, false)}</details>`; }).join("");
+          return `<details class="ov-group" ${pref === openPref || list.some(d => d.id === selId) ? "open" : ""}><summary>${esc(pref)}（${list.length}区）</summary>${table(list, false)}</details>`; }).join("");
       } else {
         body += Object.keys(Data.blocks).filter(k => districts.some(d => d.block === k)).map(k => {
           const list = districts.filter(d => d.block === k);
-          return `<details class="ov-group" ${k === bk ? "open" : ""}><summary>${esc(blockName(k))}ブロック（${list.length}区・定数${seatsSum(list)}）</summary>${table(list, true)}</details>`;
+          return `<details class="ov-group" ${k === bk || list.some(d => d.id === selId) ? "open" : ""}><summary>${esc(blockName(k))}ブロック（${list.length}区・定数${seatsSum(list)}）</summary>${table(list, true)}</details>`;
         }).join("");
       }
     } else {
@@ -330,7 +332,8 @@
       if (multis.length) body += `<h3 class="ov-h">複数人区（${multis.length}区）</h3><div class="ov-multi">${multis.map(d => {
         const chips = cols.map(id => { const info = cellInfo(d, id); if (!info) return "";
           return `<button class="ov-chip ${info.cls} ${id === "player" ? "mine" : ""}" style="--pc:${col(s, id)}" data-act="slateDetail" data-id="${house}:${esc(d.id)}" title="${esc(info.title)}" aria-label="${esc(info.title)}"><b>${esc(sn(s, id))}</b>${esc(info.label)}</button>`; }).join("");
-        return `<div class="ov-multi-row ${selId === d.id ? "on" : ""}">${distBtn(d)}<div class="ov-chips">${chips || `<span class="note">候補はいない</span>`}</div></div>`;
+        return `<div class="ov-multi-row ${selId === d.id ? "on" : ""}" data-act="slateDetail" data-id="${house}:${esc(d.id)}">${distBtn(d)}<div class="ov-chips">${chips || `<span class="note">候補はいない</span>`}</div></div>`
+          + (selId === d.id ? detailHtml() : "");
       }).join("")}</div>`;
     }
     return legend + detail + body;
@@ -614,7 +617,8 @@
   Object.assign(H, {
     campView(d) { V.campView = d.k; UI.c.draw(); },
     slateMode(d) { V.slateMode = d.k; UI.c.draw(); },
-    slateDetail(d) { V.slateDetail = V.slateDetail === d.id ? null : d.id; UI.c.draw(); },
+    slateDetail(d) { V.slateDetail = V.slateDetail === d.id ? null : d.id; UI.c.draw();
+      if (V.slateDetail) document.querySelector(".ov-detail.inline")?.scrollIntoView({ block: "nearest" }); },
     openPicker(d) { V.picker = { house: d.k, d: d.d }; UI.c.draw(); },
     openDPicker(d) { V.picker = { mode: "district", id: d.id }; UI.c.draw(); },
     pickerClose() { V.picker = null; UI.c.draw(); },

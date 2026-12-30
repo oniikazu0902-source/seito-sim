@@ -2319,7 +2319,12 @@ ok("擁立状況の俯瞰図（23.13）：党ごとにマスを塗り、選挙�
   assert.ok(tabs.includes("function slateOverview") && tabs.includes('data-act="slateMode"') && tabs.includes('"俯瞰図"') && tabs.includes('"一覧"'), "俯瞰図と一覧を切り替える");
   assert.ok(tabs.includes("Sim.elections.buildDistricts(s)") && tabs.includes("Sim.elections.upperDistricts(s)"), "俯瞰図の区は制度の区割りから取る");
   assert.ok(tabs.includes('class="ov-legend"') && tabs.includes("ov-cell") && tabs.includes("dropped ${drops[0].kind}"), "凡例と、降りた党の斜線のマスを出す");
-  assert.ok(tabs.includes('data-act="slateDetail"') && css.includes(".ov-detail{") && /\.ov-detail\{[^}]*min-height:/.test(css), "マスを押すと詳細が出て、場所を先に確保する");
+  assert.ok(tabs.includes('data-act="slateDetail"') && css.includes(".ov-detail{") && /\.ov-detail\{[^}]*min-height:/.test(css), "マスを押すと詳細が出る");
+  assert.ok(tabs.includes('class="ov-row ${selId === d.id ? "on" : ""}" data-act="slateDetail"') && tabs.includes('class="ov-multi-row ${selId === d.id ? "on" : ""}" data-act="slateDetail"'), "俯瞰図は区の行全体が当たり判定（衆院・参院の1人区と複数人区）");
+  assert.ok(tabs.includes('class="ov-detail-row"') && tabs.includes("selId === d.id ? detailHtml()"), "選択した区の詳細はその行のすぐ下に出る");
+  assert.ok(!tabs.includes("legend + detail + body") || tabs.includes('const detail = sel ? ""'), "選択中は詳細を表の上に出さない");
+  assert.ok(/\.ov-row,\.ov-multi-row\{cursor:pointer\}/.test(css) && css.includes(".ov-row:active"), "押せる範囲がカーソルと反応で分かる");
+  assert.ok(tabs.includes('querySelector(".ov-detail.inline")?.scrollIntoView'), "詳細を画面の中に見える位置へ寄せる");
   assert.ok(/\.ov-table thead th\{position:sticky;top:0/.test(css) && /\.ov-table th:first-child\{position:sticky;left:0/.test(css) && /\.ov-scroll\{overflow:auto/.test(css), "見出しと選挙区名を固定し、内側スクロールで見る");
   assert.ok(/\.ov-cell\.dropped\{[^}]*repeating-linear-gradient/.test(css) && /\.ov-cell\.mine\{[^}]*outline:/.test(css), "降りた党は斜線、自党のマスは枠で囲む");
   assert.ok(tabs.includes("複数人区") && tabs.includes("1人区") && tabs.includes("ov-chip"), "参院は1人区の表と複数人区の札に分ける");
@@ -2573,7 +2578,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
-  assert.ok(index.includes('"v3.3.6"'), "バージョン表示はv3.3.6");
+  assert.ok(index.includes('"v3.3.7"'), "バージョン表示はv3.3.7");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
   const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
@@ -2638,7 +2643,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("信頼・自党への信用・協力関係の違い") && tabs.includes("効き先は、政策は政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.6"'), "バージョン表示はv3.3.6");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.7"'), "バージョン表示はv3.3.7");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
