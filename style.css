@@ -778,9 +778,11 @@ details.dres summary{cursor:pointer}
 .pact-pick{grid-column:1/-1;margin-top:6px}
 .pact-suggest{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
 .pact-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;align-content:flex-start;min-height:46px;background:var(--paper-hi);border:1.5px solid var(--line);padding:7px 10px}
-/* 擁立状況の固定バー：選挙協力の .pact-bar を流用し、上部のバーの下に残す */
-.pact-bar.slate-bar{top:60px;z-index:20;margin:8px 0;max-width:100%;box-sizing:border-box}
-@media (max-width:640px){.pact-bar.slate-bar{top:54px}}
+/* 擁立状況の固定バー：選挙協力の .pact-bar を流用し、上部のバーの下に残す。
+   集計の横棒 .slate-bar（幅120px・高さ8px）と名前が重なると枠が潰れて文字が表に重なるため、別の名前にする */
+.pact-bar.slate-pick-bar{top:60px;z-index:20;width:auto;height:auto;margin:8px 0 12px;max-width:100%;box-sizing:border-box;line-height:1.5;box-shadow:0 4px 10px rgba(29,27,23,.18)}
+.pact-bar.slate-pick-bar>*{min-width:0;overflow-wrap:anywhere}
+@media (max-width:640px){.pact-bar.slate-pick-bar{top:54px;padding:6px 8px;font-size:12.5px}}
 .pact-chance{font-size:12.5px}.pact-chance small{margin-left:4px}
 .lock-mark{display:inline-flex;align-items:center;gap:2px;color:var(--me-text);font-weight:700;vertical-align:middle}.lock-mark svg{flex:none}
 .pact-filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
