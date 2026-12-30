@@ -38,7 +38,7 @@
   }
   function html() {
     const body = { desk, party: UI.tabs.party, diet: UI.tabs.diet, country: UI.tabs.country, campaign: UI.tabs.campaign, system: UI.tabs.system }[V.tab]();
-    return `<div class="game">${bar()}${timeline()}${tabs()}<div class="stage"><main class="main">${body}</main><aside class="rail">${dock()}${nextCard()}${vitals()}</aside></div></div>`;
+    return `<div class="game">${bar()}${timeline()}${tabs()}<div class="stage"><main class="main">${body}</main><aside class="rail">${dock()}${nextCard()}${vitals()}${saveCard()}</aside></div></div>`;
   }
   // 右の列
   function dock() {
@@ -84,6 +84,18 @@
      ${row("地方組織", me.local.localPower, Math.round(me.local.localPower), 100)}${P.loan ? row("借入", P.loan, money(P.loan) + "円", Sim.partyFinance.limit(s)) : ""}</div></section>`;
   }
 
+
+  // 23.16 保存データをMPCへ送る。押したときだけ送り、自動では送らない
+  const SAVE_ENDPOINT = "https://checkesmpc.tail1dda21.ts.net/seito-save";
+  function saveCard() {
+    const st = V.saveSend || {};
+    const body = st.status === "sending" ? `<p class="note">送っている…</p>`
+      : st.status === "sent" ? `<p class="note">送れたよ。コード <b>${esc(st.code)}</b>（30日で消える）。このコードをリラに伝えると、保存データを読める。</p><div class="go-row"><button class="btn" data-act="deleteSentSave">送ったデータを消す</button></div>`
+      : st.status === "deleted" ? `<p class="note">送ったデータを消した。</p>`
+      : st.status === "error" ? `<p class="note">送れなかった。Tailscaleがつながっているか、MPCが起きているか確かめて、もう一度押して。</p>`
+      : `<p class="note">いまの保存データ全体（党名・年月・支持率・議席・資金など）をMPCへ送る。押したときだけ送り、自動では送らない。送ったデータは推測できないコードが付いて30日で消える。Tailscaleにつながっている端末からだけ送れる。</p>`;
+    return `<section class="card"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:4px"><h3>保存データをリラに見せる</h3></div>${body}<div class="go-row"><button class="btn" data-act="sendSave" ${st.status === "sending" ? "disabled" : ""}>MPCへ送る</button></div></section>`;
+  }
   // 本部
   function decisions() {
     const s = S(), out = [];
@@ -268,6 +280,26 @@
     exec(d) { exec(d.id, UI.sheets.inlineArgs(d.id)); },
     close: closeMonth,
     reset() { if (!V.confirmReset) { V.confirmReset = true; UI.c.draw(); setTimeout(() => { V.confirmReset = false; if (V.screen === "game") UI.c.draw(); }, 4000); return; } try { localStorage.removeItem(UI.c.SAVE_KEY); } catch (e) { } UI.c.S = null; V.form = null; V.screen = "setup"; V.confirmReset = false; V.sheet = null; UI.c.draw(); window.scrollTo(0, 0); },
+
+    async sendSave() {
+      V.saveSend = { status: "sending" }; UI.c.draw();
+      try {
+        const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 15000);
+        const res = await fetch(SAVE_ENDPOINT, { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
+          body: JSON.stringify({ save: Sim.state.serialize(S()), appVersion: window.APP_VERSION }) });
+        clearTimeout(timer);
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error("send failed");
+        V.saveSend = { status: "sent", code: data.code, summary: data.summary };
+      } catch (e) { V.saveSend = { status: "error" }; }
+      UI.c.draw();
+    },
+    async deleteSentSave() {
+      const code = V.saveSend?.code; if (!code) return;
+      try { await fetch(`${SAVE_ENDPOINT}/${encodeURIComponent(code)}`, { method: "DELETE" }); V.saveSend = { status: "deleted" }; }
+      catch (e) { V.saveSend = { status: "error" }; }
+      UI.c.draw();
+    },
     vote(d) { const s = S(), b = s.bills.find(x => x.id === d.id); if (b) b.playerVote = d.k; UI.c.bump(); UI.c.save(); UI.c.draw(); },
     offer(d) { const s = S(); const logLen = s.log.length; Sim.deals.respond(s, d.id, d.k === "1" ? true : d.k === "0" ? false : d.k); const lines = UI.text.lines(s, s.log.slice(logLen)); if (lines.length) V.dispatch = { tag: "決めたこと", lines }; UI.c.bump(); UI.c.save(); UI.c.draw(); },
   });
