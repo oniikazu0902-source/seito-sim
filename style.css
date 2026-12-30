@@ -615,7 +615,13 @@ details.dres summary{cursor:pointer}
 .ov-chip.filled.won{box-shadow:inset 0 -4px 0 rgba(0,0,0,.5)}
 .ov-chip.dropped{border-style:dashed;background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--pc) 30%,transparent) 0 5px,transparent 5px 10px)}
 .ov-chip.mine{outline:2.5px solid var(--line);outline-offset:-1px}
-.ov-multi-row{display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;align-items:start;padding:7px 4px;border-bottom:1px solid var(--paper-3)}
+.ov-multi-row{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:10px;align-items:start;padding:7px 4px;border-bottom:1px solid var(--paper-3)}
+.ov-multi-row .pact-main{flex:none}
+.ov-multi-row .pact-choices{margin-left:0;min-width:0}
+.ov-dist .ov-forecast{white-space:normal;overflow-wrap:anywhere;line-height:1.45;max-width:230px}
+.ov-detail .district-row{background:transparent;padding:0}
+.ov-detail .pact-choices{margin-left:0;min-width:0}
+.district-bar{margin:8px 0}
 .ov-multi-row.on{background:var(--me-row)}
 /* 区の行全体が当たり判定。空白部分を押しても選べる形にし、押せる範囲が分かる見た目にする */
 .ov-row,.ov-multi-row{cursor:pointer}
@@ -627,7 +633,8 @@ details.dres summary{cursor:pointer}
 .ov-table tr.ov-detail-row .ov-detail{position:sticky;left:4px;width:min(680px,calc(100vw - 56px));box-sizing:border-box}
 @media (max-width:760px){
   .ov-cell{width:31px;height:27px}
-  .ov-multi-row{grid-template-columns:88px minmax(0,1fr);gap:6px}
+  .ov-multi-row{grid-template-columns:minmax(0,1fr);gap:6px}
+  .ov-dist .ov-forecast{max-width:100%}
   .ov-detail{min-height:88px}
 }
 .slate-sum td:nth-child(2){text-align:left}.slate-n{display:inline-block;min-width:34px;text-align:right;margin-right:8px}

@@ -1421,7 +1421,13 @@ ok("選挙協力の区を選ぶ（28.5）", () => {
 ok("選挙協力の区選びは1区1行（28.5）", () => {
   const fs = require("fs"), path = require("path");
   const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
-  assert.ok(sheets.includes("pact-row") && sheets.includes("が降りる</button>"), "1区1行で降りる側を押す");
+  const common = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "common.js"), "utf8");
+  const tabs2 = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  assert.ok(common.includes("districtRow") && common.includes("candidateChip") && common.includes("districtBar"), "区の行・候補の札・固定バーは共通部品");
+  assert.ok(sheets.includes("districtRow") && sheets.includes("districtBar") && tabs2.includes("districtRow") && tabs2.includes("candidateChip") && tabs2.includes("districtBar"), "選挙協力と擁立状況で同じ部品を使う");
+  assert.ok(!sheets.includes('class="pact-row ') && !sheets.includes('class="pact-bar"'), "選挙協力側に部品の二重持ちがない");
+  assert.ok(tabs2.includes("forecastText") && tabs2.includes("ov-forecast") && tabs2.includes("選択しなくても常に出す"), "擁立状況でも予測を常に出す");
+  assert.ok(sheets.includes("が降りる</button>"), "1区1行で降りる側を押す");
   assert.ok(!sheets.includes("に降りてほしい区（") && !sheets.includes("pact-list"), "同じ区を2つの一覧に重ねない");
   assert.ok(sheets.includes("一本化で勝てる区") && sheets.includes("選択中（") && sheets.includes("pactFilter"), "絞り込みがある");
   assert.ok(sheets.includes("多く求めている") && sheets.includes("多く譲っている"), "区数の差を出す");
@@ -1566,7 +1572,7 @@ ok("持ちかけの結果・おすすめの数の位置・現職不可侵で選�
   // 2党の選挙協力でも現職不可侵を持ちかけに渡す
   assert.ok(sheets.includes("theyDrop: f.pactThey || [], weDrop: f.pactWe || [], incumbent: !!f.pactIncumbent"), "現職不可侵を渡す");
   // おすすめの数（○区ずつ）は sticky な pact-bar の外＝スクロールで消える位置
-  const barOf = src => src.split('class="pact-bar"').slice(1).map(x => x.split("</div>")[0]);
+  const barOf = src => src.split("districtBar(`").slice(1).map(x => x.split("`)}")[0]);
   assert.ok(barOf(sheets).length === 2 && barOf(sheets).every(b => !b.includes("おすすめの数")), "おすすめの数は固定バーに入れない");
   assert.ok((sheets.match(/class="pact-suggest"/g) || []).length === 2, "おすすめの数は2党・共闘とも固定バーの上にある");
   assert.ok(css.includes(".pact-suggest{") && !/\.pact-suggest\{[^}]*sticky/.test(css), "おすすめの数の行は固定しない");
@@ -1645,7 +1651,7 @@ ok("区選びの見込みは常に表示・3ボタンは固定しない・ロッ
   const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
   const sheets = read("src/ui/sheets.js"), common = read("src/ui/common.js"), tabs = read("src/ui/tabs.js"), css = read("style.css");
   // 固定バー（sticky）の中に見込みがあり、3ボタンは入っていない（2党・共闘とも）
-  const bars = sheets.split('class="pact-bar"').slice(1).map(x => x.split("</div>")[0]);
+  const bars = sheets.split("districtBar(`").slice(1).map(x => x.split("`)}")[0]);
   assert.ok(bars.length === 2 && bars.every(b => b.includes("pact-chance") && b.includes("見込み：")), "見込みは固定バーの中にある");
   assert.ok(bars.every(b => !/おすすめで選び直す|現職不可侵を要求する|空にする/.test(b)), "3ボタンは固定バーに入れない");
   // 3ボタンは固定しない pact-suggest の行にある
@@ -2261,7 +2267,7 @@ ok("ボタンを押しても元のボタンがずれない（23章）：位置�
   assert.ok(tabs.includes("return add + out.join(\"\")"), "擁立状況では＋候補を立てるを先に置き、「外す」は末尾にする");
   assert.ok(spec.includes("行の右端（表では最終列）に置き"), "仕様書に「外す」の位置の決まりがある");
   assert.ok(sheets.includes('class="talk-ev"') && css.includes(".talk-ev{display:block;min-height:"), "連立交渉の受け入れ見込みの行を確保する");
-  assert.ok(sheets.includes('<span class="pact-tags">${tags}</span>') && css.includes(".pact-tags{flex-basis:100%;min-height:"), "区選びの印の行を確保する");
+  assert.ok(fs.readFileSync(path.join(root, "src", "ui", "common.js"), "utf8").includes('<span class="pact-tags">${tags}</span>') && css.includes(".pact-tags{flex-basis:100%;min-height:"), "区選びの印の行を確保する");
   assert.ok(spec.includes("押した元のボタン自体がずれる形にしない"), "仕様書23章に決まりがある");
 });
 ok("擁立状況の俯瞰図（23.13）：党ごとにマスを塗り、選挙制度が変わってもその区と定数で描く", () => {
@@ -2320,7 +2326,7 @@ ok("擁立状況の俯瞰図（23.13）：党ごとにマスを塗り、選挙�
   assert.ok(tabs.includes("Sim.elections.buildDistricts(s)") && tabs.includes("Sim.elections.upperDistricts(s)"), "俯瞰図の区は制度の区割りから取る");
   assert.ok(tabs.includes('class="ov-legend"') && tabs.includes("ov-cell") && tabs.includes("dropped ${drops[0].kind}"), "凡例と、降りた党の斜線のマスを出す");
   assert.ok(tabs.includes('data-act="slateDetail"') && css.includes(".ov-detail{") && /\.ov-detail\{[^}]*min-height:/.test(css), "マスを押すと詳細が出る");
-  assert.ok(tabs.includes('class="ov-row ${selId === d.id ? "on" : ""}" data-act="slateDetail"') && tabs.includes('class="ov-multi-row ${selId === d.id ? "on" : ""}" data-act="slateDetail"'), "俯瞰図は区の行全体が当たり判定（衆院・参院の1人区と複数人区）");
+  assert.ok(tabs.includes('class="ov-row ${selId === d.id ? "on" : ""}" data-act="slateDetail"') && tabs.includes('cls: `ov-multi-row ${selId === d.id ? "on picked" : ""}`'), "俯瞰図は区の行全体が当たり判定（衆院・参院の1人区と複数人区）");
   assert.ok(tabs.includes('class="ov-detail-row"') && tabs.includes("selId === d.id ? detailHtml()"), "選択した区の詳細はその行のすぐ下に出る");
   assert.ok(!tabs.includes("legend + detail + body") || tabs.includes('const detail = sel ? ""'), "選択中は詳細を表の上に出さない");
   assert.ok(/\.ov-row,\.ov-multi-row\{cursor:pointer\}/.test(css) && css.includes(".ov-row:active"), "押せる範囲がカーソルと反応で分かる");
@@ -2578,7 +2584,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
-  assert.ok(index.includes('"v3.3.7"'), "バージョン表示はv3.3.7");
+  assert.ok(index.includes('"v3.3.8"'), "バージョン表示はv3.3.8");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
   const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
@@ -2643,7 +2649,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("信頼・自党への信用・協力関係の違い") && tabs.includes("効き先は、政策は政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.7"'), "バージョン表示はv3.3.7");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.8"'), "バージョン表示はv3.3.8");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
