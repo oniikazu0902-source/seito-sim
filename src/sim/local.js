@@ -504,7 +504,7 @@
       Sim.cache.touch(S);
     }
     me.support += .3;
-    S.electionLog.push({ kind: "local", t: S.t, pref, muni, before, plan, parties: Object.fromEntries(Sim.state.alive(S).map(id => [id, { pref: S.parties[id].local.prefAssembly, muni: S.parties[id].local.muniAssembly }])) });
+    S.electionLog.push({ kind: "local", t: S.t, pref, muni, before, plan, parties: Object.fromEntries(Sim.state.alive(S).map(id => [id, { pref: S.parties[id].local.prefAssembly, muni: S.parties[id].local.muniAssembly }])) }); Sim.elections.trimElectionLog(S);
     S.log.push({ type: "election", kind: "local", pref, muni, before, focus: ex.list });
   }
   function applications(S) {

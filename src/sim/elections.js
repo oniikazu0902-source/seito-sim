@@ -643,14 +643,23 @@
     return rec;
   }
 
+  // 23.15 記録の保持：集計は直近80件、候補者ごとの得票は直近4回だけ残す
+  function trimElectionLog(S) {
+    if (!Array.isArray(S.electionLog)) S.electionLog = [];
+    const detailed = S.electionLog.filter(e => e.districts);
+    for (const e of detailed.slice(0, Math.max(0, detailed.length - 4))) delete e.districts;
+    if (S.electionLog.length > 80) {
+      const keep = new Set(S.electionLog.slice(-80));
+      for (const kind of ["lower", "upper"]) { const last = [...S.electionLog].reverse().find(e => e.kind === kind); if (last) keep.add(last); }
+      S.electionLog = S.electionLog.filter(e => keep.has(e));
+    }
+  }
   // 23.15 結果の記録
   function record(S, kind, res, before) {
     const rec = { kind, t: S.t, parties: {}, districts: res.districts?.map(d => ({ id: d.id, pref: d.pref, block: d.block, seats: d.seats, valid: d.valid, runoff: !!d.runoff, runoffValid: d.runoffValid ?? null, ballot: d.ballot || null, districtRule: d.districtRule || null, candidates: d.candidates.map(c => ({ party: c.party, name: c.name, votes: c.votes, final: c.final ?? null, partyVotes: c.partyVotes ?? null, won: c.won, ratio: Math.round(c.ratio * 1000) / 10, prRevived: !!c.prRevived })) })), blocks: res.blocks };
     for (const [id, r] of Object.entries(res.parties)) rec.parties[id] = { smd: r.smd, pr: r.pr, votesSmd: r.votesSmd, votesPr: r.votesPr, before: before?.[id] ?? null, name: S.parties[id]?.name };
     S.electionLog.push(rec);
-    // 候補者ごとの得票は直近4回だけ残す（23.15）
-    const detailed = S.electionLog.filter(e => e.districts);
-    if (detailed.length > 4) delete detailed[0].districts;
+    trimElectionLog(S);
     return rec;
   }
 
@@ -926,8 +935,11 @@
     if (!S.schedule.byeVacancies.length) S.player.byeCandidateId = null;
     Sim.people.syncCount(S);
     const wins = results.filter(r => r.won).length;
-    const rec = { kind: "bye", t: S.t, district: results[0].district, pref: results[0].pref, incumbent: results[0].incumbent, winner: results[0].winner, won: wins > 0, wins, candidate: results[0].candidate, results, districts: districtResults, parties: {} };
+    const parties = {};
+    for (const d of districtResults) for (const c of d.candidates) { const x = parties[c.party] ||= { smd: 0, pr: 0, votesSmd: 0, votesPr: 0, before: null, name: S.parties[c.party]?.name }; x.votesSmd += c.votes; if (c.won) x.smd++; }
+    const rec = { kind: "bye", t: S.t, district: results[0].district, pref: results[0].pref, incumbent: results[0].incumbent, winner: results[0].winner, won: wins > 0, wins, candidate: results[0].candidate, results, districts: districtResults.map(d => ({ id: d.id, pref: d.pref, block: d.block, seats: d.seats, valid: d.valid, runoff: !!d.runoff, runoffValid: d.runoffValid ?? null, ballot: d.ballot || null, candidates: d.candidates.map(c => ({ party: c.party, name: c.name, votes: c.votes, final: c.final ?? null, won: c.won, ratio: Math.round((c.ratio || 0) * 1000) / 10, prRevived: false })) })), parties };
     S.electionLog.push(rec);
+    trimElectionLog(S);
     return rec;
   }
 
@@ -967,5 +979,5 @@
   }
   function forecastUpper(S) { return Sim.cache.get(S, "forecastUpper", () => { const res = computeUpper(S, { dry: true }); return { seats: res.parties.player.smd + res.parties.player.pr, res }; }); }
 
-  Sim.elections = { bigTwo, buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, byePlan, byePlans, byeVacancies, resignDistrict, resignationsMonthly, initDistricts, forecastLower, forecastUpper, allocate, record, fakeName, strength, regional, lowerOpponentRaws, upperOpponentRaws, oppositionUnification };
+  Sim.elections = { bigTwo, buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, byePlan, byePlans, byeVacancies, resignDistrict, resignationsMonthly, initDistricts, forecastLower, forecastUpper, allocate, record, trimElectionLog, fakeName, strength, regional, lowerOpponentRaws, upperOpponentRaws, oppositionUnification };
 })();

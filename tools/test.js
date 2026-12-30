@@ -555,6 +555,15 @@ ok("政党交付金の分母（29.2）：要件を満たす党だけで割り、
   assert.strictEqual(Sim.partyFinance.subsidyYear(S), withRec, "要件を満たさない党の得票は分母に入らない");
   assert.ok(Math.abs(total() - Data.TUNING.SUBSIDY_TOTAL) < 1e-6, `選挙記録があるときも配分合計は総額315億円（${total()}万円）`);
 });
+ok("選挙結果の記録（23.15）：集計は直近80件、候補者ごとの得票は直近4回だけ残る", () => {
+  const S = Sim.state.newGame("center", { seed: 11 });
+  for (let i = 0; i < 90; i++) S.electionLog.push({ kind: i === 0 ? "lower" : i === 1 ? "upper" : "bye", t: i, parties: {}, districts: [{ id: "区" + i, candidates: [] }] });
+  Sim.elections.trimElectionLog(S);
+  assert.ok(S.electionLog.length <= 82, `集計の記録は直近80件（直近の衆参を足して最大82件）：${S.electionLog.length}件`);
+  assert.ok(S.electionLog.some(e => e.kind === "lower") && S.electionLog.some(e => e.kind === "upper"), "直近の衆院選と参院選は残る");
+  assert.strictEqual(S.electionLog.filter(e => e.districts).length, 4, "候補者ごとの得票は直近4回だけ");
+  assert.ok(S.electionLog[S.electionLog.length - 1].districts, "いちばん新しい選挙の詳細は残る");
+});
 ok("制度の変更と選挙区（12.1）：選挙区の議席は定数どおり、配置は新しい区に付け替わる", () => {
   for (const k of Object.keys(Data.systemBills)) {
     const S = Sim.state.newGame("center", { seed: 7 });
@@ -2579,7 +2588,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
-  assert.ok(index.includes('"v3.3.12"'), "バージョン表示はv3.3.12");
+  assert.ok(index.includes('"v3.4.0"'), "バージョン表示はv3.4.0");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
   const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
@@ -2644,7 +2653,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("信頼・自党への信用・協力関係の違い") && tabs.includes("効き先は、政策は政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.12"'), "バージョン表示はv3.3.12");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.4.0"'), "バージョン表示はv3.4.0");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];

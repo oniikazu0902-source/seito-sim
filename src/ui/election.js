@@ -3,7 +3,7 @@
 (() => {
   const { esc, fmt, V, H, col, sn, csel, themeToggle } = UI.c;
   const S = () => UI.c.S;
-  const NAME = { lower: "衆院選", upper: "参院選", local: "統一地方選", bye: "補欠選挙" };
+  const NAME = { lower: "衆院選", upper: "参院選", local: "統一地方選", bye: "補欠選挙", referendum: "国民投票" };
   function html() {
     const s = S(), E = V.elec, r = E.list[E.idx];
     const head = `<div class="ev-banner"><span class="live">開票速報</span><h1>${NAME[r.kind] || "選挙"}</h1><span class="date">${Sim.util.dateText(r.t)}</span>${themeToggle()}</div>`;
@@ -42,7 +42,10 @@
     const pname = id => esc(e.parties[id]?.name || UI.text.pn(s, id));
     if (t === "all") {
       if (e.kind === "local") body += `<p>自党：県議${e.pref}人、市町村議${e.muni}人。</p><table class="ptable"><thead><tr><th>党</th><th>県議</th><th>市町村議</th></tr></thead><tbody>${Object.entries(e.parties).map(([id, x]) => `<tr><td>${pname(id)}</td><td>${fmt(x.pref)}</td><td>${fmt(x.muni)}</td></tr>`).join("")}</tbody></table>`;
-      else if (e.kind === "bye") body += (e.results || [{ district: e.district, won: e.won }]).map(x => `<p>${esc(x.district || "")}補欠選挙：${x.won ? "当選" : "落選"}。</p>`).join("");
+      else if (e.kind === "bye") {
+        const rs = e.results || [{ district: e.district, won: e.won }];
+        body += rs.map((x, i) => { const d = e.districts?.[i]; return `<h3>${esc(x.district || "")}補欠選挙：${x.won ? "自党が当選" : "自党は落選"}</h3>${d ? `<div class="tscroll"><table class="ptable">${d.runoff ? `<thead><tr><th>党</th><th>候補</th><th>1回目</th><th>割合</th><th>決選</th><th>結果</th></tr></thead>` : `<thead><tr><th>党</th><th>候補</th><th>得票</th><th>割合</th><th>結果</th></tr></thead>`}<tbody>${d.candidates.map(c => `<tr class="${c.party === "player" ? "me" : ""}"><td>${esc(e.parties?.[c.party]?.name || sn(s, c.party))}</td><td>${esc(c.name)}</td><td>${fmt(c.votes)}票</td><td>${(c.votes / (d.valid || 1) * 100).toFixed(1)}%</td>${d.runoff ? `<td>${c.final != null ? `${fmt(c.final)}票（${(c.final / (d.runoffValid || 1) * 100).toFixed(1)}%）` : "—"}</td>` : ""}<td>${c.won ? "当選" : "落選"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="note">候補者ごとの得票は残していない（直近4回まで）。</p>`}`; }).join("");
+      }
       else if (e.kind === "referendum") body += `<p>${esc(Data.amendments[e.item].name)}：賛成${Math.round(e.rate * 100)}%。</p>`;
       else {
         const tv = Object.values(e.parties).reduce((a, x) => a + x.votesPr, 0) || 1;

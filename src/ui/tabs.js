@@ -109,10 +109,29 @@
      <div class="sec"><div class="sec-h"><h2>選挙の記録</h2></div>${records()}</div>`;
   }
   function records() {
-    const s = S(), list = s.electionLog.map((e, i) => ({ e, i })).filter(x => ["lower", "upper", "local", "bye", "referendum"].includes(x.e.kind)).reverse();
-    if (!list.length) return `<p class="note">まだない。</p>`;
+    const s = S(), list = (s.electionLog || []).map((e, i) => ({ e, i })).filter(x => ["lower", "upper", "local", "bye", "referendum"].includes(x.e.kind)).reverse();
+    if (!list.length) return `<p class="note">まだない。これからの選挙から、ここに記録される。</p>`;
     const name = { lower: "衆院選", upper: "参院選", local: "統一地方選", bye: "補欠選挙", referendum: "国民投票" };
-    return `<ul class="laws">${list.map(({ e, i }) => `<li><span class="tag">${name[e.kind]}</span><span>${e.kind === "lower" || e.kind === "upper" ? `自党 ${(e.parties.player?.smd || 0) + (e.parties.player?.pr || 0)}議席` : e.kind === "local" ? `県議${e.pref}・市町村議${e.muni}` : e.kind === "bye" ? (e.won ? "当選" : "落選") : `賛成${Math.round(e.rate * 100)}%`} <button class="btn ghost" data-act="result" data-k="${i}">詳しい結果</button></span><span>${Sim.util.dateText(e.t)}</span></li>`).join("")}</ul>`;
+    const pname = (e, id) => esc(e.parties?.[id]?.name || sn(s, id));
+    const summary = e => {
+      if (e.kind === "lower" || e.kind === "upper") {
+        const me = e.parties?.player || { smd: 0, pr: 0, votesPr: 0, votesSmd: 0 };
+        const usePr = Object.values(e.parties || {}).some(x => x.votesPr > 0);
+        const tv = Object.values(e.parties || {}).reduce((a, x) => a + (usePr ? x.votesPr : x.votesSmd), 0) || 1;
+        const mv = usePr ? me.votesPr : me.votesSmd;
+        const seats = Object.entries(e.parties || {}).map(([id, x]) => [id, (x.smd || 0) + (x.pr || 0)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${pname(e, id)}${n}`).join("・");
+        return `自党 <b>${me.smd + me.pr}議席</b>（選挙区${me.smd}・比例${me.pr}）／${usePr ? "比例" : "選挙区"}の得票 ${fmt(mv)}票（${(mv / tv * 100).toFixed(1)}%）<br><small>${seats}</small>`;
+      }
+      if (e.kind === "bye") {
+        const rs = e.results || [{ district: e.district, won: e.won }];
+        const mine = (e.districts || []).flatMap(d => d.candidates.filter(c => c.party === "player").map(c => `${esc(d.id)} ${esc(c.name)} ${fmt(c.votes)}票（${(c.votes / (d.valid || 1) * 100).toFixed(1)}%）${c.won ? "・当選" : "・落選"}`));
+        const wins = Object.entries(e.parties || {}).filter(([, x]) => x.smd > 0).map(([id, x]) => `${pname(e, id)}${x.smd}`).join("・");
+        return `${rs.map(x => esc(x.district || "")).join("・")}：自党 <b>${e.wins ?? rs.filter(x => x.won).length}/${rs.length}区で当選</b>${mine.length ? `<br><small>${mine.join("／")}</small>` : ""}${wins ? `<br><small>当選：${wins}</small>` : ""}`;
+      }
+      if (e.kind === "local") return `自党 県議<b>${e.pref}人</b>・市町村議<b>${e.muni}人</b>`;
+      return `賛成${Math.round(e.rate * 100)}%`;
+    };
+    return `<p class="note">新しい順。選ぶと、その選挙の詳しい結果が見られる。候補者ごとの得票は直近4回まで残る。</p><ul class="laws">${list.map(({ e, i }) => `<li><span class="tag">${name[e.kind]}</span><span>${summary(e)} <button class="btn ghost" data-act="result" data-k="${i}">詳しい結果</button></span><span>${Sim.util.dateText(e.t)}</span></li>`).join("")}</ul>`;
   }
   // 国会・他党
   function diet() {

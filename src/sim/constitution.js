@@ -26,7 +26,7 @@
     let sw = 0, ss = 0; for (const g of S.segments) { const w = g.w * g.turnout; sw += w; ss += w * (Sim.votes.policyEval(S, { axes: g.v, flagship: [] }, bill) + 1) / 2; }
     const rate = clamp(.5 * partyRate + .5 * (sw ? ss / sw : .5) + p.campaign / 100, 0, 1);
     S.constitution.pending = null;
-    S.electionLog.push({ kind: "referendum", t: S.t, item: p.item, rate, parties: {} });
+    S.electionLog.push({ kind: "referendum", t: S.t, item: p.item, rate, parties: {} }); Sim.elections.trimElectionLog(S);
     if (rate > .5) { S.constitution.amended.push(p.item); S.log.push({ type: "referendum", passed: true, name: def.name, rate }); return; }
     S.constitution.cooldown[p.item] = S.t + 36;
     for (const [id, a] of Object.entries(p.attitudes)) if (a === 1) { if (id === "player") S.player.trust = clamp(S.player.trust - 5, 0, 100); }
