@@ -26,7 +26,6 @@
     return `<main class="setup">
     <header class="setup-head"><div class="vert" aria-hidden="true">結党</div><div><h1>党を立ち上げる</h1><p>2026年12月。既存の政党を離れた議員と新党を結成するか、議席0から始めるかを選ぶ。</p></div>${themeToggle()}</header>
     ${sv?.legacy ? `<div class="resume"><div>以前の版の保存データは読み込めません。新しく始めてください。</div></div>` : sv ? `<div class="resume"><div><small class="mut">前回の続き</small><br><b>${esc(sv.S.parties.player.name)}</b>　${Sim.util.dateText(sv.S.t)}　支持率${sv.S.parties.player.support.toFixed(1)}%</div><button class="btn" data-act="resume">続きから遊ぶ</button></div>` : ""}
-    <div class="rules"><div><b>2<small>回</small></b><span>月に動ける回数（首相と選挙の前の月は3回）</span></div><div><b>毎年</b><span>12月に年次決算。2037年12月に総決算。その後も続けられる</span></div><div><b>連立</b><span>政権に入れるかは、選挙のあとの連立交渉で決まる</span></div></div>
     <div class="setup-body">
      <section class="types" aria-label="党の型">${GROUPS.map(g => `<h2>${g.title}</h2>${g.keys.map(btn).join("")}`).join("")}<h2>自分で決める</h2>
       <button class="type" data-act="pickType" data-k="custom" aria-pressed="${custom}"><b>ゼロから作る</b><span>5つの路線と活動の傾向を決める</span></button></section>
