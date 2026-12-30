@@ -417,13 +417,15 @@
     let min = Infinity; votes.forEach((v, i) => { if (alloc[i] > 0) { const d = M.d(alloc[i] - 1 + (start ? start[i] : 0)); const q = d <= 0 ? Infinity : v / d; if (q < min) min = q; } });
     return isFinite(min) ? Math.round(min) : null;
   }
-  function allocTable(ids, votes, method, cols) {
+  function allocTable(ids, votes, method, cols, seats = 0, start = null) {
     const M = Data.allocMethods[method] || Data.allocMethods.dhondt;
     const ns = Array.from({ length: cols }, (_, n) => n);
+    const quota = M.kind === "lr" && seats > 0 ? M.quota(sum(votes), seats + (start ? sum(start) : 0)) : null;
     return {
-      method: M.name,
+      method: M.name, methodKey: method, quota,
       divisors: ns.map(n => M.d ? +M.d(n).toFixed(1) : null),
       quotients: M.kind === "div" ? ids.map((id, i) => ({ party: id, q: ns.map(n => M.d(n) <= 0 ? null : Math.round(votes[i] / M.d(n))) })) : null,
+      remainders: quota ? ids.map((id, i) => { const raw = votes[i] / quota, fl = Math.floor(raw); return { party: id, raw, floor: fl, remainder: Math.round(votes[i] - fl * quota), start: start ? start[i] : 0 }; }) : null,
     };
   }
   // 12.2 比例の配分。start は連用制で、選挙区で取った議席（そこから数え始める）。
@@ -603,7 +605,7 @@
       const elected = { player: pi >= 0 && alloc[pi] > 0 ? Sim.campaign.prWinners(S, bk, res.districts, alloc[pi], fillUsed) : [] };
       const blockRes = { id: bk, name: bname, seats, parties: {}, listShort, shortBy };
       ids.forEach((id, i) => { blockRes.parties[id] = { votes: v2[i], seats: alloc[i], elected: id === "player" ? elected.player.map(c => c.name) : [], electedIds: id === "player" ? elected.player.map(c => c.id) : [] }; res.parties[id].pr += alloc[i]; res.parties[id].votesPr += v2[i]; });
-      Object.assign(blockRes, allocTable(ids, pv, S.lowerSystem.allocation, Math.max(4, Math.min(30, Math.max(...alloc) + 1))));
+      Object.assign(blockRes, allocTable(ids, pv, S.lowerSystem.allocation, Math.max(4, Math.min(30, Math.max(...alloc) + 1)), seats, start));
       blockRes.cutoff = cutoffOf(pv, alloc, S.lowerSystem.allocation, start);
       blockRes.prRevived = elected.player.filter(c => c.dual).map(c => c.name);
       blockRes.prPopBonus = blockBonus[bk] - Sim.campaign.prBonus(S); // 28.4 名簿の人気の上乗せ
@@ -807,7 +809,7 @@
       const b = { id: "nation", name: "全国比例", seats: U.prSeats, parties: {}, listShort, prPopBonus: Sim.campaign.prPopularityBonus(Sim.campaign.upperPrList(S)) };
       pids.forEach((id, i) => { b.parties[id] = { votes: v2[i], seats: alloc[i], elected: id === "player" ? names.map(c => c.name) : [] }; res.parties[id].pr += alloc[i]; res.parties[id].votesPr += v2[i]; });
       // 23.15 配分の計算表。商は一番多く取った党の当選分と、その次の1つまで出す
-      Object.assign(b, allocTable(pids, v2, U.allocation, Math.max(4, Math.max(0, ...alloc) + 1)));
+      Object.assign(b, allocTable(pids, v2, U.allocation, Math.max(4, Math.max(0, ...alloc) + 1), U.prSeats));
       b.cutoff = cutoffOf(v2, alloc, U.allocation);
       res.blocks.push(b);
       res.playerPrUpper = names;

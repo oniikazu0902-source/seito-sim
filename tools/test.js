@@ -599,6 +599,7 @@ ok("参院比例の配分方式（19.2、19.4）", () => {
     assert.ok(Sim.systems.lockReason(S, k), "同じ方式の法案は重ねて出せない");
     const b = Sim.elections.forecastUpper(S).res.blocks[0];
     assert.strictEqual(b.method, Data.allocMethods[m].name, "結果の配分の計算表に方式名が出る");
+    assert.strictEqual(b.methodKey, m, "結果の配分の計算表に方式のキーが残る");
     assert.strictEqual(Object.values(b.parties).reduce((a, x) => a + x.seats, 0), S.upperSystem.prSeats, "どの方式でも比例の議席は定数どおり");
     if (Data.allocMethods[m].kind === "div") { assert.ok(b.quotients && b.cutoff > 0, "除数方式は商と当選ラインを持つ"); }
     else assert.strictEqual(b.quotients, null, "最大剰余法は商を持たない");
@@ -985,7 +986,8 @@ ok("参院選の比例の配分の計算表（23.15）", () => {
   const fs = require("fs"), path = require("path");
   const ui = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "election.js"), "utf8");
   assert.ok(!ui.includes("q.q.slice(0, 4)"), "商の列を4つで切らない");
-  assert.ok(ui.includes('e.kind !== "upper"'), "商を持たない古い参院選の記録を作り直す");
+  assert.ok(ui.includes('b.method || e.kind !== "upper"'), "方式名のある記録は作り直さない（最大剰余法をドント式にしない）");
+  assert.ok(ui.includes("配分の計算表（最大剰余法）") && ui.includes("剰余で得た議席"), "最大剰余法は基数と剰余の表を出す");
 });
 ok("配分の計算表で自党の当選した商が分かる（23.15）", () => {
   const fs = require("fs"), path = require("path");
@@ -2577,7 +2579,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
-  assert.ok(index.includes('"v3.3.11"'), "バージョン表示はv3.3.11");
+  assert.ok(index.includes('"v3.3.12"'), "バージョン表示はv3.3.12");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
   const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
@@ -2642,7 +2644,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("信頼・自党への信用・協力関係の違い") && tabs.includes("効き先は、政策は政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.11"'), "バージョン表示はv3.3.11");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.12"'), "バージョン表示はv3.3.12");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
