@@ -93,7 +93,7 @@
         for (const m of drop) if (!P(S).candidateList.some(c => c.id === m.id)) {
           m.post = null; m.origin = "former";
           delete m.house; delete m.seatType; delete m.upperCohort;
-          m.district = null; m.prBlock = null; m.upperDistrict = null; m.upperPr = false;
+          m.district = null; m.prBlock = null; m.upperDistrict = null; m.upperPr = false; m.locks = {};
           P(S).candidateList.push(m);
         }
       }

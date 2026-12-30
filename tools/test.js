@@ -344,6 +344,26 @@ ok("候補者のロック（28.3）：比例と選挙区をそれぞれ固定で
   assert.ok(!c2.district || Sim.campaign.canPlaceDistrict(S, c2, c2.district), "自動配置もロックに従う");
   assert.ok(!(S.player.prList.kinki || []).some(e => e.id === c2.id), "自動配置で別のブロックの名簿に入れない");
 });
+ok("選挙のあとのロック（28.3）：配置を消したらロックも消え、選挙区の一覧が空にならない", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const c = S.player.candidateList[0];
+  // 参院比例に固定したまま参院選が終わると、配置だけ消えてロックが残り、
+  // 次の参院選で立てられる区がなくなって一覧が空になっていた
+  assert.ok(Sim.campaign.setLock(S, c.id, "upperPr", true));
+  Sim.campaign.afterUpper(S, { districts: [], playerPrUpper: [] }, Sim.elections.upperCohort(S));
+  assert.ok(!c.upperPr && !Sim.campaign.locksOf(c).upperPr, "参院選のあとは比例の固定も消える");
+  const pickable = Sim.elections.upperDistricts(S).filter(d => Sim.campaign.canPlaceUpper(S, c, d.id));
+  assert.ok(pickable.length > 0, "次の参院選で選挙区を選べる");
+  // 衆院も同じ。選挙区と比例の固定は衆院選のあとに消える
+  const c2 = S.player.candidateList.find(x => x.id !== c.id);
+  assert.ok(Sim.campaign.setLock(S, c2.id, "district", "福島1区"));
+  Sim.campaign.afterLower(S, { districts: [], blocks: [], parties: {} });
+  assert.ok(!c2.district && !Sim.campaign.locksOf(c2).district, "衆院選のあとは選挙区の固定も消える");
+  // 一覧が空のときは理由と固定を外す操作を出す
+  const tabs = require("node:fs").readFileSync("src/ui/tabs.js", "utf8");
+  assert.ok(tabs.includes("固定を外すと選べるようになる"), "空の理由を画面に出す");
+  assert.ok(tabs.includes("の固定を外す</button>"), "その場で固定を外せる");
+});
 ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マーク、能力は全員五段階の色付きの顔", () => {
   const fs = require("node:fs");
   const tabs = fs.readFileSync("src/ui/tabs.js", "utf8");

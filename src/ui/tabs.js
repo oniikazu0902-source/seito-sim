@@ -453,13 +453,30 @@
     const c = Sim.campaign.personById(s, pk.id); if (!c) return "";
     const pl = Sim.campaign.upperPlacement(s);
     const fc = Sim.elections.forecastUpper(s);
-    const ds = Sim.elections.upperDistricts(s).filter(d => Sim.campaign.canPlaceUpper(s, c, d.id) && !Sim.campaign.activePacts(s, false, "upper").some(pc => pc.weDrop.includes(d.id))).map(d => ({ d, q: Sim.campaign.quality(s, c, d), mine: (pl[d.id] || []).filter(x => x.id !== c.id).length, f: fc.res.districts.find(x => x.id === d.id) }));
+    const all = Sim.elections.upperDistricts(s);
+    const drop = new Set(Sim.campaign.activePacts(s, false, "upper").flatMap(pc => pc.weDrop));
+    const ds = all.filter(d => Sim.campaign.canPlaceUpper(s, c, d.id) && !drop.has(d.id)).map(d => ({ d, q: Sim.campaign.quality(s, c, d), mine: (pl[d.id] || []).filter(x => x.id !== c.id).length, f: fc.res.districts.find(x => x.id === d.id) }));
     ds.sort((a, b) => b.q - a.q || b.d.seats - a.d.seats);
     const rows = ds.map(({ d, q, mine }) => `<button class="pick-card ${c.upperDistrict === d.id ? "on" : ""}" data-act="pickDist" data-d="${esc(d.id)}">
         <span class="pc-main"><b>${esc(d.id)}</b>${(d.prefs || [d.pref]).includes(c.home) ? `<em class="home">地元</em>` : ""}${mine ? `<em class="warn">自党の候補あり（票が割れる）</em>` : ""}</span>
         <span class="pc-sub">改選${d.seats}</span>
         <span class="pc-stats"><span>この区での強さ <b class="${q >= 1 ? "up" : "down"}">${q >= 1 ? "+" : "−"}${Math.abs(Math.round((q - 1) * 100))}%</b></span></span></button>`).join("");
-    return pickShell(`${esc(c.name)}を立てる選挙区`, `地元の区ほど強い。改選数が多い区ほど当選しやすい。`, `${c.upperDistrict && !Sim.campaign.isUpperDistrictIncumbent(s, c) ? `<button class="pick-card clear" data-act="pickDist" data-d="">選挙区から外す</button>` : ""}${rows}`);
+    // 一覧が空のときは、空である理由と次にできることを出す（理由なしの空の枠にしない）
+    let empty = "";
+    if (!rows) {
+      const L = Sim.campaign.locksOf(c);
+      const lockNames = { district: `衆院の選挙区（${L.district}）`, pr: "衆院の比例ブロック", upperDistrict: `参院の選挙区（${L.upperDistrict}）`, upperPr: "参院の比例名簿" };
+      const lockKinds = Object.keys(lockNames).filter(k => L[k]);
+      const reasons = [];
+      if (!all.length) reasons.push(`いまの参院の制度には選挙区がない。比例名簿に載せる形になる。`);
+      if (lockKinds.length) reasons.push(`${lockNames[lockKinds[0]]}に固定されているため、ほかの選挙区には立てられない。固定を外すと選べるようになる。`);
+      else if (all.length && all.every(d => drop.has(d.id))) reasons.push(`選挙協力で降りる区がすべての選挙区に及んでいるため、立てられる区がない。選挙協力の合意が終わるまで待つか、比例名簿に載せる。`);
+      else if (Sim.campaign.isUpperDistrictIncumbent(s, c)) reasons.push(`区選出の現職は自分の選挙区（${esc(Sim.campaign.upperDistrictHome(c) || "未設定")}）にだけ立てる。その区がいまの制度にないか、選挙協力で降りる区になっている。比例名簿へ移す形がある。`);
+      else if (c.house) reasons.push(`いまの議席のままでは参院の選挙区へ移れない。比例名簿に載せる形がある。`);
+      else if (all.length) reasons.push(`立てられる選挙区がない。比例名簿に載せる形がある。`);
+      empty = `<p class="note">${reasons.join("")}</p>` + lockKinds.map(k => `<button class="pick-card clear" data-act="lockToggle" data-id="${c.id}" data-k="${k}" data-v="">${esc(lockNames[k])}の固定を外す</button>`).join("");
+    }
+    return pickShell(`${esc(c.name)}を立てる選挙区`, `地元の区ほど強い。改選数が多い区ほど当選しやすい。`, `${c.upperDistrict && !Sim.campaign.isUpperDistrictIncumbent(s, c) ? `<button class="pick-card clear" data-act="pickDist" data-d="">選挙区から外す</button>` : ""}${rows}${empty}`);
   }
   const pickShell = (title, lead, body) => `<div class="overlay pick-ov" role="dialog" aria-modal="true" aria-label="${title}"><div class="pick"><div class="pick-h"><div><h2>${title}</h2><p>${lead}</p></div><button class="btn ghost" data-act="pickerClose">閉じる</button></div><div class="pick-list">${body}</div></div></div>`;
   function placement() {

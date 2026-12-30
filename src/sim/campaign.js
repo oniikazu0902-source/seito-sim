@@ -30,6 +30,9 @@
   // ロックした先と両立しない場所には立てられない。例：東北ブロック比例に固定した人は、
   // 福島（東北）の選挙区の候補には出るが、福井（北陸信越）の選挙区の候補には出ない
   const locksOf = c => c?.locks || {};
+  // 配置を消すときは、その配置のロックも消す。ロックだけ残ると、画面に鍵が出ていないのに
+  // 立てられる区がなくなって、選挙区の一覧が空になる（選挙のあとの配置の消去で起きていた）
+  const clearLocks = (c, kinds) => { if (c?.locks) for (const k of kinds) delete c.locks[k]; };
   function canPlaceDistrict(S, c, districtId) {
     const L = locksOf(c);
     if (L.upperDistrict || L.upperPr) return false;
@@ -287,7 +290,7 @@
     const newOnes = P(S).candidateList.filter(c => (won.has(c.id) || wonPr.has(c.id)) && !keep.includes(c));
     for (const c of newOnes) { c.house = "lower"; c.seatType = won.has(c.id) ? "smd" : "pr"; c.terms = (c.terms || 0) + 1; c.loyalty = 60; keep.push(c); }
     P(S).candidateList = P(S).candidateList.filter(c => !newOnes.includes(c));
-    for (const c of P(S).candidateList) { c.district = null; }
+    for (const c of P(S).candidateList) { c.district = null; clearLocks(c, ["district", "pr"]); }
     // 当選したブロックを比例現職に持たせる。古い prBlock や名簿の記載に頼ると、
     // 重複で復活した現職がブロックを持たず、選挙区を外したときに名簿から消える
     for (const m of keep) if (m.house === "lower") {
@@ -305,7 +308,7 @@
   // 落選した議員を元職の候補者にする。議員の印（house など）を消さないと、配置を外せない候補者になる
   function toFormer(m) {
     m.post = null; m.origin = "former"; m.popularity = clamp(m.popularity - 10, 0, 100);
-    delete m.house; delete m.seatType; delete m.upperCohort; m.prBlock = null; m.districtHome = null; m.upperDistrict = null; m.upperDistrictHome = null; m.upperPr = false;
+    delete m.house; delete m.seatType; delete m.upperCohort; m.prBlock = null; m.districtHome = null; m.upperDistrict = null; m.upperDistrictHome = null; m.upperPr = false; m.locks = {};
     return m;
   }
   function afterUpper(S, res, cohort) {
@@ -321,7 +324,7 @@
     const newOnes = P(S).candidateList.filter(c => won.has(c.id) && !keep.includes(c));
     for (const c of newOnes) { c.house = "upper"; c.upperCohort = cohort; c.terms = (c.terms || 0) + 1; c.loyalty = 60; keep.push(c); }
     P(S).candidateList = P(S).candidateList.filter(c => !newOnes.includes(c));
-    for (const c of P(S).candidateList) { c.upperDistrict = null; c.upperPr = false; }
+    for (const c of P(S).candidateList) { c.upperDistrict = null; c.upperPr = false; clearLocks(c, ["upperDistrict", "upperPr"]); }
     // 比例で当選したか選挙区で当選したかを、現職にも候補者にも同じ形で残す。
     // 衆院の名簿に残った古い記載は消す（参院議員が衆院比例にも載るのを防ぐ）
     for (const m of keep) if (m.house === "upper" && m.upperCohort === cohort && won.has(m.id)) {
@@ -415,10 +418,10 @@
   // 自党が降りる選挙区の候補を外す。参院の比例現職は比例名簿に戻る。衆院の比例現職は選挙区だけ外れる
   function removeDropped(S, house, weDrop) {
     if (house === "upper") {
-      for (const c of P(S).candidateList) if (weDrop.includes(c.upperDistrict)) c.upperDistrict = null;
-      for (const m of P(S).legislators) if (isUpperPrIncumbent(S, m) && weDrop.includes(m.upperDistrict)) m.upperDistrict = null;
+      for (const c of P(S).candidateList) if (weDrop.includes(c.upperDistrict)) { c.upperDistrict = null; clearLocks(c, ["upperDistrict"]); }
+      for (const m of P(S).legislators) if (isUpperPrIncumbent(S, m) && weDrop.includes(m.upperDistrict)) { m.upperDistrict = null; clearLocks(m, ["upperDistrict"]); }
     } else {
-      for (const c of P(S).candidateList) if (weDrop.includes(c.district)) c.district = null;
+      for (const c of P(S).candidateList) if (weDrop.includes(c.district)) { c.district = null; clearLocks(c, ["district"]); }
       // 自分の選挙区に立つ現職は降りられない区なのでここには来ない。国替え先・比例現職は降りる
       for (const m of P(S).legislators) if (m.house === "lower" && weDrop.includes(m.district) && !isLowerIncumbentIn(m, m.district)) m.district = null;
     }
