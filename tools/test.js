@@ -2319,13 +2319,12 @@ ok("擁立状況の俯瞰図（23.13）：党ごとにマスを塗り、選挙�
   assert.ok(tabs.includes("function slateOverview") && tabs.includes('data-act="slateMode"') && tabs.includes('"俯瞰図"') && tabs.includes('"一覧"'), "俯瞰図と一覧を切り替える");
   assert.ok(tabs.includes("Sim.elections.buildDistricts(s)") && tabs.includes("Sim.elections.upperDistricts(s)"), "俯瞰図の区は制度の区割りから取る");
   assert.ok(tabs.includes('class="ov-legend"') && tabs.includes("ov-cell") && tabs.includes("dropped ${drops[0].kind}"), "凡例と、降りた党の斜線のマスを出す");
-  assert.ok(tabs.includes('data-act="slateDetail"') && css.includes(".ov-detail{") && /\.ov-detail\{[^}]*min-height:/.test(css), "マスを押すと詳細が出る");
+  assert.ok(tabs.includes('data-act="slateDetail"') && tabs.includes("detailChips()"), "マスを押すと詳細が出る");
   assert.ok(tabs.includes('class="ov-row ${selId === d.id ? "on" : ""}" data-act="slateDetail"') && tabs.includes('class="ov-multi-row ${selId === d.id ? "on" : ""}" data-act="slateDetail"'), "俯瞰図は区の行全体が当たり判定（衆院・参院の1人区と複数人区）");
-  assert.ok(tabs.includes('class="ov-detail-row"') && tabs.includes("selId === d.id ? detailHtml()"), "選択した区の詳細はその行のすぐ下に出る");
-  assert.ok(tabs.includes("const detail = barHtml();") && tabs.includes("legend + detail + body"), "表の上は選挙協力の固定バーだけにし、詳細は行の下に出す");
+  assert.ok(!tabs.includes("ov-detail-row") && !tabs.includes("detailHtml()"), "選択した区の詳細は行の下に出さない");
+  assert.ok(tabs.includes("const detail = barHtml();") && tabs.includes("legend + detail + body") && tabs.includes('<div class="cands">${detailChips()'), "詳細は選挙協力の固定バーの中に出す");
   assert.ok(/\.ov-row,\.ov-multi-row\{cursor:pointer\}/.test(css) && css.includes(".ov-row:active"), "押せる範囲がカーソルと反応で分かる");
-  assert.ok(tabs.includes('querySelector(".ov-detail.inline")?.scrollIntoView'), "詳細を画面の中に見える位置へ寄せる");
-  assert.ok(/\.ov-table thead th\{position:sticky;top:0/.test(css) && /\.ov-table th:first-child\{position:sticky;left:0/.test(css) && /\.ov-scroll\{overflow:auto/.test(css), "見出しと選挙区名を固定し、内側スクロールで見る");
+  assert.ok(/\.ov-table thead th\{position:sticky;top:0/.test(css) && /\.ov-scroll\{overflow-y:auto;overflow-x:hidden/.test(css) && css.includes(".ov-table{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed;"), "俯瞰図は横スクロールをせず画面の幅に収まる");
   assert.ok(/\.ov-cell\.dropped\{[^}]*repeating-linear-gradient/.test(css) && /\.ov-cell\.mine\{[^}]*outline:/.test(css), "降りた党は斜線、自党のマスは枠で囲む");
   assert.ok(tabs.includes("複数人区") && tabs.includes("1人区") && tabs.includes("ov-chip"), "参院は1人区の表と複数人区の札に分ける");
   assert.ok(spec.includes("俯瞰図と一覧を切り替える") && spec.includes("選挙制度が変わっても、その制度の区と定数で描く"), "仕様書23.13に俯瞰図の決まりがある");
@@ -2578,7 +2577,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
-  assert.ok(index.includes('"v3.3.10"'), "バージョン表示はv3.3.10");
+  assert.ok(index.includes('"v3.3.11"'), "バージョン表示はv3.3.11");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
   const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
@@ -2643,7 +2642,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("信頼・自党への信用・協力関係の違い") && tabs.includes("効き先は、政策は政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.10"'), "バージョン表示はv3.3.10");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.3.11"'), "バージョン表示はv3.3.11");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -2857,5 +2856,5 @@ ok("擁立状況の表示（23.13）：自党の区を太字にせず、予測�
   assert.ok(!tabs.includes("空席：<b>"), "補欠選挙の区名も太字にしない");
   assert.ok(tabs.includes('class="pact-bar slate-pick-bar"') && tabs.includes("選択中の区：なし") && tabs.includes("区の行を押すと、ここにその区の予測が出る"), "擁立状況に選挙協力の固定バーを流用し、未選択でも出す");
   assert.ok(tabs.includes("選択中：${esc(sel.id)}") && tabs.includes("見込み：<b>${verdict}</b>") && tabs.includes("首位："), "固定バーに選択中の区の予測（自党・当選圏・首位）を出す");
-  assert.ok(css.includes(".pact-bar.slate-pick-bar{top:60px;z-index:20;width:auto;height:auto;") && !tabs.includes('class="pact-bar slate-bar"'), "固定バーは俯瞰図を送っても画面の上に残る");
+  assert.ok(css.includes(".pact-bar.slate-pick-bar{top:60px;left:0;z-index:20;flex-direction:column;") && css.includes(".pact-bar.slate-pick-bar .cands{display:flex;flex-wrap:wrap;") && !tabs.includes('class="pact-bar slate-bar"'), "固定バーは俯瞰図を送っても画面の上に残り、候補の札が折り返す");
 });
