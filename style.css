@@ -615,13 +615,7 @@ details.dres summary{cursor:pointer}
 .ov-chip.filled.won{box-shadow:inset 0 -4px 0 rgba(0,0,0,.5)}
 .ov-chip.dropped{border-style:dashed;background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--pc) 30%,transparent) 0 5px,transparent 5px 10px)}
 .ov-chip.mine{outline:2.5px solid var(--line);outline-offset:-1px}
-.ov-multi-row{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:10px;align-items:start;padding:7px 4px;border-bottom:1px solid var(--paper-3)}
-.ov-multi-row .pact-main{flex:none}
-.ov-multi-row .pact-choices{margin-left:0;min-width:0}
-.ov-dist .ov-forecast{white-space:normal;overflow-wrap:anywhere;line-height:1.45;max-width:230px}
-.ov-detail .district-row{background:transparent;padding:0}
-.ov-detail .pact-choices{margin-left:0;min-width:0}
-.district-bar{margin:8px 0}
+.ov-multi-row{display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;align-items:start;padding:7px 4px;border-bottom:1px solid var(--paper-3)}
 .ov-multi-row.on{background:var(--me-row)}
 /* 区の行全体が当たり判定。空白部分を押しても選べる形にし、押せる範囲が分かる見た目にする */
 .ov-row,.ov-multi-row{cursor:pointer}
@@ -633,8 +627,7 @@ details.dres summary{cursor:pointer}
 .ov-table tr.ov-detail-row .ov-detail{position:sticky;left:4px;width:min(680px,calc(100vw - 56px));box-sizing:border-box}
 @media (max-width:760px){
   .ov-cell{width:31px;height:27px}
-  .ov-multi-row{grid-template-columns:minmax(0,1fr);gap:6px}
-  .ov-dist .ov-forecast{max-width:100%}
+  .ov-multi-row{grid-template-columns:88px minmax(0,1fr);gap:6px}
   .ov-detail{min-height:88px}
 }
 .slate-sum td:nth-child(2){text-align:left}.slate-n{display:inline-block;min-width:34px;text-align:right;margin-right:8px}
@@ -785,6 +778,9 @@ details.dres summary{cursor:pointer}
 .pact-pick{grid-column:1/-1;margin-top:6px}
 .pact-suggest{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
 .pact-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;align-content:flex-start;min-height:46px;background:var(--paper-hi);border:1.5px solid var(--line);padding:7px 10px}
+/* 擁立状況の固定バー：選挙協力の .pact-bar を流用し、上部のバーの下に残す */
+.pact-bar.slate-bar{top:60px;z-index:20;margin:8px 0;max-width:100%;box-sizing:border-box}
+@media (max-width:640px){.pact-bar.slate-bar{top:54px}}
 .pact-chance{font-size:12.5px}.pact-chance small{margin-left:4px}
 .lock-mark{display:inline-flex;align-items:center;gap:2px;color:var(--me-text);font-weight:700;vertical-align:middle}.lock-mark svg{flex:none}
 .pact-filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}

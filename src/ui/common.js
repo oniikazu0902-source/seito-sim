@@ -68,17 +68,6 @@
   const ABILITY_LABELS = ["とても高い", "高い", "ふつう", "低い", "とても低い"];
   const abilityFace = (m, k) => { const lv = Sim.people.shownAbilityLevel(m, k); return faceSVG(lv, ABILITY_LABELS[lv]); };
   const abilityFaceValue = v => { const lv = Sim.people.abilityLevel(v ?? 5); return faceSVG(lv, ABILITY_LABELS[lv]); };
-  // 選挙協力の区選びと擁立状況で同じ区の行・候補の札・固定バーを使う（部品を二重に持たない）。
-  // 行は区名と情勢（pact-meta）と印（pact-tags）を左に、操作や候補の札を右に置く形。
-  // 選挙協力では右に「調整を要求する／自党が降りる」のボタンを、擁立状況では候補の札を置く
-  const districtRow = ({ title, titleHtml = null, meta = "", tags = "", mainExtra = "", side = "", cls = "", attrs = "" }) =>
-    `<div class="pact-row district-row ${cls}" ${attrs}><div class="pact-main"><b>${titleHtml ?? esc(title)}</b>${meta ? `<span class="pact-meta">${meta}</span>` : ""}<span class="pact-tags">${tags}</span>${mainExtra}</div>${side}</div>`;
-  const districtBar = inner => `<div class="pact-bar district-bar">${inner}</div>`;
-  // 候補の札：党名・候補者名・印・票数と割合。marks と extra は呼び出し側で組み立てたHTML
-  const candidateChip = (S, c, { valid = 0, marks = "", extra = "", cls = "", showVotes = false } = {}) =>
-    `<span class="cand ${c.party === "player" ? "mine" : ""} ${cls}" style="--pc:${col(S, c.party)}"><b>${esc(sn(S, c.party))}</b>${esc(c.name)}${marks}${c.won ? "<i>優勢</i>" : ""}${showVotes ? `<small>${fmt(c.votes)}票${valid ? `（${(c.votes / valid * 100).toFixed(1)}%）` : ""}</small>` : ""}${extra}</span>`;
-  const droppedChip = (S, party, label) =>
-    `<span class="cand dropped ${party === "player" ? "mine" : ""}" style="--pc:${col(S, party)}"><b>${esc(sn(S, party))}</b>${esc(label)}</span>`;
   const lockIcon = on => `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 11V8a5 5 0 0 1 ${on ? "10 0v3" : "9.9-1.6"}"/><rect x="5" y="11" width="14" height="9" rx="1.5" fill="${on ? "currentColor" : "none"}"/></svg>`;
   // 23章 標準のリスト選択（<select>）は使わず、自前のドロップダウンで選ぶ。
   // 値は hidden input に持ち、選ぶと change を流すので、受け側は今までどおり data-f / data-in で読める。
@@ -214,6 +203,6 @@
     V.enter = false;
   }
   function bump() { V.version++; if (S) Sim.cache.touch(S); }
-  UI.c = { root, notePress, esc, fmt, money, sgn, pct, ME, col, applyOwnColor, sn, AXES, leverText, seatBadge, faceSVG, abilityFace, abilityFaceValue, lockIcon, districtRow, districtBar, candidateChip, droppedChip, themeToggle, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
+  UI.c = { root, notePress, esc, fmt, money, sgn, pct, ME, col, applyOwnColor, sn, AXES, leverText, seatBadge, faceSVG, abilityFace, abilityFaceValue, lockIcon, themeToggle, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
   UI.money = money;
 })();

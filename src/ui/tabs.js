@@ -1,7 +1,7 @@
 "use strict";
 // タブ：党勢（23.10, 23.11, 29.7）、国会・他党（23.3）、国の指標（23.4, 8.5）、選挙（23.13）、選挙制度
 (() => {
-  const { esc, fmt, money, pct, V, H, col, sn, leverText, seatBadge, abilityFace, abilityFaceValue, lockIcon, districtRow, districtBar, candidateChip, droppedChip, AXES, csel } = UI.c;
+  const { esc, fmt, money, pct, V, H, col, sn, leverText, seatBadge, abilityFace, abilityFaceValue, lockIcon, AXES, csel } = UI.c;
   const S = () => UI.c.S;
   const kv = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
   // 衆院の区選出の現職本人か（比例選出や、現職の党の別人には「現」を付けない）
@@ -228,19 +228,6 @@
       for (const x of resById[d.id]?.unifiedDrops || []) out.push({ party: x.party, kind: "unified", to: x.to });
       return out;
     };
-    // 選挙協力の区選びと同じく、予測は選択しなくても常に出す（得票の割合と順位）
-    const forecastOf = d => {
-      const rd = resById[d.id], list = [...(rd?.candidates || [])].sort((a, b) => b.votes - a.votes);
-      const share = c => rd?.valid ? (c.votes / rd.valid * 100).toFixed(1) : "0.0";
-      return { rd, list, share, rank: c => list.indexOf(c) + 1 };
-    };
-    const forecastText = d => {
-      const { list, share, rank } = forecastOf(d);
-      if (!list.length) return "候補はいない";
-      const top = list[0], me = list.find(c => c.party === "player");
-      return `首位 ${sn(s, top.party)} ${top.name} ${share(top)}%${top.won ? "・当選圏" : ""}`
-        + (me && me !== top ? `／自党 ${share(me)}%・${rank(me)}位${me.won ? "・当選圏" : ""}` : me ? "（自党が首位）" : "／自党は立てていない");
-    };
     // 制度に合わせた区の一覧。選挙区で選ばない制度は special に分ける
     let districts = [], special = null;
     if (house === "lower") { districts = Sim.elections.buildDistricts(s); if (!districts.length) special = "pr"; }
@@ -254,7 +241,7 @@
     if (!cols.includes("player")) cols.unshift("player");
     const candN = id => res.districts.reduce((a, d) => a + d.candidates.filter(c => c.party === id).length, 0);
     const legend = `<div class="ov-legend">${cols.map(id => `<span class="${id === "player" ? "me" : ""}"><i style="background:${col(s, id)}"></i>${esc(sn(s, id))}${special ? "" : ` ${candN(id)}人`}</span>`).join("")}</div>
-      <p class="note">色のマス＝候補を立てている党（数字はその区の候補の人数）。「現」＝現職本人、「協」＝選挙協力で降りた党（斜線のマス）、「統」＝野党の候補者統一で降りた党（斜線のマス）。一本化した候補のマスにも「協」「統」が付く。下線＝優勢（乱数を除いた見込みで当選圏）。自党の列は枠で囲む。予測（首位と自党の割合・順位）は選択しなくても常に出す。区の行を押すと、その区の候補全員を行の下に出す。</p>`;
+      <p class="note">色のマス＝候補を立てている党（数字はその区の候補の人数）。「現」＝現職本人、「協」＝選挙協力で降りた党（斜線のマス）、「統」＝野党の候補者統一で降りた党（斜線のマス）。一本化した候補のマスにも「協」「統」が付く。下線＝優勢（乱数を除いた見込みで当選圏）。自党の列は枠で囲む。区の行を押すと、その区の候補を行の下に出す。</p>`;
     // 選挙区で選ばない制度：比例の配分、または配分の見込みを党の札で出す
     if (special) {
       const chip = (id, main, sub) => `<span class="ov-chip ${id === "player" ? "mine" : ""}" style="--pc:${col(s, id)}"><b>${esc(sn(s, id))}</b>${main}${sub ? `<small>${sub}</small>` : ""}</span>`;
@@ -280,18 +267,25 @@
       const rd = resById[sel.id], list = [...(rd?.candidates || [])].sort((a, b) => b.votes - a.votes);
       const inc = house === "lower" ? s.districtState[sel.id] : null;
       const incShown = inc && list.some(c => isIncumbentCand(s, c, sel.id));
-      const rankOf = c => list.indexOf(c) + 1;
-      const lines = list.map(c => candidateChip(s, c, { valid: rd?.valid, showVotes: true,
-          marks: `${house === "lower" && isIncumbentCand(s, c, sel.id) ? "<em>現</em>" : ""}${c.unifiedWith?.length ? `<em class="coop">統一</em>` : ""}<small>${rankOf(c)}位</small>` })).join("")
-        + (inc?.incumbent && !incShown ? droppedChip(s, inc.incumbent, `${inc.name || ""} 現（この区には立っていない）`) : "")
-        + dropsOf(sel).map(x => droppedChip(s, x.party, `降りる（${x.kind === "coop" ? "協力" : "統一"}）`)).join("");
-      const tags = [dropsOf(sel).some(x => x.kind === "coop") ? "選挙協力で一本化" : "", dropsOf(sel).some(x => x.kind === "unified") ? "野党統一で一本化" : "",
-        list.some(c => c.party === "player" && c.won) ? "自党は当選圏" : list.some(c => c.party === "player") ? "自党は当選圏の外" : "自党は立てていない"].filter(Boolean).join("・");
-      return `<div class="ov-detail inline">${districtRow({ title: sel.id, cls: "picked ov-detail-row-inner",
-        meta: `${house === "upper" ? `改選${sel.seats}` : sel.seats > 1 ? `定数${sel.seats}` : "小選挙区"}・候補${list.length}人`, tags,
-        side: `<div class="pact-choices cands">${lines || `<span class="note">候補はいない。</span>`}</div>` })}</div>`;
+      const lines = list.map(c => `<span class="cand ${c.party === "player" ? "mine" : ""}" style="--pc:${col(s, c.party)}"><b>${esc(sn(s, c.party))}</b>${esc(c.name)}${house === "lower" && isIncumbentCand(s, c, sel.id) ? "<em>現</em>" : ""}${c.unifiedWith?.length ? `<em class="coop">統一</em>` : ""}${c.won ? "<i>優勢</i>" : ""}<small>${fmt(c.votes)}票${rd?.valid ? `（${(c.votes / rd.valid * 100).toFixed(1)}%）` : ""}</small></span>`).join("")
+        + (inc?.incumbent && !incShown ? `<span class="cand dropped" style="--pc:${col(s, inc.incumbent)}"><b>${esc(sn(s, inc.incumbent))}</b>${esc(inc.name || "")}<em>現</em>（この区には立っていない）</span>` : "")
+        + dropsOf(sel).map(x => `<span class="cand dropped ${x.party === "player" ? "mine" : ""}" style="--pc:${col(s, x.party)}"><b>${esc(sn(s, x.party))}</b>降りる（${x.kind === "coop" ? "協力" : "統一"}）</span>`).join("");
+      return `<div class="ov-detail inline"><h3>${esc(sel.id)}<small>${house === "upper" ? `改選${sel.seats}` : sel.seats > 1 ? `定数${sel.seats}` : "小選挙区"}・候補${list.length}人</small></h3><div class="cands">${lines || `<span class="note">候補はいない。</span>`}</div></div>`;
     };
-    const detail = sel ? "" : `<div class="ov-detail"><p class="note">区の行を押すと、その区の候補を行の下に出す。</p></div>`;
+    // 選挙協力の固定バー（.pact-bar）を流用し、俯瞰図を送っても画面の上に残す。
+    // 選択中の区の予測（自党候補・割合・順位・当選圏と首位）が常に見える形にする
+    const barHtml = () => {
+      if (!sel) return `<div class="pact-bar slate-bar"><b>選択中の区：なし</b><span class="note">区の行を押すと、ここにその区の予測が出る。</span></div>`;
+      const rd = resById[sel.id], list = [...(rd?.candidates || [])].sort((a, b) => b.votes - a.votes);
+      const share = c => rd?.valid ? `${(c.votes / rd.valid * 100).toFixed(1)}%` : "―";
+      const mine = list.map((c, i) => ({ c, rank: i + 1 })).filter(x => x.c.party === "player");
+      const lead = list[0];
+      const seatsText = house === "upper" ? `改選${sel.seats}` : sel.seats > 1 ? `定数${sel.seats}` : "小選挙区";
+      const mineText = mine.length ? mine.map(x => `${esc(sn(s, "player"))} ${esc(x.c.name)} ${share(x.c)}・${x.rank}位`).join("／") : "自党候補なし";
+      const verdict = mine.length ? (mine.some(x => x.c.won) ? "当選圏" : "当選圏外") : "自党候補なし";
+      return `<div class="pact-bar slate-bar"><b>選択中：${esc(sel.id)}（${seatsText}）</b><span>自党：${mineText}</span><span class="pact-chance">見込み：<b>${verdict}</b></span>${lead ? `<span>首位：${esc(sn(s, lead.party))} ${esc(lead.name)} ${share(lead)}</span>` : `<span class="note">候補はいない。</span>`}</div>`;
+    };
+    const detail = barHtml();
     // マスの中身：候補がいる党は色で塗り、降りた党は斜線にする
     const cellInfo = (d, id) => {
       const cands = (resById[d.id]?.candidates || []).filter(c => c.party === id);
@@ -311,7 +305,7 @@
       if (!info) return `<td class="ov-empty"></td>`;
       return `<td><button class="ov-cell ${info.cls} ${id === "player" ? "mine" : ""}" style="--pc:${col(s, id)}" data-act="slateDetail" data-id="${house}:${esc(d.id)}" title="${esc(info.title)}" aria-label="${esc(info.title)}">${esc(info.label)}</button></td>`;
     };
-    const distBtn = d => `<button class="ov-dist" data-act="slateDetail" data-id="${house}:${esc(d.id)}" aria-pressed="${selId === d.id}">${esc(d.id)}${d.seats > 1 ? `<small>${house === "upper" ? "改選" : "定数"}${d.seats}</small>` : ""}<small class="ov-forecast">${esc(forecastText(d))}</small></button>`;
+    const distBtn = d => `<button class="ov-dist" data-act="slateDetail" data-id="${house}:${esc(d.id)}" aria-pressed="${selId === d.id}">${esc(d.id)}${d.seats > 1 ? `<small>${house === "upper" ? "改選" : "定数"}${d.seats}</small>` : ""}</button>`;
     const table = (list, prefHeads) => {
       let lastPref = null;
       const body = list.map(d => {
@@ -349,22 +343,13 @@
       body += `<p class="note">${sysName}・改選合計${seatsSum(districts)}。比例は${U.prSeats}議席。</p>`;
       if (singles.length) body += `<h3 class="ov-h">1人区（${singles.length}区）</h3>` + table(singles, false);
       if (multis.length) body += `<h3 class="ov-h">複数人区（${multis.length}区）</h3><div class="ov-multi">${multis.map(d => {
-        const fc = forecastOf(d);
         const chips = cols.map(id => { const info = cellInfo(d, id); if (!info) return "";
-          const cands = fc.list.filter(c => c.party === id);
-          const fcText = cands.map(c => `${c.name} ${fc.share(c)}%・${fc.rank(c)}位${c.won ? "・当選圏" : ""}`).join("／");
-          return `<button class="ov-chip ${info.cls} ${id === "player" ? "mine" : ""}" style="--pc:${col(s, id)}" data-act="slateDetail" data-id="${house}:${esc(d.id)}" title="${esc(info.title)}" aria-label="${esc(info.title)}"><b>${esc(sn(s, id))}</b>${esc(info.label)}${fcText ? `<small>${esc(fcText)}</small>` : ""}</button>`; }).join("");
-        return districtRow({ titleHtml: distBtn(d), cls: `ov-multi-row ${selId === d.id ? "on picked" : ""}`,
-          attrs: `data-act="slateDetail" data-id="${house}:${esc(d.id)}"`,
-          meta: `改選${d.seats}・候補${(resById[d.id]?.candidates || []).length}人`,
-          tags: [dropsOf(d).some(x => x.kind === "coop") ? "選挙協力で一本化" : "", dropsOf(d).some(x => x.kind === "unified") ? "野党統一で一本化" : ""].filter(Boolean).join("・"),
-          side: `<div class="pact-choices ov-chips">${chips || `<span class="note">候補はいない</span>`}</div>` })
+          return `<button class="ov-chip ${info.cls} ${id === "player" ? "mine" : ""}" style="--pc:${col(s, id)}" data-act="slateDetail" data-id="${house}:${esc(d.id)}" title="${esc(info.title)}" aria-label="${esc(info.title)}"><b>${esc(sn(s, id))}</b>${esc(info.label)}</button>`; }).join("");
+        return `<div class="ov-multi-row ${selId === d.id ? "on" : ""}" data-act="slateDetail" data-id="${house}:${esc(d.id)}">${distBtn(d)}<div class="ov-chips">${chips || `<span class="note">候補はいない</span>`}</div></div>`
           + (selId === d.id ? detailHtml() : "");
       }).join("")}</div>`;
     }
-    const mineN = candN("player"), mineWon = res.districts.reduce((a, d) => a + d.candidates.filter(c => c.party === "player" && c.won).length, 0);
-    const bar = districtBar(`<b>${house === "upper" ? "参院選" : "衆院選"} ${districts.length}区</b><span>自党の候補 ${mineN}人</span><span class="pact-chance">当選圏 <b>${mineWon}人</b></span>${sel ? `<span class="note">選択中：${esc(sel.id)}</span>` : `<span class="note">区の行を押すと候補を行の下に出す</span>`}`);
-    return legend + bar + detail + body;
+    return legend + detail + body;
   }
   // 擁立状況：選挙区ごとに、各党の候補を並べる（予想の得票順）
   function slate() {
@@ -396,13 +381,12 @@
       // 一本化した候補には協力の印を付け、降りた党は消えたままにせず「降りる」の札で残す
       const coopOf = c => pcs.filter(pc => (c.party === "player" && pc.theyDrop.includes(d.id)) || (c.party === pc.party && pc.weDrop.includes(d.id)) || (pc.runner?.[d.id] === c.party && pc.theyDrop.includes(d.id)));
       const incShown = house === "lower" && list.some(c => isIncumbentCand(s, c, d.id));
-      const chips = list.map(c => { const mine = c.party === "player" && c.personId ? Sim.campaign.personById(s, c.personId) : null;
-          return candidateChip(s, c, { cls: pf && c.party === pf ? "hit" : "",
-            marks: `${mine ? seatBadge(mine) : ""}${house === "lower" && isIncumbentCand(s, c, d.id) ? `<em>現</em>` : ""}${coopOf(c).length ? `<em class="coop">協力</em>` : ""}${c.unifiedWith?.length ? `<em class="coop">統一</em>` : ""}`,
-            extra: mine ? lockBtn(mine, house === "upper" ? "upperDistrict" : "district", d.id, "選挙区") : "" }); }).join("")
-        + (inc && !incShown ? droppedChip(s, inc, `${s.districtState[d.id]?.name || ""} 現（この区には立っていない）`) : "")
-        + pcs.map(pc => pc.theyDrop.includes(d.id) ? droppedChip(s, pc.party, "降りる（協力）") : droppedChip(s, "player", "降りる（協力）")).join("")
-        + (d.unifiedDrops || []).map(x => droppedChip(s, x.party, "降りる（統一）")).join("");
+      const chips = list.map(c => { const mine = c.party === "player" && c.personId ? Sim.campaign.personById(s, c.personId) : null; return `<span class="cand ${c.party === "player" ? "mine" : ""} ${pf && c.party === pf ? "hit" : ""}" style="--pc:${col(s, c.party)}"><b>${esc(sn(s, c.party))}</b>${esc(c.name)}${mine ? seatBadge(mine) : ""}${house === "lower" && isIncumbentCand(s, c, d.id) ? `<em>現</em>` : ""}${coopOf(c).length ? `<em class="coop">協力</em>` : ""}${c.unifiedWith?.length ? `<em class="coop">統一</em>` : ""}${c.won ? `<i>優勢</i>` : ""}${mine ? lockBtn(mine, house === "upper" ? "upperDistrict" : "district", d.id, "選挙区") : ""}</span>`; }).join("")
+        + (inc && !incShown ? `<span class="cand dropped ${inc === "player" ? "mine" : ""}" style="--pc:${col(s, inc)}"><b>${esc(sn(s, inc))}</b>${esc(s.districtState[d.id]?.name || "")}<em>現</em>（この区には立っていない）</span>` : "")
+        + pcs.map(pc => pc.theyDrop.includes(d.id)
+          ? `<span class="cand dropped" style="--pc:${col(s, pc.party)}"><b>${esc(sn(s, pc.party))}</b>降りる（協力）</span>`
+          : `<span class="cand dropped mine" style="--pc:${col(s, "player")}"><b>${esc(sn(s, "player"))}</b>降りる（協力）</span>`).join("")
+        + (d.unifiedDrops || []).map(x => `<span class="cand dropped" style="--pc:${col(s, x.party)}"><b>${esc(sn(s, x.party))}</b>降りる（統一）</span>`).join("");
       const mine = list.some(c => c.party === "player") || pcs.some(pc => pc.weDrop.includes(d.id));
       const marks = pcs.map(pc => `<small class="pact-mark">協力：${pc.theyDrop.includes(d.id) ? `${esc(sn(s, pc.party))}が降りる` : "自党が降りる"}</small>`).join("")
         + (d.unifiedDrops?.length ? `<small class="pact-mark">野党統一：${[...new Set(d.unifiedDrops.map(x => x.to))].map(to => `${esc(sn(s, to))}に一本化`).join("・")}</small>` : "");
