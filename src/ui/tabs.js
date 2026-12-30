@@ -291,17 +291,10 @@
         + dropsOf(sel).map(x => `<span class="cand dropped ${x.party === "player" ? "mine" : ""}" style="--pc:${col(s, x.party)}"><b>${esc(sn(s, x.party))}</b>降りる（${x.kind === "coop" ? "協力" : "統一"}）</span>`).join("");
     };
     // 選挙協力の固定バー（.pact-bar）を流用し、俯瞰図を送っても画面の上に残す。
-    // 選択中の区の予測と候補ごとの票数・割合が常に見える形にする
+    // 選択した区の詳細（候補ごとの票数・割合）をそのまま常に見える形にする
     const barHtml = () => {
-      if (!sel) return `<div class="pact-bar slate-pick-bar"><b>選択中の区：なし</b><span class="note">区の行を押すと、ここにその区の予測が出る。</span></div>`;
-      const rd = resById[sel.id], list = [...(rd?.candidates || [])].sort((a, b) => b.votes - a.votes);
-      const share = c => rd?.valid ? `${(c.votes / rd.valid * 100).toFixed(1)}%` : "―";
-      const mine = list.map((c, i) => ({ c, rank: i + 1 })).filter(x => x.c.party === "player");
-      const lead = list[0];
-      const seatsText = house === "upper" ? `改選${sel.seats}` : sel.seats > 1 ? `定数${sel.seats}` : "小選挙区";
-      const mineText = mine.length ? mine.map(x => `${esc(sn(s, "player"))} ${esc(x.c.name)} ${share(x.c)}・${x.rank}位`).join("／") : "自党候補なし";
-      const verdict = mine.length ? (mine.some(x => x.c.won) ? "当選圏" : "当選圏外") : "自党候補なし";
-      return `<div class="pact-bar slate-pick-bar"><div class="slate-pick-head"><b>選択中：${esc(sel.id)}（${seatsText}・候補${list.length}人）</b><span>自党：${mineText}</span><span class="pact-chance">見込み：<b>${verdict}</b></span>${lead ? `<span>首位：${esc(sn(s, lead.party))} ${esc(lead.name)} ${share(lead)}</span>` : ""}</div><div class="cands">${detailChips() || `<span class="note">候補はいない。</span>`}</div></div>`;
+      if (!sel) return `<div class="pact-bar slate-pick-bar"><b>選択中の区：なし</b><span class="note">区の行を押すと、ここにその区の候補が出る。</span></div>`;
+      return `<div class="pact-bar slate-pick-bar"><div class="slate-pick-head"><b>${esc(sel.id)}</b></div><div class="cands">${detailChips() || `<span class="note">候補はいない。</span>`}</div></div>`;
     };
     const detail = barHtml();
     // マスの中身：候補がいる党は色で塗り、降りた党は斜線にする
