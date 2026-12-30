@@ -550,14 +550,14 @@ details.dres summary{cursor:pointer}
 .slate-bar{display:inline-block;width:min(120px,32vw);height:8px;background:var(--paper-2);margin-right:8px;vertical-align:middle}
 .slate-bar i{display:block;height:100%}
 .slate-filter{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:8px 0;font-size:13px}
-/* 列幅を固定し、全セルを上揃えにする。表は最小幅を持ち、狭い画面では内側スクロールの中に収める。候補の列が残りの幅を使い、札の並びは候補の列の中で次の行へ回る（札がスクロールの外へ出ない） */
-.slate{table-layout:fixed;width:100%;min-width:620px}
+/* 列幅を固定し、全セルを上揃えにする。表は画面の幅に収め、横スクロールはしない。候補の列が残りの幅を使い、札の並びは候補の列の中で次の行へ回る（予測の札は画面内に常に表示される） */
+.slate-wrap{max-width:100%;min-width:0}
+.slate{table-layout:fixed;width:100%;max-width:100%}
 .slate .slate-c-district{width:92px}
 .slate .slate-c-count{width:44px}
 .slate .slate-c-cands{width:auto}
 .slate .slate-c-op{width:138px}
 .slate th,.slate td{vertical-align:top;box-sizing:border-box;white-space:nowrap}
-.slate th:first-child{position:sticky;left:0;background:var(--paper-hi);z-index:1;box-shadow:1px 0 0 var(--paper-3)}
 .slate tr.me th:first-child{background:var(--me-row)}
 .slate th{text-align:left;white-space:nowrap;font-weight:400}
 .ptable.slate tr.me td{font-weight:400}
@@ -627,12 +627,18 @@ details.dres summary{cursor:pointer}
 .slate-op .btn.sm{display:block;margin:0 0 4px auto;white-space:nowrap}
 .slate-op .csel{max-width:190px;font-size:12px}
 @media (max-width:760px){
-  .slate .slate-c-district{width:76px}
-  .slate .slate-c-count{width:36px}
-  .slate .slate-c-op{width:96px}
-  .slate th{font-size:12.5px}
-  .cand{font-size:12px;padding:1px 6px 1px 4px;gap:4px}
-  .slate-op .btn.sm{font-size:11px;padding:3px 5px}
+  .slate .slate-c-district{width:62px}
+  .slate .slate-c-count{width:30px}
+  .slate .slate-c-op{width:82px}
+  .slate th,.slate td{padding:5px 3px}
+  .slate th{font-size:12px;white-space:normal;overflow-wrap:anywhere}
+  .slate td.slate-ncell{font-size:11px}
+  .slate .cands{gap:4px}
+  .cand{font-size:11.5px;padding:1px 5px 1px 4px;gap:3px;line-height:1.45}
+  .cand b{font-size:10.5px}
+  .cand em,.cand i{font-size:10px;padding:0 3px}
+  .slate-op .btn.sm{font-size:11px;padding:3px 4px;white-space:normal;overflow-wrap:anywhere}
+  .slate-op .csel{max-width:100%}
 }
 .btn.sm{padding:3px 8px;font-size:12px;margin:0 0 3px 4px}
 .ad-row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:10px 0;font-size:13px}

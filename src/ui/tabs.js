@@ -392,7 +392,7 @@
       ${house === "lower" ? `<div class="subs">${Object.entries(Data.blocks).map(([k, [n]]) => `<button class="sub" data-act="pickBlock" data-k="${k}" aria-pressed="${bk === k}">${n}</button>`).join("")}</div>` : ""}
       <div class="slate-filter"><label>党で絞る ${csel('data-in="slateParty"', parties, pf || "")}</label>
         <label><input type="checkbox" data-in="slateMine" ${onlyMe ? "checked" : ""}> 自党が立てている区だけ</label></div>
-      <div class="tscroll"><table class="ptable slate"><colgroup><col class="slate-c-district"><col class="slate-c-count"><col class="slate-c-cands"><col class="slate-c-op"></colgroup><tbody>${rows || `<tr><td colspan="4">該当する選挙区がない</td></tr>`}</tbody></table></div>
+      <div class="slate-wrap"><table class="ptable slate"><colgroup><col class="slate-c-district"><col class="slate-c-count"><col class="slate-c-cands"><col class="slate-c-op"></colgroup><tbody>${rows || `<tr><td colspan="4">該当する選挙区がない</td></tr>`}</tbody></table></div>
       <p class="note">候補は予想の得票の順に並べている。「現」は現職本人（自党は区選出の現職だけ。現職がこの区に立っていないときは、破線の札で現職を出す）、「優勢」は乱数を除いた見込みで当選圏。「統一」は野党の候補者統一で一本化した候補で、降りた党は破線の札で出す。</p>`}</div>`;
   }
   // 28.10 広報費を選ぶ
