@@ -31,6 +31,9 @@
     { name: "経済", lo: "暮らしを守る再分配", hi: "成長と市場" }, { name: "社会", lo: "多様性と変化", hi: "伝統と秩序" },
     { name: "安全保障", lo: "抑制", hi: "強化" }, { name: "対外姿勢", lo: "国際協調", hi: "自国優先" }, { name: "組織", lo: "労組・団体", hi: "個人・ネット" },
   ];
+  // 列挙は文の中に「・」でつながず、見出しと札の行で出す。札は折り返し、横スクロールを作らない
+  const enumChips = items => `<span class="enum-chips">${(items && items.length ? items : ["なし"]).map(x => `<span class="enum-chip">${x}</span>`).join("")}</span>`;
+  const enumRow = (label, items) => `<div class="enum-row"><span class="enum-label">${label}</span>${enumChips(items)}</div>`;
   const leverText = (id, v) => { const d = Data.levers[id], lab = Data.leverLabel[id]; if (lab) return lab[Math.round(v)] ?? String(v); return `${Number.isInteger(d.step) ? fmt(v) : (+v).toFixed(d.step < .1 ? 2 : 1)}${d.unit}`; };
   // 23章 現職が比例選出か区選出かを、白抜きバッジで名前の横に出す（未当選の候補者には出さない）
   const seatBadge = p => {
@@ -203,6 +206,6 @@
     V.enter = false;
   }
   function bump() { V.version++; if (S) Sim.cache.touch(S); }
-  UI.c = { root, notePress, esc, fmt, money, sgn, pct, ME, col, applyOwnColor, sn, AXES, leverText, seatBadge, faceSVG, abilityFace, abilityFaceValue, lockIcon, themeToggle, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
+  UI.c = { root, notePress, esc, fmt, money, sgn, pct, ME, col, applyOwnColor, sn, AXES, leverText, seatBadge, enumChips, enumRow, faceSVG, abilityFace, abilityFaceValue, lockIcon, themeToggle, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
   UI.money = money;
 })();

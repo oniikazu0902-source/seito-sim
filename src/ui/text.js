@@ -6,7 +6,7 @@
   const hn = h => h === "upper" ? "参院" : "衆院";
   const T = {
     founded: (S, e) => e.mode === "founding" ? `${pn(S, e.from)}を離党した議員と、${S.parties.player.name}を結成した。衆院6人、参院3人で国会に議席を持つ。` : `${S.parties.player.name}を結成した。議席はまだない。`,
-    government: (S, e) => `${pn(S, e.pm)}の党首が首相に指名された。与党は${e.coalition.map(id => ps(S, id)).join("・")}${e.outside.length ? `、閣外協力は${e.outside.map(id => ps(S, id)).join("・")}` : ""}。`,
+    government: (S, e) => [`${pn(S, e.pm)}の党首が首相に指名された。`, `与党：${e.coalition.map(id => ps(S, id)).join("　")}`, ...(e.outside.length ? [`閣外協力：${e.outside.map(id => ps(S, id)).join("　")}`] : [])],
     talksOpen: (S, e) => `連立交渉が始まった。第一党は${pn(S, e.first)}。`,
     minority: (S, e) => `連立がまとまらず、${pn(S, e.pm)}の少数与党になった。`,
     cabinetFormed: (S, e) => e.first ? "組閣を終えた。" : "閣僚を入れ替えた。",
@@ -39,7 +39,7 @@
       local: () => `統一地方選で県議${e.pref}人、市町村議${e.muni}人が当選した（改選前 県議${e.before.pref}・市町村議${e.before.muni}）${e.focus?.length ? `。重点地域は${e.focus.join("・")}` : ""}。`,
     })[e.kind](),
     electionCost: (S, e) => `選挙の費用（供託金・公認料・広報費）として${UI.money(e.amount)}円を払った。`,
-    pact: (S, e) => e.theyDrop ? `${ps(S, e.party)}と${e.house === "upper" ? "参院選" : "衆院選"}の選挙協力で合意した${e.incumbent ? "（現職不可侵）" : ""}。${ps(S, e.party)}が降りる区：${e.theyDrop.join("・") || "なし"}。自党が降りる区：${e.weDrop.join("・") || "なし"}。` : `${ps(S, e.party)}と${e.house === "upper" ? "参院選" : "衆院選"}の選挙協力で合意した。互いに${e.n}の選挙区で候補を降ろす。`,
+    pact: (S, e) => e.theyDrop ? [`${ps(S, e.party)}と${e.house === "upper" ? "参院選" : "衆院選"}の選挙協力で合意した${e.incumbent ? "（現職不可侵）" : ""}。`, `${ps(S, e.party)}が降りる区（${e.theyDrop.length}区）：${e.theyDrop.join("　") || "なし"}`, `自党が降りる区（${e.weDrop.length}区）：${e.weDrop.join("　") || "なし"}`] : `${ps(S, e.party)}と${e.house === "upper" ? "参院選" : "衆院選"}の選挙協力で合意した。互いに${e.n}の選挙区で候補を降ろす。`,
     defection: (S, e) => `「${e.name}」の採決で、自党の${e.n}人が造反した。結束が下がった。`,
     partySplit: (S, e) => `結束が崩れ、自党の議員${e.n}人が離党した。`,
     scandalHandled: (S, e) => { const n = e.name || "本人"; return ({ explain: `${n}に説明・謝罪させた。`, investigate: `${n}の不祥事を党内調査し、判断を保留した。`, reprimand: `${n}を厳重注意した。`, dismiss: `不祥事の${n}を更迭した。`, replace: `党役員の${n}を交代させた。`, suspend: `${n}を党員資格停止（6か月）の処分にした。`, noEndorse: `${n}を次回選挙で公認しないことにした。`, expel: `${n}に離党勧告・除名の処分をした。議席は無所属として残る。`, resign: `${n}が議員辞職した。`, defend: `不祥事の${n}をかばった。`, silent: `${n}の不祥事を静観した。` })[e.action] || (e.accept ? `不祥事の${n}に対処した。` : `不祥事の${n}を静観した。`); },
@@ -95,6 +95,6 @@
     balloon: () => "解散の意向を報道に流した。来月、連立相手と野党の反応がわかる。",
   };
   function line(S, e) { const f = T[e.type]; if (!f) return null; try { return f(S, e) || null; } catch (err) { return null; } }
-  const lines = (S, list) => list.map(e => line(S, e)).filter(Boolean);
+  const lines = (S, list) => list.flatMap(e => { const x = line(S, e); return Array.isArray(x) ? x : x ? [x] : []; });
   UI.text = { line, lines, pn, ps };
 })();
