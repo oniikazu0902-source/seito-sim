@@ -2647,7 +2647,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.5.0"'), "バージョン表示はv4.5.0");
+  assert.ok(index.includes('"v4.6.0"'), "バージョン表示はv4.6.0");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2713,7 +2713,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.5.0"'), "バージョン表示はv4.5.0");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.6.0"'), "バージョン表示はv4.6.0");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -2945,7 +2945,7 @@ ok("公約と支持層の反応：公約の距離・年代×党の最近の評�
   const saved = JSON.parse(Sim.state.serialize(S)); saved.version = 12;
   saved.state.player.segBonus = { "18〜29歳": 15 }; delete saved.state.parties.player.manifesto;
   const loaded = Sim.state.deserialize(JSON.stringify(saved));
-  assert.strictEqual(loaded.version, 14); assert.ok(!("segBonus" in loaded.player));
+  assert.strictEqual(loaded.version, 15); assert.ok(!("segBonus" in loaded.player));
   assert.ok(Sim.supportModel.recentOf(loaded.parties.player, 0) > 0, "segBonusが年代別評価へ移る");
 });
 
@@ -2998,7 +2998,7 @@ ok("特別委員会と常任委員会の改編（26.8）：決議・期限・国
   const old = JSON.parse(Sim.state.serialize(Sim.state.newGame("center", { seed: 5 })));
   old.version = 13; delete old.state.committees; old.state.version = 13;
   const loaded = Sim.state.deserialize(JSON.stringify(old));
-  assert.strictEqual(loaded.version, 14);
+  assert.strictEqual(loaded.version, 15);
   assert.strictEqual(loaded.committees.lower.filter(c => c.kind === "standing").length, 17);
   assert.ok(loaded.committees.upper.every(c => c.chair?.party));
 });
@@ -3035,4 +3035,54 @@ ok("委任：党役員が行動枠を使わずに毎月活動し、能力で効�
   assert.strictEqual(loaded.player.delegations.pr, "sns");
   const old = JSON.parse(Sim.state.serialize(S)); delete old.state.player.delegations;
   assert.strictEqual(Object.keys(Sim.state.deserialize(JSON.stringify(old)).player.delegations).length, 0);
+});
+
+ok("国会の会期（3.2）：通常・臨時・特別・閉会中、延長、継続審査と廃案", () => {
+  const S = Sim.state.newGame("center", { seed: 3 });
+  assert.strictEqual(Sim.diet.info(S).kind, "extraordinary"); // 2026年12月
+  S.t = 1; assert.strictEqual(Sim.diet.info(S).kind, "ordinary");
+  assert.strictEqual(Sim.diet.info(S).remaining, 6);
+  S.t = 7; assert.strictEqual(Sim.diet.info(S).kind, "recess"); // 2027年7月
+  assert.ok(!Sim.diet.canSubmit(S) && !Sim.diet.canVote(S));
+  const closed = Sim.bills.makeLeverBill(S, "player", [{ lever: "minWage", steps: 1 }]);
+  assert.ok(!Sim.bills.submit(S, closed).ok, "閉会中は提出できない");
+  assert.ok(Sim.actions.lock(S, Sim.actions.byId("leverBill")), "行動も閉会中は止まる");
+  // 会期末の廃案：6月に提出して採決が会期を過ぎる法案
+  S.t = 6; // 2027年6月、通常国会の最後の月
+  const b1 = Sim.bills.makeLeverBill(S, "player", [{ lever: "minWage", steps: 1 }]);
+  b1.cosponsors = ["ldp", "cdp"]; assert.ok(Sim.bills.submit(S, b1).ok);
+  assert.strictEqual(b1.sessionEnd, 6);
+  S.t = 7; Sim.bills.advance(S);
+  assert.ok(!S.bills.includes(b1), "継続審査の手続きがない法案は審議未了で廃案");
+  assert.ok(S.billHistory.some(h => h.id === b1.id && /廃案/.test(h.why || "")));
+  // 継続審査：閉会中審査を経て次の会期に採決する
+  S.t = 6;
+  const b2 = Sim.bills.makeLeverBill(S, "player", [{ lever: "childBen", steps: 1 }]);
+  b2.cosponsors = ["ldp", "cdp"]; assert.ok(Sim.bills.submit(S, b2).ok);
+  const cont = Sim.diet.requestContinuation(S, b2.id);
+  assert.ok(cont.ok && b2.continued, "継続審査が認められる");
+  S.t = 8; Sim.bills.advance(S); // 閉会中
+  assert.ok(S.bills.includes(b2), "閉会中は採決せず残る");
+  assert.ok(S.log.some(e => e.type === "closedReview"), "閉会中審査の記録");
+  S.t = 10; b2.playerVote = "yes"; Sim.bills.advance(S); // 臨時国会で先議の院の採決
+  assert.ok(!S.bills.includes(b2) || b2.stage === "second", "次の会期に採決される");
+  S.t = 11; Sim.bills.advance(S);
+  assert.ok(!S.bills.includes(b2), "後議の院でも採決されて終わる");
+  // 延長：通常国会を7月まで延ばす
+  const S2 = Sim.state.newGame("center", { seed: 4 });
+  S2.t = 6; S2.government.coalition = ["player", ...S2.government.coalition.filter(id => id !== "player")];
+  assert.ok(Sim.diet.extend(S2, "player").ok);
+  S2.t = 7; assert.strictEqual(Sim.diet.info(S2).kind, "ordinary");
+  assert.ok(Sim.diet.info(S2).extended && Sim.diet.canSubmit(S2));
+  assert.ok(!Sim.diet.extend(S2, "player").ok, "同じ会期は二度延長できない");
+  // 特別国会：衆院選の翌月は首班指名だけ
+  const S3 = Sim.state.newGame("center", { seed: 5 });
+  S3.lastResults = [{ kind: "lower" }]; Sim.diet.afterElection(S3);
+  S3.t += 1; assert.strictEqual(Sim.diet.info(S3).kind, "special");
+  assert.ok(Sim.diet.submitReason(S3));
+  // 保存の移行：版14から会期の状態が付く
+  const old = JSON.parse(Sim.state.serialize(Sim.state.newGame("center", { seed: 6 })));
+  old.version = 14; delete old.state.diet; old.state.version = 14;
+  const loaded = Sim.state.deserialize(JSON.stringify(old));
+  assert.strictEqual(loaded.version, 15); assert.ok(loaded.diet);
 });

@@ -64,7 +64,7 @@
         lastLowerAt: tOf(...sc.lastLower), lastLowerSupport: 0,
         nextBye: null, byeVacancies: [], wind: 0, windMonths: 0, trialBalloonAt: null, pendingElection: null, campaignFor: null,
       },
-      government: null, talks: null, budget: null, electionLog: [], districtState: {}, governors: {}, governorCandidates: [],
+      government: null, talks: null, budget: null, diet: { extension: null, specialAt: null, specialShiftedAt: null }, electionLog: [], districtState: {}, governors: {}, governorCandidates: [],
       review: null, firstSnapshot: null, stats: { passedBills: 0, pmMonths: 0, coalitionMonths: 0, maxLower: 0, flagshipStart: {} },
     };
     for (const [k, d] of Object.entries(Data.levers)) S.levers[k] = { value: d.value, salience: d.salience, lastChanged: null };
@@ -154,8 +154,12 @@
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
   // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
-  const SCHEMA = 14;
+  const SCHEMA = 15;
   const MIGRATIONS = {
+    // 3.2 会期（通常・臨時・特別・閉会中、延長、継続審査）
+    14: st => { st.diet = st.diet || { extension: null, specialAt: null, specialShiftedAt: null };
+      for (const b of st.bills || []) { if (b.sessionEnd === undefined) Sim.diet.stampBill(st, b); b.continued = !!b.continued; }
+      st.version = 15; return st; },
     13: st => { st.committees = Sim.committees.initial(); Sim.committees.ensure(st, { force: true, forceChairs: true, quiet: true });
       for (const b of st.bills || []) if (b.stage === "committee" || b.stage === "second") Sim.committees.refer(st, b, b.stage === "second" ? (b.firstHouse === "upper" ? "lower" : "upper") : (b.firstHouse || "lower"));
       st.version = 14; return st; },
@@ -226,6 +230,7 @@
     Sim.local.normalizeGovernors(st); // 22.9 知事の持ち方をそろえる（配列のままの保存データも読める）
     Sim.local.syncGovernorCounts(st);
     Sim.cabinet.ensureCabinet(st); // 26.5 他党の大臣が記録されていない内閣を埋める
+    Sim.diet.ensure(st); // 3.2 会期の状態をそろえる
     Sim.committees.ensure(st, { noReallocate: true }); // 26.8 読み込みでは配分し直さない（再現性を保つ）
     st.player.delegations = st.player.delegations || {}; // 6.4 委任のない保存データでも読める
     return { version: SCHEMA, state: st };

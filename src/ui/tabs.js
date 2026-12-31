@@ -163,7 +163,8 @@
        ${b.committee?.[house] ? enumRow("付託先", [`${esc(b.committee[house].name)}`, `委員長 ${esc(b.committee[house].chairName || "")}（${esc(sn(s, b.committee[house].chairParty))}）`, esc(b.committee[house].text)]) : ""}
        ${enumRow("票読み", [`賛成 <b>${t.yes}</b>`, `反対 <b>${t.no}</b>`, `保留 <b>${t.abstain}</b>`, t.passed ? "可決の見込み" : `可決まであと${Math.max(0, maj - t.yes)}`])}
        ${enumRow("保留の党", Object.entries(t.parties).filter(([, x]) => x.att === "abstain").map(([id]) => esc(sn(s, id))))}
-       <p>自党：${b.playerVote ? { yes: "賛成", no: "反対", abstain: "棄権" }[b.playerVote] : "未定"} ${["yes", "no", "abstain"].map(v => `<button class="btn" data-act="vote" data-id="${b.id}" data-k="${v}" aria-pressed="${b.playerVote === v}">${{ yes: "賛成", no: "反対", abstain: "棄権" }[v]}</button>`).join(" ")} ${b.sponsor === "player" ? `<button class="btn ghost" data-act="withdraw" data-id="${b.id}">取り下げる</button>` : ""}</p></div>`;
+       <p>自党：${b.playerVote ? { yes: "賛成", no: "反対", abstain: "棄権" }[b.playerVote] : "未定"} ${["yes", "no", "abstain"].map(v => `<button class="btn" data-act="vote" data-id="${b.id}" data-k="${v}" aria-pressed="${b.playerVote === v}">${{ yes: "賛成", no: "反対", abstain: "棄権" }[v]}</button>`).join(" ")} ${b.sponsor === "player" ? `<button class="btn ghost" data-act="withdraw" data-id="${b.id}">取り下げる</button>` : ""} ${b.continued ? `<span class="tag">継続審査</span>` : Sim.diet.continuationEval(s, b).ok && (b.sponsor === "player" || b.cosponsors.includes("player")) ? `<button class="btn" data-act="billContinue" data-id="${b.id}">継続審査を求める</button>` : ""}</p>
+       <p class="note">${Sim.diet.exempt(b) ? "会期末で廃案にならない。" : b.continued ? "継続審査が決まっている。閉会中も委員会で審査し、採決は次の会期に行う。" : `会期の最後は${Sim.util.dateText(b.sessionEnd ?? s.t)}。それまでに採決されなければ、継続審査の手続きがない限り審議未了で廃案になる。`}</p></div>`;
     }).join("") || `<p class="note">審議中の法案はない。</p>`;
     const deals = s.deals.filter(d => d.status === "open").map(d => `<li>${esc(sn(s, d.with))}：${d.weGive ? `自党が「${esc(s.bills.find(b => b.id === d.weGive.billId)?.name || "法案")}」に賛成` : ""}${d.weGive && d.theyGive ? "／" : ""}${d.theyGive ? `相手が「${esc(s.bills.find(b => b.id === d.theyGive.billId)?.name || "法案")}」に賛成` : ""}</li>`).join("");
     const rows = Sim.state.rivals(s).map(id => { const p = s.parties[id]; return { id, p, d: Math.round(Sim.util.vecDist(s.parties.player.axes, p.axes) / 2.2), fav: Sim.state.favorability(s, p), ties: Math.round(s.player.ties[id] || 0) }; }).sort((a, b) => a.d - b.d);
@@ -191,7 +192,12 @@
        <div class="tscroll"><table class="ptable wide"><thead><tr><th>委員会・所管</th><th>委員長</th><th>理事</th><th>委員の配分</th><th>協議</th></tr></thead><tbody>${rows}</tbody></table></div>
        ${specials ? `<h3>特別委員会の設置（議院の決議）</h3><div class="go-row">${specials}</div>` : ""}</div>`;
     };
-    return `<div class="sec"><div class="sec-h"><h2>政権</h2><span class="meta">内閣支持率 ${g.approval.toFixed(0)}%</span></div>
+    const di = Sim.diet.info(s), extEv = Sim.diet.extendEval(s);
+    const sessionSec = `<div class="sec"><div class="sec-h"><h2>国会の会期</h2><span class="meta">${esc(di.name)}${di.extended ? "（延長中）" : ""}・残り${di.remaining}か月</span></div>
+      ${enumRow("いまの会期", [`${esc(di.name)}`, `${Sim.util.dateText(di.start)}〜${Sim.util.dateText(di.end)}`, `残り${di.remaining}か月`, di.canSubmit ? "法案の提出と採決ができる" : di.kind === "special" ? "首班指名だけ。法案の提出と採決はできない" : "閉会中。法案の提出と採決はできない"])}
+      <p class="note">通常国会は1〜6月、臨時国会は10〜12月、7〜9月は閉会中。衆院選の翌月は特別国会で首班指名だけを行う。会期の最後までに採決されなかった法案は、継続審査の手続きがない限り審議未了で廃案になる。継続審査の法案は閉会中も委員会で審査でき、採決は次の会期に行う。特別委員会は会期が終われば消える。</p>
+      ${extEv.ok ? `<button class="btn" data-act="dietExtend">会期を1か月延長する</button> <span class="note">与党が決める形。野党の提案は、与党に残したい法案があるときだけ通る。内閣支持率が少し下がる。</span>` : `<span class="note">${esc(extEv.reason)}。</span>`}</div>`;
+    return `${sessionSec}<div class="sec"><div class="sec-h"><h2>政権</h2><span class="meta">内閣支持率 ${g.approval.toFixed(0)}%</span></div>
       <p>首相：${esc(UI.text.pn(s, g.pm))}。${g.coalition.includes("player") && g.pm !== "player" ? `首相の党の自党への満足度 ${Math.round(g.pmSat)}。` : ""}</p>
       ${enumRow("与党", g.coalition.map(id => `${esc(sn(s, id))}${id !== g.pm && id !== "player" ? `（満足度${Math.round(g.satisfaction[id] ?? 60)}）` : ""}`))}
       ${g.outside.length ? enumRow("閣外協力", g.outside.map(id => esc(sn(s, id)))) : ""}
@@ -704,6 +710,12 @@
     withdraw(d) { Sim.bills.withdraw(S(), d.id); UI.c.bump(); UI.c.save(); UI.c.draw(); },
     committeeRequest(d) { const s = S(), n = s.log.length; const r = Sim.committees.requestChair(s, d.k, d.id);
       V.dispatch = { tag: "委員長ポストの協議", lines: r.ok === false && !r.committee ? [r.reason] : UI.text.lines(s, s.log.slice(n)) };
+      UI.c.bump(); UI.c.save(); UI.c.draw(); },
+    dietExtend() { const s = S(), n = s.log.length; Sim.diet.extend(s, "player");
+      V.dispatch = { tag: "会期の延長", lines: UI.text.lines(s, s.log.slice(n)) };
+      UI.c.bump(); UI.c.save(); UI.c.draw(); },
+    billContinue(d) { const s = S(), n = s.log.length; Sim.diet.requestContinuation(s, d.id, "player");
+      V.dispatch = { tag: "継続審査", lines: UI.text.lines(s, s.log.slice(n)) };
       UI.c.bump(); UI.c.save(); UI.c.draw(); },
     specialCommittee(d) { const s = S(), n = s.log.length; const r = Sim.committees.proposeSpecial(s, d.k, d.id);
       V.dispatch = { tag: "特別委員会の設置決議", lines: r.reason && !r.tally ? [r.reason] : UI.text.lines(s, s.log.slice(n)) };

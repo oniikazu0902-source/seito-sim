@@ -150,10 +150,7 @@
   }
   const seatSig = S => HOUSES.map(h => Sim.state.alive(S).map(id => `${id}:${seatsOf(S, id, h)}`).join(",")).join("|");
   const govSig = S => S.government ? `${S.government.pm}:${govIds(S).join(",")}` : "";
-  function sessionEnd(S) {
-    const m = ym(S.t).m;
-    return m <= 6 ? S.t + (7 - m) : m <= 9 ? S.t + (10 - m) : S.t + (13 - m);
-  }
+  function sessionEnd(S) { return Sim.diet.sessionEndExclusive(S); } // 3.2 特別委員会は会期が終われば消える
   function ensure(S, opts = {}) {
     if (!S.parties || !S.player) return null;
     if (!S.committees) S.committees = initial();
@@ -266,6 +263,7 @@
     ensure(S);
     const d = Data.specialCommittees[key];
     if (!d) return { ok: false, reason: "特別委員会の種類がない" };
+    if (!Sim.diet.inSession(S)) return { ok: false, reason: Sim.diet.info(S).kind === "special" ? "特別国会では首班指名だけを行う" : "閉会中は特別委員会を設置できない" }; // 3.2
     if (S.committees.special.some(c => c.house === house && c.template === key && (!opts.billId || c.billId === opts.billId)))
       return { ok: false, reason: "同じ特別委員会が設置されている" };
     const sponsor = opts.sponsor || "player";

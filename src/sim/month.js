@@ -10,7 +10,7 @@
     if (S.cabinetDraft) return "組閣が終わっていない";
     if (S.offers.some(o => o.type === "windStance" && o.decided)) return "解散への賛否が未定";
     const mine = Sim.state.mpCount(me(S));
-    const pending = S.bills.filter(b => b.stage !== "waiting" && b.voteAt <= S.t + 1 && (b.playerVote === null || b.playerVote === undefined));
+    const pending = Sim.diet.canVote(S) ? S.bills.filter(b => b.stage !== "waiting" && b.voteAt <= S.t + 1 && (b.playerVote === null || b.playerVote === undefined)) : [];
     if (pending.length && (mine > 0 || pending.some(b => b.stage === "committee"))) return "未定の採決がある";
     if (Sim.schedule.nextUnified(S) - S.t === 1 && !P(S).localPlan) return "統一地方選の擁立数が未定";
     return null;
@@ -56,6 +56,7 @@
     { id: "partyFinance", spec: "29章", run: S => Sim.partyFinance.monthly(S) },
     { id: "stronghold", spec: "22.7", run: S => Sim.stronghold.monthly(S) },
     { id: "support", spec: "4.7, 5章", run: S => Sim.supportModel.monthly(S) },
+    { id: "diet", spec: "3.2", run: S => Sim.diet.monthly(S) },
     { id: "committees", spec: "26.8", run: S => Sim.committees.monthly(S) },
     { id: "bills", spec: "7.6, 9章", run: S => Sim.bills.advance(S) },
     { id: "indicators", spec: "15章", run: S => Sim.indicators.monthly(S) },
@@ -70,7 +71,7 @@
     { id: "population", spec: "21.1", run: S => Sim.constitution.populationMonthly(S) },
     { id: "courts", spec: "21章", run: S => Sim.constitution.courts(S) },
     { id: "referendum", spec: "20.2", run: S => Sim.constitution.referendum(S) },
-    { id: "talks", spec: "14.1", run: S => { if (S.lastResults.some(r => r && r.kind === "lower")) { Sim.cabinet.openTalks(S, "election"); S.schedule.snap = false; } } },
+    { id: "talks", spec: "14.1", run: S => { Sim.diet.afterElection(S); if (S.lastResults.some(r => r && r.kind === "lower")) { Sim.cabinet.openTalks(S, "election"); S.schedule.snap = false; } } },
     { id: "rivalBills", spec: "7.6", run: S => Sim.bills.rivalBills(S) },
     { id: "offers", spec: "11.5, 11.7", run: S => Sim.deals.monthly(S) },
     { id: "people", spec: "26.3, 26.6", run: S => Sim.people.monthly(S) },

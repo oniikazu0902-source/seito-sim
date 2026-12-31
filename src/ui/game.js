@@ -11,7 +11,7 @@
     const num = (k, l, v, u, opt) => `<div class="${opt ? "opt" : ""}"><dt>${l}</dt><dd class="${V.flash[k] ? "flash" : ""}">${v}${u ? `<small>${u}</small>` : ""}</dd></div>`;
     return `<header class="bar"><div class="bar-in">
      <div class="bar-id"><span class="seal" aria-hidden="true">${esc([...me.short][0] || "党")}</span><div><b>${esc(me.name)}</b><small>${P.leader === "党首" ? "党首" : "党首 " + esc(P.leader)}${s.government.pm === "player" ? "・首相" : s.government.coalition.includes("player") ? "・与党" : ""}</small></div></div>
-     <div class="bar-date"><b>${Sim.util.dateText(s.t)}</b><small>${esc(next)}</small></div>
+     <div class="bar-date"><b>${Sim.util.dateText(s.t)}</b><small>${esc(Sim.diet.info(s).name)}${Sim.diet.info(s).extended ? "（延長中）" : ""}・残り${Sim.diet.info(s).remaining}か月${next ? `／${esc(next)}` : ""}</small></div>
      <dl class="bar-nums">${num("funds", "資金", money(P.funds), "円")}${num("support", "支持率", (me.pollSupport ?? me.support).toFixed(1), "%")}${num("lower", "衆院", me.lower, "", true)}${num("upper", "参院", me.upperA + me.upperB, "", true)}</dl>${themeToggle()}</div></header>`;
   }
   // 年表：今の月から36か月

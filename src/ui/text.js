@@ -101,6 +101,12 @@
     specialCommittee: (S, e) => e.accepted ? `${hn(e.house)}で${e.name}が設置された。委員長は${ps(S, e.chairParty)}。会期が終われば消える。` : `${hn(e.house)}で${e.name}の設置決議は否決された（賛成${e.yes}・反対${e.no}）。`,
     specialCommitteeEnded: (S, e) => `会期が終わり、特別委員会${e.n}つが消えた。`,
     committeeSystem: (S, e) => `${hn(e.house)}の常任委員会の構成が変わり、委員長と理事を配り直した。`,
+    dietExtended: (S, e) => `${e.name}の会期が1か月延長され、${Sim.util.dateText(e.until)}までになった。`,
+    dietExtensionFailed: (S, e) => `会期を延長できなかった：${e.reason}。`,
+    billContinued: (S, e) => `「${e.name}」は継続審査になり、次の会期へ残る。閉会中も委員会で審査できる。`,
+    billContinuationFailed: (S, e) => `「${e.name}」の継続審査は認められなかった${e.reason ? `（${e.reason}）` : ""}。`,
+    closedReview: (S, e) => `閉会中審査：「${e.name}」を委員会で審査した。採決は次の会期に行う。`,
+    specialSession: () => "特別国会が開かれた。首班指名だけを行い、法案の提出と採決は行わない。",
   };
   function line(S, e) { const f = T[e.type]; if (!f) return null; try { return f(S, e) || null; } catch (err) { return null; } }
   const lines = (S, list) => list.flatMap(e => { const x = line(S, e); return Array.isArray(x) ? x : x ? [x] : []; });

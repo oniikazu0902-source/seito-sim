@@ -93,6 +93,8 @@
 
   // 7.6 提出。連名を集め、要件を満たす院から審議する。invite: 自党が誘う党（最大3）
   function submit(S, bill, invite = []) {
+    const dietWhy = Sim.diet.submitReason(S); // 3.2 閉会中・特別国会では出せない
+    if (dietWhy) return { ok: false, reason: dietWhy };
     bill.cosponsors = bill.cosponsors || []; bill.locked = bill.locked || {};
     // 自党の誘い
     for (const id of invite.slice(0, 3)) {
@@ -128,7 +130,7 @@
   }
   function start(S, bill, house) {
     Sim.systems.stampAllocation(S, bill); // 12.2 配分方式は、後から審議を始めた方を優先する
-    bill.firstHouse = house; bill.stage = "committee";
+    bill.firstHouse = house; bill.stage = "committee"; Sim.diet.stampBill(S, bill); // 3.2 属する会期の最後の月
     // 所管の閣法は、担当大臣の政策の能力が8以上なら委員会審議が1か月短い（26.5。首班かどうかによらない）
     const bm = Sim.cabinet.billMinister(S, bill);
     Sim.committees.refer(S, bill, house); // 26.8 付託先の委員長との距離で審議期間が変わる
@@ -155,7 +157,10 @@
   // 審議を進める（毎月）
   function advance(S) {
     for (const b of [...S.bills]) {
-      if (b.stage === "waiting" || b.stage === "draft" || S.t < b.voteAt) continue;
+      if (b.stage === "waiting" || b.stage === "draft") continue;
+      const gate = Sim.diet.billGate(S, b); // 3.2 会期末の廃案・継続審査・閉会中は採決しない
+      if (gate === "expire") { finish(S, b, false, "審議未了で廃案（会期末）"); continue; }
+      if (gate === "wait" || S.t < b.voteAt) continue;
       const second = b.firstHouse === "upper" ? "lower" : "upper";
       if (b.stage === "committee") {
         Sim.stance.applyVote(S, b);
@@ -242,7 +247,7 @@
     }
     return best;
   }
-  const inSession = S => [1, 2, 3, 4, 5, 6, 10, 11, 12].includes(Sim.util.ym(S.t).m);
+  const inSession = S => Sim.diet.inSession(S); // 3.2 会期の判定は diet.js に一本化
   function rivalBills(S) {
     if (!inSession(S)) return;
     const m = Sim.util.ym(S.t).m, gov = S.government;
