@@ -212,7 +212,9 @@
     const isOpp = id => id !== "player" && !govSide.has(id) && !S.parties[id]?.independent && S.parties[id]?.alive !== false;
     const planned = {};
     for (const d of districts) for (const id of running[d.id] || []) planned[id] = (planned[id] || 0) + 1;
-    const cap = id => Math.max(1, Math.ceil((planned[id] || 0) * (opts.capRatio ?? T().UNIFY_DROP_CAP)));
+    // 12.4 共闘の機運：与党側が強いほど一本化がまとまりやすくなる（路線の一致度の下限は緩めない）
+    const ky = Sim.deals.kyoto(S), mom = ky.momentum;
+    const cap = id => Math.max(1, Math.ceil((planned[id] || 0) * (opts.capRatio ?? Math.min(.95, T().UNIFY_DROP_CAP + .15 * mom))));
     // districtState は衆院の現職。参院の統一の見込みには使わない（区名が重なっても漏らさない）
     const lowerIncumbent = (id, d) => opts.house !== "upper" && S.districtState[d.id]?.incumbent === id;
     const rawOf = (id, d) => strength(S, S.parties[id], d) * (lowerIncumbent(id, d) ? T().INCUMBENT_BONUS : 1);
@@ -230,16 +232,16 @@
       // 立てる党：野党の現職がいれば現職不可侵でその党、いなければ野党で最も強い党
       const runner = opp.includes(inc) ? inc : opp.reduce((a, b) => rawOf(b, d) > rawOf(a, d) ? b : a);
       const runnerRaw = rawOf(runner, d);
-      if (runnerRaw >= gov * T().UNIFY_SAFE) continue; // 単独で勝てる見込みなら調整しない
+      if (runnerRaw >= gov * (T().UNIFY_SAFE + .10 * mom)) continue; // 単独で勝てる見込みなら調整しない（機運が高いと固める調整もする）
       const govCand = Sim.local.governorCandidateDistricts(S, opts.house || "lower", [d])[d.id]; // 22.9 元知事は統一で降りない
       const members = opp.filter(id => id !== runner && id !== inc && id !== govCand?.party
         && A2(S.parties[runner].axes, S.parties[id].axes) >= T().UNIFY_A2
-        && rawOf(id, d) < gov * T().UNIFY_MEMBER_MAX); // 自分でも勝てる見込みのある党は降りない
+        && rawOf(id, d) < gov * (T().UNIFY_MEMBER_MAX + .05 * mom)); // 自分でも勝てる見込みのある党は降りない
       if (!members.length) continue;
       // 一本化した見込み。降りた党の票は全部は移らない（移りの割合は路線の近さで決まる）
       const rateOf = id => .5 + .5 * A2(S.parties[runner].axes, S.parties[id].axes);
       const est = runnerRaw + sum(members.map(id => rawOf(id, d) * T().PARTNER_TRANSFER * rateOf(id)));
-      if (est < gov * T().UNIFY_REACH) continue; // 寄せても届かない区では調整がまとまらない
+      if (est < gov * (T().UNIFY_REACH - .10 * mom)) continue; // 寄せても届かない区では調整がまとまらない
       for (const id of members) {
         const a2 = A2(S.parties[runner].axes, S.parties[id].axes);
         let w = (a2 - .35) * 1.3; // 路線が近いほどまとまりやすい
@@ -248,7 +250,8 @@
         else w -= .05; // 寄せてもまだ届かない区
         if (rawOf(id, d) > runnerRaw * .5) w -= .10; // 立てる党に近い大きさの党は降りにくい
         if (inc === runner) w += .15; // 現職不可侵
-        w = clamp(w, .05, .95);
+        w += mom * T().KYOTO_UNIFY_MAX; // 共闘の機運：与党側が強いほど寄せ合う
+        w = clamp(w, .05, .97);
         chances.push({ district: d.id, party: id, to: runner, rate: rateOf(id), w, flip: est / gov });
       }
     }

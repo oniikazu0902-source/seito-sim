@@ -192,6 +192,9 @@
       // 28.5 共闘・選挙協力は、与党間・野党間の枠組みでやることが基本（閣外協力は与党側）
       const mySide = Sim.deals.blocOf(s, "player") === "gov" ? "与党側" : "野党側";
       fields += `<p class="note">選挙協力・共闘は、与党間・野党間の枠組みでやることが基本。自党は${mySide}なので、${mySide}の党とだけ結べる（閣外協力は与党側）。</p>`;
+      // 12.4、28.5 共闘の機運の大きさと理由。与党側が強いほど野党の選挙協力・候補者統一がまとまりやすい
+      const ky = Sim.deals.kyoto(s);
+      fields += `<div class="field"><b>共闘の機運：${ky.label}（${Math.round(ky.momentum * 100)}%）</b>${enumChips([`与党側の衆院議席率 ${Math.round(ky.seatShare * 100)}%`, `与党側の支持率の割合 ${Math.round(ky.supportShare * 100)}%（支持率の合計 ${ky.support.toFixed(1)}%）`, ky.momentum > 0 ? `野党間の選挙協力の判定値 +${ky.pactBonus.toFixed(2)}・協力関係の下限 ${ky.tiesNeed}・候補者統一の確率 +${Math.round(ky.momentum * Data.TUNING.KYOTO_UNIFY_MAX * 100)}%` : "与党側が強くないので、野党間の選挙協力と候補者統一への上乗せはない"].map(esc))}</div>`;
       const crossParties = (f.joint ? f.jointParties : [f.party]).filter(id => !Sim.deals.sameBloc(s, id));
       // 28.5 合意の段階：①基本合意（協力そのもの）→②区の調整（最終合意）。
       // 基本合意は区の損得なしで持ちかけられ、済んでいると区の調整が受けてもらいやすくなる
