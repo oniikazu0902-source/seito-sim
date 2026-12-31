@@ -8,6 +8,9 @@
     if (S.constitution.amended.includes(item)) return { ok: false, reason: "すでに改正済み" };
     if ((S.constitution.cooldown[item] || -1) > S.t) return { ok: false, reason: "同じ項目は3年間発議できない" };
     if (S.constitution.pending || S.bills.some(b => b.kind === "amendment")) return { ok: false, reason: "審議中または国民投票の前" };
+    const plog = S.constitution.proposeLog = S.constitution.proposeLog || {};
+    if (plog[item] != null && S.t - plog[item] < 6) return { ok: false, reason: "同じ項目の原案は6か月に1回まで" };
+    plog[item] = S.t;
     const bill = Sim.bills.makeAmendment(S, "player", item);
     const sup = Sim.state.rivals(S).filter(id => Sim.votes.score(S, S.parties[id], bill) >= .15);
     bill.cosponsors = sup; for (const id of sup) bill.locked[id] = "yes";
@@ -72,12 +75,12 @@
       S.log.push({ type: "verdict", house: p.house, verdict: v, gap: gp });
       if (v === "合憲") continue;
       c.correction = { house: p.house, by: p.house === "lower" ? S.schedule.lowerElection : Sim.schedule.nextUpper(S), gapAt: gp };
-      if (v === "違憲") { for (const id of g.coalition) Sim.supportModel.shock(S, id, -1.5); g.approval = clamp(g.approval - 10, 0, 100); }
+      if (v === "違憲") { for (const id of g.coalition) Sim.supportModel.shock(S, id, -1.5, { review: 0 }); Sim.supportModel.review(S, .22); g.approval = clamp(g.approval - 10, 0, 100); }
       if (g.pm !== "player") { const key = p.house === "lower" ? "adams" : "upperFix"; if (!Sim.systems.lockReason(S, key)) { const b = Sim.bills.makeSystemBill(S, g.pm, key); b.kind = "system"; Sim.bills.submit(S, b); } }
     }
     if (c.correction && S.t >= c.correction.by) {
       const gp = gap(S, c.correction.house), base = c.correction.house === "lower" ? 2 : 3;
-      if (gp > base) { for (const id of g.coalition) Sim.supportModel.shock(S, id, -.5); g.approval = clamp(g.approval - 5, 0, 100); S.log.push({ type: "correctionLate" }); }
+      if (gp > base) { for (const id of g.coalition) Sim.supportModel.shock(S, id, -.5, { review: 0 }); Sim.supportModel.review(S, .22); g.approval = clamp(g.approval - 5, 0, 100); S.log.push({ type: "correctionLate" }); }
       c.correction = null;
     }
   }

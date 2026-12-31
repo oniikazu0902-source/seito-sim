@@ -42,7 +42,10 @@
     const f = changes.find(c => c.funding);
     return `${n}${f ? `（財源：${leverName(f.lever)}）` : ""}法案${kind === "cabinet" ? "（閣法）" : ""}`;
   }
-  function makeLeverBill(S, sponsor, changes, kind = "lever", funding = "bonds") {
+  function makeLeverBill(S, sponsor, changes0, kind = "lever", funding = "bonds") {
+    const merged = {};
+    for (const c of changes0) { const k = c.lever + (c.funding ? ":f" : ""); merged[k] = merged[k] || { ...c, steps: 0 }; merged[k].steps = clamp(merged[k].steps + c.steps, -3, 3); }
+    const changes = Object.values(merged).filter(c => c.steps);
     const { vector, weights } = vectorOf(changes);
     const cost = budgetCost(changes);
     return {
@@ -255,7 +258,10 @@
     if ((m === 1 || m === 10) && gov.pm !== "player") {
       const pm = S.parties[gov.pm], n = 1 + (Sim.rng.chance(S, .5) ? 1 : 0);
       for (let i = 0; i < n; i++) {
-        const c = rivalChoice(S, pm); if (!c) break;
+        let c = rivalChoice(S, pm);
+        if (i === 0 && S.fiscal.health < 30) { const cand = Object.keys(Data.levers).filter(k => Data.levers[k].budget > 0 && !S.bills.some(b => (b.changes || []).some(x => x.lever === k)) && Sim.votes.newValue(S, { lever: k, steps: 1 }) !== S.levers[k].value).sort((a, b) => Data.levers[b].budget - Data.levers[a].budget)[0];
+          if (cand) c = { lever: cand, steps: 1 }; }
+        if (!c) break;
         const bill = makeLeverBill(S, gov.pm, [c], "cabinet");
         submit(S, bill);
       }

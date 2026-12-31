@@ -35,12 +35,13 @@
   const districtBonus = S => mobRate(S) * Data.TUNING.MOB_DISTRICT_MAX;
   const prBonus = S => mobRate(S) * Data.TUNING.MOB_PR_MAX;
   const byeBonus = districtBonus; // 補欠選挙も選挙区と同じ効き（二重に足さない）
-  // 年代への上乗せ。若年ネットは18〜44歳、高齢・地域は60歳以上など、基盤の segs で決める
-  // 基盤と年代の距離で決まる届き方（固定の年代表は使わない。二重に数えないよう上限を付ける）
+  // 年代への上乗せ（4.8）。基盤ごとに上乗せする年代（segs）が決まっており、
+  // その年代にだけ 基盤の値/100 × 0.03 を足す。若年ネットは18〜44歳、
+  // 高齢・地域と地域の団体は60歳以上、子育て層は30〜44歳。それ以外はなし
   function segmentBonus(S, seg, id = "player") {
-    const v = typeof seg === "string" ? S.segments.find(g => g.name === seg)?.v : seg.v;
-    if (!v) return 0;
-    return clamp(held(S, id).reduce((a, b) => a + b.value / 100 * .09 * clamp(1 - vecDist(defOf(b.id).v, v) / 110, 0, 1), 0), 0, .12);
+    const name = typeof seg === "string" ? seg : seg?.name;
+    if (!name) return 0;
+    return clamp(held(S, id).reduce((a, b) => a + ((defOf(b.id).segs || []).some(x => name.startsWith(x)) ? b.value / 100 * .03 : 0), 0), 0, .06);
   }
   // 基盤との関係を amount だけ伸ばす（負も可）。近い基盤ほど伸びやすく、
   // 遠い相手へ近づくと、位置の遠い他の基盤と年代の評価が下がる。
@@ -75,11 +76,15 @@
     gain(S, id, 7);
     return true;
   }
-  // 月末：関係は路線との近さで決まる水準へ少しずつ寄る。路線が離れれば細る
+  // 月末：関係は路線との近さで決まる水準へ少しずつ寄る。路線が離れれば細る。
+  // 自党だけでなく他党の基盤も同じように更新する
   function monthly(S) {
-    for (const b of held(S)) {
-      const target = closeness(S.parties.player.axes, b.id) * 70;
-      b.value = clamp(b.value + (target - b.value) * .01, 0, 100);
+    for (const id of S.order) {
+      const p = S.parties[id]; if (!p || !p.alive) continue;
+      for (const b of held(S, id)) {
+        const target = closeness(p.axes, b.id) * 70;
+        b.value = clamp(b.value + (target - b.value) * .01, 0, 100);
+      }
     }
   }
   const gainHeld = (S, id, amount) => has(S, id) ? gain(S, id, amount) : 0;

@@ -17,15 +17,17 @@
     S.segments.forEach((seg, i) => { wsum += seg.w * seg.turnout; vsum += seg.w * seg.turnout * segEval[i]; });
     const appeal = wsum ? vsum / wsum : 0;
     const base = Data.TUNING.BILL_SUBMIT_SUPPORT * (bill.salience ?? .5) * appeal / Math.sqrt(parties.length);
-    const deltas = {};
+    const deltas = {}, before = {};
+    // 連名党ごとに浮動層を見直すと1か月の上限を何度も使う。全党の評価を動かしてから1回だけ見直す
     for (const id of targets) {
       const party = S.parties[id];
       const want = base * (id === bill.sponsor ? 1 : Data.TUNING.BILL_COSPONSOR_CREDIT);
-      const before = party.support, rec = {};
-      Sim.supportModel.shock(S, id, want, { review: .5, record: rec, segDeltas: segEval.map(c => Data.TUNING.BILL_SUBMIT_SUPPORT * (bill.salience ?? .5) * c / Math.sqrt(parties.length) * (id === bill.sponsor ? 1 : Data.TUNING.BILL_COSPONSOR_CREDIT) * .32) });
-      deltas[id] = party.support - before;
-      bill.supportFx[id] = deltas[id]; bill.supportWant[id] = rec;
+      before[id] = party.support; const rec = {};
+      Sim.supportModel.shock(S, id, want, { review: 0, record: rec, segDeltas: segEval.map(c => Data.TUNING.BILL_SUBMIT_SUPPORT * (bill.salience ?? .5) * c / Math.sqrt(parties.length) * (id === bill.sponsor ? 1 : Data.TUNING.BILL_COSPONSOR_CREDIT) * .32) });
+      bill.supportWant[id] = rec;
     }
+    Sim.supportModel.review(S, .5);
+    for (const id of targets) { deltas[id] = S.parties[id].support - before[id]; bill.supportFx[id] = deltas[id]; }
     return deltas;
   }
   // 10.5 取り下げたら、提出で動いた評価を戻す（出しては取り下げる稼ぎを防ぐ）
@@ -33,7 +35,7 @@
     for (const [id, rec] of Object.entries(bill.supportWant || {})) {
       if (!S.parties[id]) continue;
       // 提出で動いた分（最近の評価・信頼・認知度・注目）をそのまま戻す
-      if (typeof rec === "number") Sim.supportModel.shock(S, id, -rec, { review: .5 });
+      if (typeof rec === "number") Sim.supportModel.shock(S, id, -rec, { review: .5, force: true });
       else Sim.supportModel.unshock(S, id, rec);
     }
     bill.supportFx = {}; bill.supportWant = {};

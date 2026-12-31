@@ -26,7 +26,11 @@
     vars["--accent"] = vars["--me"]; vars["--accent-text"] = vars["--me-text"];
     for (const [k, v] of Object.entries(vars)) rootEl.style.setProperty(k, v);
   }
-  const sn = (S, id) => id === "player" ? S.parties.player.short : S.parties[id]?.short || id;
+  const ownShort = S => (S?.parties?.player?.short || "").trim() || S?.parties?.player?.name || "";
+  const sn = (S, id) => id === "player" ? ownShort(S) : S.parties[id]?.short || S.parties[id]?.name || id;
+  // 画面では「自党」と書かず、プレイヤーの党の略称で出す（略称がなければ党名）。
+  // 計算側の理由文や説明文にも同じ言葉が入るため、描く直前にまとめて置き換える
+  const ownText = html => { const n = ownShort(S); return n && V.screen !== "setup" ? String(html).split("自党").join(esc(n)) : html; };
   const AXES = [
     { name: "経済", lo: "暮らしを守る再分配", hi: "成長と市場" }, { name: "社会", lo: "多様性と変化", hi: "伝統と秩序" },
     { name: "安全保障", lo: "抑制", hi: "強化" }, { name: "対外姿勢", lo: "国際協調", hi: "自国優先" }, { name: "組織", lo: "労組・団体", hi: "個人・ネット" },
@@ -87,7 +91,7 @@
   const fillCsel = list => {
     if (!list || list.childElementCount) return;
     const cur = list.closest(".csel")?.querySelector("input[type=hidden]")?.value ?? "";
-    list.innerHTML = (cselOpts.get(+list.dataset.cselId) || []).map(([v, t, h]) => `<button type="button" class="csel-opt" role="option" data-v="${esc(v)}" aria-selected="${v === cur}">${h ?? esc(t)}</button>`).join("");
+    list.innerHTML = ownText((cselOpts.get(+list.dataset.cselId) || []).map(([v, t, h]) => `<button type="button" class="csel-opt" role="option" data-v="${esc(v)}" aria-selected="${v === cur}">${h ?? esc(t)}</button>`).join(""));
   };
   // 複数選択はドロップダウンにせず、チェックボックスのリストで出す
   const cselMulti = (name, opts, cur) => `<div class="optlist csel-multi">${opts.map(([v, t]) => `<label class="opt"><input type="checkbox" data-f="${name}" value="${esc(v)}" ${(cur || []).map(String).includes(String(v)) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div>`;
@@ -198,14 +202,14 @@
     else if (V.screen === "turn") html = UI.turn.html();
     else html = UI.game.html();
     const keep = saveScroll(r);
-    r.innerHTML = html + (V.sheet && (V.screen === "game" || V.screen === "turn") ? UI.sheets.html() : "") + (V.picker && (V.screen === "game" || V.screen === "turn") ? UI.tabs.picker() : "");
+    r.innerHTML = ownText(html + (V.sheet && (V.screen === "game" || V.screen === "turn") ? UI.sheets.html() : "") + (V.picker && (V.screen === "game" || V.screen === "turn") ? UI.tabs.picker() : ""));
     restoreScroll(r, keep);
     anchorPress(r);
-    document.title = S && V.screen !== "setup" ? `${S.parties.player.short} ${Sim.util.dateText(S.t)} | 政党シミュレーション` : "政党シミュレーション";
+    document.title = S && V.screen !== "setup" ? `${ownShort(S)} ${Sim.util.dateText(S.t)} | 政党シミュレーション` : "政党シミュレーション";
     if (V.screen === "election") UI.election.animate();
     V.enter = false;
   }
   function bump() { V.version++; if (S) Sim.cache.touch(S); }
-  UI.c = { root, notePress, esc, fmt, money, sgn, pct, ME, col, applyOwnColor, sn, AXES, leverText, seatBadge, enumChips, enumRow, faceSVG, abilityFace, abilityFaceValue, lockIcon, themeToggle, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
+  UI.c = { root, notePress, esc, fmt, money, sgn, pct, ME, col, applyOwnColor, sn, ownShort, ownText, AXES, leverText, seatBadge, enumChips, enumRow, faceSVG, abilityFace, abilityFaceValue, lockIcon, themeToggle, csel, fillCsel, cselMulti, V, H, draw, save, loadSave, forecast, bump, get S() { return S; }, set S(v) { S = v; }, SAVE_KEY };
   UI.money = money;
 })();

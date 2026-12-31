@@ -45,13 +45,15 @@ Data.upperDistricts = (() => {
   }
   return out;
 })();
-// 12.4 党の地域ごとの強さ（仮。初期の議席に近づくよう tools/calibrate で確かめる）
+// 12.4 党の地域ごとの強さ（仮。初期の議席に近づくよう tools/calibrate で確かめる）。
+// pref は選挙区の倍率、prPref は比例の倍率（12.4 の表の値）。比例では平方根にしないので、
+// 選挙区で大きく調整した党（維新の大阪など）は比例用の値を分けて持つ
 Data.regional = {
   // type：選挙区の種類の倍率、pref：都道府県の倍率、smd：選挙区の候補者の強さ（比例の支持率との比）
-  ldp:      { type: { metro: .9, urban: 1.0, rural: 1.1 }, pref: {} },
-  cdp:      { type: { metro: 1.15, urban: 1.0, rural: .85 }, pref: { "北海道": 1.4, "新潟県": 1.3 }, smd: 1.3 },
-  ishin:    { type: { metro: 1.0, urban: .85, rural: .4 }, pref: { "大阪府": 8.0, "兵庫県": 2.2 } },
-  dpfp:     { type: { urban: 1.1 }, pref: { "愛知県": 1.8, "静岡県": 1.4 }, smd: 1.4 },
+  ldp:      { type: { metro: .9, urban: 1.0, rural: 1.1 }, pref: {}, smd: 1.08 },
+  cdp:      { type: { metro: 1.15, urban: 1.0, rural: .85 }, pref: { "北海道": 1.4, "新潟県": 1.3 }, smd: 1.24 },
+  ishin:    { type: { metro: 1.0, urban: .85, rural: .4 }, pref: { "大阪府": 8.0, "兵庫県": 2.2 }, prPref: { "大阪府": 3.0, "兵庫県": 1.6 } },
+  dpfp:     { type: { urban: 1.1 }, pref: { "愛知県": 1.8, "静岡県": 1.4 }, prPref: { "愛知県": 1.5, "静岡県": 1.3 }, smd: 1.28 },
   komeito:  { type: {}, pref: { "大阪府": 1.5, "兵庫県": 1.3 }, smd: 1.3 },
   jcp:      { type: { metro: 1.1 }, pref: { "沖縄県": 2.0, "京都府": 1.4 } },
   reiwa:    { type: { metro: 1.2 }, pref: {} },
@@ -59,6 +61,6 @@ Data.regional = {
   hoshu:    { type: {}, pref: { "愛知県": 1.8 } },
   mirai:    { type: { metro: 1.5, rural: .5 }, pref: {} },
   genzei:   { type: {}, pref: { "愛知県": 2.0, "佐賀県": 2.0 } },
-  okinawa:  { type: {}, pref: { "沖縄県": 6.0 } },
+  okinawa:  { type: {}, pref: { "沖縄県": 6.0 }, prPref: { "沖縄県": 2.0 } },
   ind:      { type: { rural: 1.2 }, pref: {}, smd: 3.0 },
 };

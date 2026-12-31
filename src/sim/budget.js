@@ -40,7 +40,7 @@
     if (f.confidence >= 25) f.spiked = false;
     budgetCycle(S, m);
   }
-  function rulingSupport(S, d) { for (const id of S.government.coalition) Sim.supportModel.shock(S, id, d); }
+  function rulingSupport(S, d) { for (const id of S.government.coalition) Sim.supportModel.shock(S, id, d, { review: 0 }); Sim.supportModel.review(S, .22); }
 
   // 8.2 予算の流れ
   function aiDraft(S, pmId) {
@@ -81,6 +81,9 @@
   }
   function enactBudget(S, bill) {
     for (const [k, pct] of Object.entries(bill.draft)) S.fiscal.spend[k] *= 1 + pct / 100;
+    if (bill.draft.industry) Sim.indicators.addFx(S, "growth", bill.draft.industry * .02, 3, 12, 24);
+    if (bill.draft.public) Sim.indicators.addFx(S, "growth", bill.draft.public * .015, 3, 12, 24);
+    if (bill.draft.child) Sim.indicators.addFx(S, "tfr", bill.draft.child * .002, 6, 24, 24);
     if (S.budget) S.budget.stage = "enacted";
     S.fiscal.health = health(S.fiscal);
   }
@@ -94,5 +97,6 @@
     S.fiscal.debt += bill.amount;
     if (bill.cat === "public") Sim.indicators.addFx(S, "growth", .15 * bill.amount / 5, 1, 12, 24);
   }
-  Sim.budget = { health, ratios, taxes, spendTotal, applyLeverChange, monthly, aiDraft, submitBudget, enactBudget, supplementary, enactSupplementary };
+  function healthForecast(S, annual) { const f = JSON.parse(JSON.stringify(S.fiscal)); f.debt -= annual * 5; f.spend.debtService = f.debt / 60 + f.debt * f.avgRate / 100; f.gdp *= 1.05; return health(f); }
+  Sim.budget = { health, healthForecast, ratios, taxes, spendTotal, applyLeverChange, monthly, aiDraft, submitBudget, enactBudget, supplementary, enactSupplementary };
 })();

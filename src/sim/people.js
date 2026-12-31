@@ -100,6 +100,8 @@
     };
     fix("lower", null, me.lower); fix("upper", "A", me.upperA); fix("upper", "B", me.upperB);
     for (const [k, id] of Object.entries(P(S).officers)) if (!P(S).legislators.some(m => m.id === id)) delete P(S).officers[k];
+    if (S.government?.cabinet) for (const [k, x] of Object.entries(S.government.cabinet)) if (x.memberId && !P(S).legislators.some(m => m.id === x.memberId)) delete S.government.cabinet[k];
+    for (const [did, v] of Object.entries(S.districtState || {})) if (v.incumbent === "player" && !P(S).legislators.some(m => m.districtHome === did)) delete S.districtState[did];
   }
 
   const officer = (S, key) => { const id = P(S).officers[key]; return id ? P(S).legislators.find(m => m.id === id) : null; };
@@ -114,14 +116,18 @@
   // 26.4 起用。返り値：変えた数
   function setOfficers(S, plan) {
     let changed = 0;
+    const planIds = new Set(Object.values(plan).filter(Boolean));
+    for (const [key, id] of Object.entries(P(S).officers)) if (planIds.has(id) && plan[key] !== id) { const old = P(S).legislators.find(x => x.id === id); if (old) { old.post = null; old.postSince = null; } delete P(S).officers[key]; }
     for (const [key, id] of Object.entries(plan)) {
       const cur = P(S).officers[key] || null;
       if ((id || null) === cur) continue;
       const m = id ? P(S).legislators.find(x => x.id === id) : null;
-      if (id && canHold(S, m, key)) continue;
+      if (id && canHold(S, m, key)) { S.log.push({ type: "officerRejected", post: OFFICERS[key].name, reason: canHold(S, m, key) }); continue; }
       const old = cur ? P(S).legislators.find(x => x.id === cur) : null;
-      if (old) { if (old.postSince !== null && S.t - old.postSince < 6) P(S).cohesion -= 4; old.loyalty = clamp(old.loyalty - 15, 0, 100); old.post = null; old.postSince = null; }
-      if (m) { m.post = key; m.postSince = S.t; m.loyalty = clamp(m.loyalty + 10, 0, 100); if (isHeavy(S, m)) P(S).cohesion += 3; P(S).officers[key] = m.id; }
+      if (old) { if (old.postSince !== null && S.t - old.postSince < 6) P(S).cohesion -= 4; else if (isHeavy(S, old)) P(S).cohesion -= 2; old.loyalty = clamp(old.loyalty - 15, 0, 100); old.post = null; old.postSince = null; }
+      if (m) { m.post = key; m.postSince = S.t; m.loyalty = clamp(m.loyalty + 10, 0, 100);
+        if (isHeavy(S, m) && (m.heavyBonusAt === undefined || S.t - m.heavyBonusAt >= 12)) { P(S).cohesion += 3; m.heavyBonusAt = S.t; }
+        P(S).officers[key] = m.id; }
       else delete P(S).officers[key];
       changed++;
     }
@@ -163,7 +169,7 @@
   }
   // 26.3 造反の人数
   function defectors(S, bill, house, vote) {
-    const pl = P(S); if (pl.cohesion >= 50 && (pl.gravity ?? 55) >= 40) return 0;
+    const pl = P(S); if (pl.cohesion >= 50 && (pl.gravity ?? 55) >= 55) return 0;
     const gc = officer(S, "gc"), uc = officer(S, "uc");
     let k = 1 - (gc ? ability(gc, "coord") / 20 : 0);
     if (house === "upper" && uc) k *= 1 - ability(uc, "coord") / 20;
@@ -171,7 +177,7 @@
     for (const m of pl.legislators.filter(x => x.house === house)) {
       const pe = Sim.votes.policyEval(S, { axes: m.axes, flagship: [] }, bill);
       if ((vote === "yes" ? -pe : pe) < .4) continue;
-      if (Sim.rng.chance(S, (50 - pl.cohesion) / 100 * (1 - m.loyalty / 100) * k)) { n++; m.loyalty = clamp(m.loyalty - 10, 0, 100); pl.cohesion -= 1; }
+      if (Sim.rng.chance(S, Math.max(0, (50 - pl.cohesion) + Math.max(0, 55 - (pl.gravity ?? 55))) / 100 * (1 - m.loyalty / 100) * k)) { n++; m.loyalty = clamp(m.loyalty - 10, 0, 100); pl.cohesion -= 1; }
     }
     if (n) S.log.push({ type: "defection", n, name: bill.name });
     return n;
@@ -195,7 +201,7 @@
   function scandals(S) {
     const pl = P(S), half = pl.transparency ? .5 : 1;
     const gov = S.government;
-    for (const m of pl.legislators) {
+    for (const m of [...pl.legislators].sort(() => Sim.rng.next(S) - .5)) {
       const isMinister = gov.cabinet && Object.values(gov.cabinet).some(x => x.memberId === m.id);
       const p = (isMinister ? m.risk * .03 : m.post ? m.risk * .02 : m.risk * .005) * half;
       if (!Sim.rng.chance(S, p)) continue;
@@ -314,7 +320,7 @@
     pl.scandalInvestigations = list.filter(x => x.dueAt > S.t);
     for (const x of list.filter(x => x.dueAt <= S.t)) {
       const m = pl.legislators.find(z => z.id === x.personId);
-      if (x.role !== "partnerMinister" && !m) continue;
+      // 本人が離党していても調査結果は出す（消えない）
       const risk = m ? m.risk : (S.government.cabinet?.[x.post]?.profile?.risk || .1);
       if (Sim.rng.chance(S, clamp(.75 - risk, .35, .7))) {
         pl.trust = clamp(pl.trust + 2, 0, 100);
@@ -322,7 +328,7 @@
       } else {
         pl.trust = clamp(pl.trust - 3, 0, 100); Sim.supportModel.shock(S, "player", -.3);
         S.log.push({ type: "scandalConfirmed", role: x.role, name: m?.name || x.name || null });
-        Sim.deals.offer(S, { type: "scandal", from: x.from, personId: x.personId, post: x.post, role: x.role, investigated: true, dueAt: S.t + 1 });
+        if (m || x.role === "partnerMinister") Sim.deals.offer(S, { type: "scandal", from: x.from, personId: x.personId, post: x.post, role: x.role, investigated: true, dueAt: S.t + 1 });
       }
     }
   }

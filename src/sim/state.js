@@ -58,7 +58,7 @@
       submitReqScale: 1,
       courts: { pending: [], correction: null },
       population: { voters: Object.fromEntries(Data.districts.map(d => [d.id, d.voters])) },
-      constitution: { amended: [], pending: null, cooldown: {} },
+      constitution: { amended: [], pending: null, cooldown: {}, proposeLog: {} },
       schedule: {
         lowerElection: tOf(...sc.lowerTerm),
         lastLowerAt: tOf(...sc.lastLower), lastLowerSupport: 0,
@@ -84,7 +84,7 @@
       loan: 0, branches: 3, acceptCorporate: false, thinkTank: false, surveyUntil: null,
       cohesion: 70, gravity: 55, localApplications: [], legislators: [], officers: {}, delegations: {}, candidateList: [], placement: {}, prList: {}, pacts: [], pactDrafts: {}, pactBasics: [],
       ties: {}, transparency: false, transparencyAt: null, actionHistory: {}, mobilizedFor: null, lastTrainingAt: null, manifestoAt: null, lastCelebrityAt: null,
-      adLog: [], localPlan: null, governorPlans: {}, income: {}, expense: {}, financeLog: [], history: [preset.support],
+      adLog: [], demandLog: {}, negotiateLog: {}, flagshipLog: {}, localPlan: null, governorPlans: {}, income: {}, expense: {}, financeLog: [], history: [preset.support],
     };
     // 2.1 新党結成：路線の最も近い党から、衆院6・参院3（2028年改選2、2031年改選1）
     if (mode === "founding") {
@@ -109,12 +109,13 @@
     for (const id of S.order) { const p = S.parties[id];
       p.manifesto = id === "player" ? S.player.manifesto : [...p.axes];
       p.anchorAxes = [...p.manifesto]; p.manifestoHistory = []; p.manifestoAt = null;
-      p.bases = id === "player" ? S.player.bases : Sim.supporters.basesForAxes(p.axes);
+      p.bases = id === "player" ? S.player.bases : p.independent ? [] : Sim.supporters.basesForAxes(p.axes);
       p.recentEval = S.segments.map(() => 0); }
     for (const id of S.order) for (const f of S.parties[id].flagship) S.stats.flagshipStart[id + ":" + f.lever] = S.levers[f.lever].value;
     // 選挙区の現職を、初期の支持率で計算した結果で置く（12.4）
     Sim.elections.initDistricts(S);
     Sim.local.initGovernors(S);
+    for (const id of S.order) S.parties[id].local.localPower = Sim.local.powerOf(S, S.parties[id]); // 開始直後から知事分を含む
     Sim.people.initLegislators(S);
     Sim.campaign.initCandidates(S, mode === "zero" ? 3 : 10); // ゼロからは候補者3人で始め、毎月の活動費を抑える
     Sim.stronghold.initBranches(S, S.player.branches); // 22.7 初めの支部の都道府県
@@ -166,12 +167,16 @@
     // 公約と支持層の反応：全党に公約・拠り所・基盤、年代×党の最近の評価へ移す
     12: st => {
       for (const p of Object.values(st.parties)) {
-        p.manifesto = p.id === "player" ? [...(st.player.manifesto || p.axes)] : [...p.axes];
-        p.anchorAxes = [...p.manifesto]; p.manifestoHistory = [];
-        p.manifestoAt = p.id === "player" ? st.player.manifestoAt : null;
-        p.bases = p.id === "player" ? (st.player.bases || []) : Sim.supporters.basesForAxes(p.axes);
-        const scalar = Array.isArray(p.recentEval) ? 0 : (+p.recentEval || 0);
-        p.recentEval = st.segments.map(g => clamp(scalar + (p.id === "player" ? ((st.player.segBonus?.[g.name] || 0) / 15) * .35 : 0), -1.2, 1.2));
+        // すでに持っている公約・拠り所・基盤・年代×党の最近の評価は作り直さない。
+        // 作り直すと他党の公約のぶれと最近の評価が消える
+        if (!Array.isArray(p.manifesto)) p.manifesto = p.id === "player" ? [...(st.player.manifesto || p.axes)] : [...p.axes];
+        if (!Array.isArray(p.anchorAxes)) p.anchorAxes = [...p.manifesto];
+        if (!Array.isArray(p.manifestoHistory)) p.manifestoHistory = [];
+        if (p.manifestoAt === undefined) p.manifestoAt = p.id === "player" ? st.player.manifestoAt : null;
+        if (!Array.isArray(p.bases)) p.bases = p.id === "player" ? (st.player.bases || []) : p.independent ? [] : Sim.supporters.basesForAxes(p.axes);
+        if (Array.isArray(p.recentEval)) p.recentEval = st.segments.map((g, i) => clamp(+p.recentEval[i] || 0, -1.2, 1.2));
+        else { const scalar = +p.recentEval || 0;
+          p.recentEval = st.segments.map(g => clamp(scalar + (p.id === "player" ? ((st.player.segBonus?.[g.name] || 0) / 15) * .35 : 0), -1.2, 1.2)); }
       }
       st.player.manifesto = st.parties.player.manifesto; st.player.bases = st.parties.player.bases;
       delete st.player.segBonus;
@@ -220,6 +225,7 @@
   const serialize = S => JSON.stringify({ version: SCHEMA, state: S });
   function migrate(data) {
     if (!data || !data.state || !data.state.parties || !(data.version >= 2)) throw new Error("以前の版の保存データは読み込めません");
+    if (data.version > SCHEMA) throw new Error("新しい版の保存データは読み込めません");
     let st = data.state, v = data.version;
     while (v < SCHEMA) { if (!MIGRATIONS[v]) throw new Error("以前の版の保存データは読み込めません"); st = MIGRATIONS[v](st); v++; }
     // 旧版で解散風のたびに出ていた賛否のカードは、解散が決まっていないので残さない（13.1）
@@ -231,6 +237,11 @@
     Sim.local.syncGovernorCounts(st);
     Sim.cabinet.ensureCabinet(st); // 26.5 他党の大臣が記録されていない内閣を埋める
     Sim.diet.ensure(st); // 3.2 会期の状態をそろえる
+    st.player.demandLog = st.player.demandLog || {}; st.player.negotiateLog = st.player.negotiateLog || {};
+    st.player.flagshipLog = st.player.flagshipLog || {}; st.player.income = st.player.income || {}; st.player.expense = st.player.expense || {};
+    st.constitution.proposeLog = st.constitution.proposeLog || {}; st.systemBillLog = st.systemBillLog || {};
+    for (const p of Object.values(st.parties)) { p.manifesto = p.manifesto || [...p.axes]; p.anchorAxes = p.anchorAxes || [...p.manifesto];
+      p.bases = p.bases || []; p.recentEval = Array.isArray(p.recentEval) ? p.recentEval : st.segments.map(() => 0); }
     Sim.committees.ensure(st, { noReallocate: true }); // 26.8 読み込みでは配分し直さない（再現性を保つ）
     st.player.delegations = st.player.delegations || {}; // 6.4 委任のない保存データでも読める
     return { version: SCHEMA, state: st };

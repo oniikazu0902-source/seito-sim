@@ -132,6 +132,15 @@
     const bill = o.billId ? billById(S, o.billId) : null, theirBill = o.theirBillId ? billById(S, o.theirBillId) : null;
     if (["support", "cosponsor", "amend"].includes(o.type) && !bill) return { ok: false, reason: "自党の法案がない" };
     if (o.type === "amend" && !o.changes) return { ok: false, reason: "修正の内容がない" };
+    if (o.type === "amend" && bill && ["second", "override"].includes(bill.stage)) return { ok: false, reason: "先議の院を通った法案は変えられない" };
+    if (["support", "cosponsor", "trade", "amend"].includes(o.type) && bill) {
+      if (bill.locked?.[o.party] === "yes" && o.type !== "amend") return { ok: false, reason: "すでに合意している" };
+      if (o.type === "cosponsor" && (bill.cosponsors || []).includes(o.party)) return { ok: false, reason: "すでに連名している" };
+      const nlog = S.player.negotiateLog = S.player.negotiateLog || {};
+      const nk = `${o.party}:${bill.id}:${o.type}`;
+      if (nlog[nk] === S.t) return { ok: false, reason: "同じ相手・同じ法案への交渉は月1回まで" };
+      nlog[nk] = S.t;
+    }
     if (o.type === "budgetChange" && !S.budget?.bill) return { ok: false, reason: "審議中の予算がない" };
     if (pactFamily && !sameBloc(S, o.party)) return { ok: false, reason: blocReason };
     // ①基本合意（共闘は参加党すべてと）。全党が受けたときだけ残し、区の調整はまだ決めない
@@ -318,7 +327,7 @@
       d.done = d.done || []; d.done.push(b.id);
       const need = [d.weGive, d.theyGive].filter(g => g && g.billId).map(g => g.billId);
       if (need.every(id => d.done.includes(id))) {
-        d.status = "kept"; Sim.state.addTies(S, d.with, need.length >= 2 ? 12 : 6);
+        d.status = "kept"; b.tiesGiven = b.tiesGiven || {}; if (!b.tiesGiven[d.with]) { b.tiesGiven[d.with] = 1; Sim.state.addTies(S, d.with, need.length >= 2 ? 12 : 6); }
         const r = S.parties[d.with]; if (r) r.trustInUs = clamp(r.trustInUs + .05, 0, 1);
         S.log.push({ type: "dealKept", party: d.with });
       }
