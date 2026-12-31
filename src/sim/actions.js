@@ -317,10 +317,10 @@
   // 公示段階の選挙協力は行動枠を使わない（28.5）
   const kokujiPact = (S, args) => !!(S.electionTurn && !S.electionTurn.done && S.electionTurn.phase === 0 && args &&
     ((Array.isArray(args.items) && args.items.length && args.items.every(i => i.type === "pact" || i.type === "pactBasic")) || args.type === "pact" || args.type === "pactBasic"));
-  // 使えない理由（なければ null）
-  function lock(S, a, args) {
+  // 使えない理由（なければ null）。opts.delegated のときは党役員が代わりに行うので行動枠を見ない（6.4）
+  function lock(S, a, args, opts = {}) {
     if (!a) return "不明な行動";
-    const ap = a.id === "negotiate" && kokujiPact(S, args) ? 0 : a.ap ?? 1;
+    const ap = opts.delegated || (a.id === "negotiate" && kokujiPact(S, args)) ? 0 : a.ap ?? 1;
     const localLast = a.id === "localPlan" && Sim.schedule.nextUnified(S) - S.t === 1 && !P(S).localPlan;
     if (a.cat !== "campaign" && S.ap < ap && !localLast) return "今月の行動枠を使い切った";
     // 議席0でも、要件を満たす他党の連名があれば法案は出せる（7.6）。提出時に要件で止まる。
@@ -331,12 +331,13 @@
     if (cost > 0 && !Sim.partyFinance.canPay(S, cost)) return `資金があと${Sim.util.money(cost - P(S).funds - Math.max(0, Sim.partyFinance.limit(S) - P(S).loan))}円足りない`;
     return null;
   }
-  // 実行。18.2 同じ行動を3か月以内にくり返すと効果が下がる
-  function execute(S, id, args = {}) {
-    const a = byId(id), why = lock(S, a, args); if (why) return { ok: false, reason: why };
+  // 実行。18.2 同じ行動を3か月以内にくり返すと効果が下がる。
+  // opts.delegated は党役員への委任（6.4）：行動枠を使わず、数値の効きに役員の能力の倍率が掛かる
+  function execute(S, id, args = {}, opts = {}) {
+    const a = byId(id), why = lock(S, a, args, opts); if (why) return { ok: false, reason: why };
     Sim.cache.touch(S);
     const cost = a.cost(S, args);
-    const apUsed = id === "negotiate" && kokujiPact(S, args) ? 0 : a.ap ?? 1;
+    const apUsed = opts.delegated || (id === "negotiate" && kokujiPact(S, args)) ? 0 : a.ap ?? 1;
     if (a.cat === "campaign") Sim.electionTurn.useAction(S, id); else if (!(id === "localPlan" && Sim.schedule.nextUnified(S) - S.t === 1 && !P(S).localPlan && S.ap < (a.ap ?? 1))) S.ap -= apUsed;
     if (cost) Sim.partyFinance.spend(S, cost, "action");
     if (a.style !== undefined) P(S).styleLog.push(a.style);
@@ -359,10 +360,18 @@
       me(S).recentEval = (me(S).recentEval || []).map((x, i) => (recentBefore[i] || 0) + (x - (recentBefore[i] || 0)) * k);
       Sim.supportModel.review(S, .15);
     }
+    // 6.4 委任した役員の能力で、数値の効きが変わる（能力5で約0.83倍、10で1.2倍、1で約0.53倍）
+    if (opts.delegated) {
+      const k = delegationFactor(S, opts.delegated);
+      for (const key of keys) P(S)[key] = before[key] + (P(S)[key] - before[key]) * k;
+      for (const b of Sim.supporters.held(S)) b.value = (basesBefore[b.id] || 0) + (b.value - (basesBefore[b.id] || 0)) * k;
+      me(S).recentEval = (me(S).recentEval || []).map((x, i) => (recentBefore[i] || 0) + (x - (recentBefore[i] || 0)) * k);
+      Sim.supportModel.review(S, .15);
+    }
     clampPlayer(S);
     const fail = S.log.slice(logLen).find(x => x.type === "fail");
     if (fail) { if (a.cat === "campaign") { S.electionTurn.cp++; delete S.electionTurn.used[`${id}:${S.electionTurn.phase}`]; } else S.ap += apUsed; if (cost) Sim.partyFinance.earn(S, cost, "refund"); return { ok: false, reason: fail.reason }; }
-    S.log.push({ type: "action", id, name: a.name, cost });
+    S.log.push({ type: "action", id, name: a.name, cost, delegated: opts.delegated || null });
     return { ok: true };
   }
   function clampPlayer(S) {
@@ -372,6 +381,67 @@
     p.members = Math.max(0, Math.round(p.members)); p.branches = clamp(Math.round(p.branches), 0, 47 * Sim.stronghold.PREF_CAP_BRANCH);
     void 0;
   }
-  Sim.actions = { LIST, FX, repeatFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth, policyPreview, manifestoPreview, meetingPreview };
+  // 6.4 委任。党役員ごとに担当できる活動を決め、一度決めれば毎月、行動枠を使わずに進む。
+  // プレイヤーの作業量と行動枠を減らすための仕組みで、判断が要る活動（法案・交渉・人事・
+  // 公約・看板政策・選挙戦など）は委任できない。費用は通常どおり払う
+  const DELEGATABLE = {
+    sg:  ["partyInternal", "branch", "tour", "reportMeeting", "fund"],          // 幹事長：組織と資金
+    gc:  ["partyInternal", "zadankai", "reportMeeting"],                        // 総務会長：党内と地域
+    prc: ["appeal", "zadankai"],                                                // 政調会長：政策の訴え
+    ec:  ["candidates", "recruit", "koenkai", "training", "mobilize"],          // 選挙対策委員長：候補者と後援会
+    dac: ["reportMeeting", "zadankai", "partyInternal"],                        // 国会対策委員長：議員の地元と党内
+    pr:  ["speech", "sns", "rally", "appeal"],                                  // 広報本部長：発信
+    uc:  ["reportMeeting", "zadankai", "tour"],                                 // 参院議員会長：地域回り
+  };
+  // 基盤の行動は、幹事長と総務会長に委任できる（持っている基盤の分だけ）
+  const delegatableFor = (S, key) => [...(DELEGATABLE[key] || []),
+    ...(["sg", "gc"].includes(key) ? Sim.supporters.held(S).map(b => `base:${b.id}`) : [])];
+  const ensureDelegations = S => (P(S).delegations = P(S).delegations || {});
+  // 委任を決める・外す・委任先を変える。actionId が空なら外す。担当できない活動は受け付けない
+  function setDelegation(S, key, actionId) {
+    const d = ensureDelegations(S);
+    if (!actionId) { delete d[key]; return { ok: true }; }
+    if (!Sim.people.OFFICERS[key]) return { ok: false, reason: "役職がない" };
+    if (!delegatableFor(S, key).includes(actionId)) return { ok: false, reason: "その役職では担当できない活動" };
+    // 同じ活動を2人の役員に委任しない（くり返しの逓減で効きが落ちるため）
+    for (const [k, v] of Object.entries(d)) if (k !== key && v === actionId) delete d[k];
+    d[key] = actionId;
+    return { ok: true };
+  }
+  // 委任した役員の能力の倍率。役職が使う能力の平均で決まる
+  function delegationFactor(S, key) {
+    const m = Sim.people.officer(S, key); if (!m) return 0;
+    const uses = Sim.people.OFFICERS[key]?.uses || ["coord"];
+    const avg = uses.reduce((s, k) => s + Sim.people.ability(m, k), 0) / uses.length;
+    return clamp(.45 + avg / 10 * .75, .4, 1.25);
+  }
+  // 委任した活動の引数。選ぶ必要があるものは、役員が無難な選び方をする
+  function delegationArgs(S, id) {
+    if (id === "branch") return { pref: Sim.stronghold.suggestPref(S) };
+    if (id === "appeal") return { lever: me(S).flagship[0]?.lever };
+    if (id === "koenkai") {
+      const c = [...P(S).candidateList, ...P(S).legislators]
+        .filter(x => x.district).sort((a, b) => (a.koenkai || 0) - (b.koenkai || 0))[0];
+      return { id: c?.id };
+    }
+    return {};
+  }
+  // 月末の処理で、委任した活動を役員ごとに1つずつ行う。空席の役職は行われず、
+  // 費用が払えない・条件を満たさない月は見送って、理由を月末の報告に出す
+  function delegationMonthly(S) {
+    const d = ensureDelegations(S);
+    for (const key of Object.keys(Sim.people.OFFICERS)) {
+      const id = d[key]; if (!id) continue;
+      const officerName = Sim.people.OFFICERS[key].name, m = Sim.people.officer(S, key);
+      const a = byId(id);
+      if (!m) { S.log.push({ type: "delegationSkip", officer: officerName, name: a?.name || id, reason: `${officerName}が空席` }); continue; }
+      if (!delegatableFor(S, key).includes(id)) { S.log.push({ type: "delegationSkip", officer: officerName, person: m.name, name: a?.name || id, reason: "担当できない活動になっている" }); continue; }
+      const r = execute(S, id, delegationArgs(S, id), { delegated: key });
+      if (r.ok) S.log.push({ type: "delegation", officer: officerName, person: m.name, name: a.name, factor: delegationFactor(S, key) });
+      else S.log.push({ type: "delegationSkip", officer: officerName, person: m.name, name: a.name, reason: r.reason });
+    }
+  }
+  Sim.actions = { LIST, FX, repeatFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth, policyPreview, manifestoPreview, meetingPreview,
+    DELEGATABLE, delegatableFor, ensureDelegations, setDelegation, delegationFactor, delegationMonthly };
   void ym;
 })();

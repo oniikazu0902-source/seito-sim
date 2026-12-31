@@ -31,6 +31,8 @@
   // 3章 月末の処理。順番を変えるときや手順を足すときは、この表を直す
   const STEPS = [
     { id: "start", spec: "3章", run: S => { S.log = []; S.events = []; S.logAfterElection = null; S.t++; Sim.cache.touch(S); } },
+    // 6.4 委任した活動は、党役員が行動枠を使わずに行う。結果は月末の報告に出る
+    { id: "delegation", spec: "6.4", run: S => Sim.actions.delegationMonthly(S) },
     { id: "style", spec: "4.6, 10.2, 10.3", run: S => {
       if (P(S).styleLog.length) { P(S).style = clamp(.9 * P(S).style + .1 * sum(P(S).styleLog) / P(S).styleLog.length, 0, 100); P(S).styleLog = []; }
       const pr = Sim.people.officer(S, "pr");

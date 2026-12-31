@@ -82,7 +82,7 @@
       trust: preset.trust, attention: 20, bases: Sim.supporters.initialBases(axes, preset, opts.bases),
       members: 2400, funds: sc.funds[mode],
       loan: 0, branches: 3, acceptCorporate: false, thinkTank: false, surveyUntil: null,
-      cohesion: 70, gravity: 55, localApplications: [], legislators: [], officers: {}, candidateList: [], placement: {}, prList: {}, pacts: [], pactDrafts: {}, pactBasics: [],
+      cohesion: 70, gravity: 55, localApplications: [], legislators: [], officers: {}, delegations: {}, candidateList: [], placement: {}, prList: {}, pacts: [], pactDrafts: {}, pactBasics: [],
       ties: {}, transparency: false, transparencyAt: null, actionHistory: {}, mobilizedFor: null, lastTrainingAt: null, manifestoAt: null, lastCelebrityAt: null,
       adLog: [], localPlan: null, governorPlans: {}, income: {}, expense: {}, financeLog: [], history: [preset.support],
     };
@@ -227,6 +227,7 @@
     Sim.local.syncGovernorCounts(st);
     Sim.cabinet.ensureCabinet(st); // 26.5 他党の大臣が記録されていない内閣を埋める
     Sim.committees.ensure(st, { noReallocate: true }); // 26.8 読み込みでは配分し直さない（再現性を保つ）
+    st.player.delegations = st.player.delegations || {}; // 6.4 委任のない保存データでも読める
     return { version: SCHEMA, state: st };
   }
   const deserialize = json => migrate(typeof json === "string" ? JSON.parse(json) : json).state;

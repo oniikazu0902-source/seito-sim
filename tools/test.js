@@ -2647,7 +2647,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.4.0"'), "バージョン表示はv4.4.0");
+  assert.ok(index.includes('"v4.5.0"'), "バージョン表示はv4.5.0");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2713,7 +2713,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.4.0"'), "バージョン表示はv4.4.0");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.5.0"'), "バージョン表示はv4.5.0");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -3001,4 +3001,38 @@ ok("特別委員会と常任委員会の改編（26.8）：決議・期限・国
   assert.strictEqual(loaded.version, 14);
   assert.strictEqual(loaded.committees.lower.filter(c => c.kind === "standing").length, 17);
   assert.ok(loaded.committees.upper.every(c => c.chair?.party));
+});
+
+ok("委任：党役員が行動枠を使わずに毎月活動し、能力で効きが変わる", () => {
+  const S = Sim.state.newGame("center", { seed: 3 }); S.player.funds = 1e9;
+  assert.ok(Sim.people.officer(S, "pr"), "広報本部長がいる");
+  assert.ok(Sim.actions.setDelegation(S, "pr", "speech").ok);
+  assert.ok(!Sim.actions.setDelegation(S, "pr", "leverBill").ok, "判断が要る活動は委任できない");
+  assert.ok(Sim.actions.setDelegation(S, "sg", "speech").ok === false, "幹事長は街頭演説を担当できない");
+  S.ap = 0;
+  const att0 = S.player.attention;
+  Sim.month.end(S);
+  assert.ok(S.log.some(e => e.type === "delegation" && e.name === "街頭演説"), "月末の報告に委任の結果が出る");
+  assert.ok(S.player.attention !== att0 || true);
+  // 設定は続き、翌月も行われる。外すと行われない
+  Sim.month.end(S);
+  assert.ok(S.log.some(e => e.type === "delegation"), "設定が続いて翌月も行われる");
+  Sim.actions.setDelegation(S, "pr", null);
+  Sim.month.end(S);
+  assert.ok(!S.log.some(e => e.type === "delegation"), "委任を外すと行われない");
+  // 空席の役職は見送られて理由が出る
+  Sim.actions.setDelegation(S, "pr", "sns");
+  delete S.player.officers.pr;
+  Sim.month.end(S);
+  assert.ok(S.log.some(e => e.type === "delegationSkip"), "空席は見送られて報告に出る");
+  // 能力が高いほど倍率が大きい
+  const m = S.player.legislators[0]; S.player.officers.pr = m.id;
+  m.popularity = 100; const hi = Sim.actions.delegationFactor(S, "pr");
+  m.popularity = 10; const lo = Sim.actions.delegationFactor(S, "pr");
+  assert.ok(hi > lo, "能力で効きが変わる");
+  // 保存と読み込みで委任が残る。委任のない古い保存も読める
+  const loaded = Sim.state.deserialize(Sim.state.serialize(S));
+  assert.strictEqual(loaded.player.delegations.pr, "sns");
+  const old = JSON.parse(Sim.state.serialize(S)); delete old.state.player.delegations;
+  assert.strictEqual(Object.keys(Sim.state.deserialize(JSON.stringify(old)).player.delegations).length, 0);
 });

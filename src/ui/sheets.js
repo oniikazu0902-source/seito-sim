@@ -400,8 +400,20 @@
     const changed = Object.keys(Sim.people.OFFICERS).some(k => (f.plan[k] || null) !== (s.player.officers[k] || null));
     const why = Sim.actions.lock(s, Sim.actions.byId("officers"));
     const heavyOut = Sim.people.heavies(s).filter(m => !m.post && !m.committeeRole && !Object.values(f.plan).includes(m.id));
+    // 6.4 委任：役職ごとに活動を1つ決めると、毎月、行動枠を使わずに役員が行う
+    f.delPlan = f.delPlan || { ...Sim.actions.ensureDelegations(s) };
+    const delRows = Object.entries(Sim.people.OFFICERS).map(([k, o]) => {
+      const m = Sim.people.officer(s, k);
+      const opts = [["", "委任しない"], ...Sim.actions.delegatableFor(s, k).map(id => [id, Sim.actions.byId(id).name])];
+      return `<tr><td>${o.name}${m ? `<br><small class="mut">${esc(m.name)}・効き約${Sim.actions.delegationFactor(s, k).toFixed(2)}倍</small>` : `<br><small class="mut">空席（委任しても行われない）</small>`}</td><td>${sel("del-" + k, opts, f.delPlan[k] || "")}</td></tr>`;
+    }).join("");
+    const delChanged = Object.keys(Sim.people.OFFICERS).some(k => (f.delPlan[k] || null) !== (s.player.delegations?.[k] || null));
     const body = `<p>結束 ${Math.round(s.player.cohesion)}。</p>${heavyOut.length ? enumRow("役職のない実力者（1人につき毎月−0.5）", heavyOut.map(m => esc(m.name))) : ""}<table class="ptable"><tbody>${rows}</tbody></table>
-     ${enumRow("能力の顔", [`${abilityFaceValue(10)}とても高い`, `${abilityFaceValue(8)}高い`, `${abilityFaceValue(6)}ふつう`, `${abilityFaceValue(4)}低い`, `${abilityFaceValue(2)}とても低い`, "確かに分かっていない人は1段階ずれていることがある"])}`;
+     ${enumRow("能力の顔", [`${abilityFaceValue(10)}とても高い`, `${abilityFaceValue(8)}高い`, `${abilityFaceValue(6)}ふつう`, `${abilityFaceValue(4)}低い`, `${abilityFaceValue(2)}とても低い`, "確かに分かっていない人は1段階ずれていることがある"])}
+     <div class="sec"><div class="sec-h"><h3>活動の委任</h3></div>
+     <p class="note">役職ごとに活動を1つ決めると、毎月、行動枠を使わずにその役員が行う。設定は変えるまで続き、毎月の確認は要らない。費用は通常どおりかかり、数値の効きは役員の能力で変わる。費用が払えない月や条件を満たさない月は見送られ、月末の報告に出る。同じ活動は1人の役員にだけ委任できる。</p>
+     <table class="ptable"><tbody>${delRows}</tbody></table>
+     <button class="btn" data-act="delGo" ${!delChanged ? "disabled" : ""}>委任を決める（枠を使わない）</button></div>`;
     return shell("党役員人事", body, `<button class="btn primary" data-act="offGo" ${!changed || why ? "disabled" : ""}>決める（枠を使わない）</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
   }
   function effectText(k, m) {
@@ -477,6 +489,7 @@
     else if (k.startsWith("mf-")) { f.mf = f.mf || [...S().player.manifesto]; f.mf[+k.slice(3)] = +t.value; }
     else if (k.startsWith("cab-")) { const post = k.slice(4), v = t.value; if (!v) delete f.plan[post]; else if (v.startsWith("m:")) f.plan[post] = { party: "player", memberId: v.slice(2) }; else if (v.startsWith("c:")) f.plan[post] = { party: "civilian", profileId: v.slice(2) }; else { const [, pid, id] = v.split(":"); f.plan[post] = { party: pid, profileId: id }; } }
     else if (k.startsWith("off-")) f.plan[k.slice(4)] = t.value || null;
+    else if (k.startsWith("del-")) { f.delPlan = f.delPlan || {}; if (t.value) { for (const kk of Object.keys(f.delPlan)) if (kk !== k.slice(4) && f.delPlan[kk] === t.value) delete f.delPlan[kk]; f.delPlan[k.slice(4)] = t.value; } else delete f.delPlan[k.slice(4)]; }
     else if (k.startsWith("in-")) return true;
     else { f[k] = t.value; if (k === "party") { f.bill = ""; f.their = ""; } if (k === "lever") f.target = undefined; }
     if (t.tagName === "INPUT" && t.type === "number") return true; // 入力中は描き直さない
@@ -540,6 +553,7 @@
     manifestoGo() { UI.game.exec("reviseManifesto", { _fromSheet: true, axes: [...F().mf] }); V.sheet = null; UI.c.draw(); },
     budgetGo() { UI.game.exec("budget", { _fromSheet: true, draft: F().d }); V.sheet = null; UI.c.draw(); },
     offGo() { UI.game.exec("officers", { _fromSheet: true, plan: F().plan }); V.sheet = null; UI.c.draw(); },
+    delGo() { const s = S(), f = F(); for (const k of Object.keys(Sim.people.OFFICERS)) Sim.actions.setDelegation(s, k, f.delPlan?.[k] || null); f.delPlan = { ...s.player.delegations }; UI.c.bump(); UI.c.save(); UI.c.draw(); },
     localGo() { const f = F(); UI.game.exec("localPlan", { _fromSheet: true, pref: +(document.querySelector('[data-f="pref"]')?.value ?? f.pref), muni: +(document.querySelector('[data-f="muni"]')?.value ?? f.muni), focus: f.localFocus || [] }); V.sheet = null; UI.c.draw(); },
     govPlan(d) { UI.game.exec("governor", { _fromSheet: true, pref: d.id, mode: d.k }); V.sheet = { kind: "local" }; UI.c.draw(); },
     demandGo() { const f = F(); UI.game.exec("demand", { _fromSheet: true, kind: f.kind, lever: f.lever, target: +f.target, cat: f.cat, pct: 2, threat: !!f.threat, value: "no" }); V.sheet = null; UI.c.draw(); },
