@@ -753,6 +753,8 @@
   function record(S, kind, res, before) {
     const rec = { kind, t: S.t, parties: {}, districts: res.districts?.map(d => ({ id: d.id, pref: d.pref, block: d.block, seats: d.seats, valid: d.valid, runoff: !!d.runoff, runoffValid: d.runoffValid ?? null, ballot: d.ballot || null, districtRule: d.districtRule || null, candidates: d.candidates.map(c => ({ party: c.party, name: c.name, votes: c.votes, final: c.final ?? null, partyVotes: c.partyVotes ?? null, won: c.won, ratio: Math.round(c.ratio * 1000) / 10, prRevived: !!c.prRevived })) })), blocks: res.blocks };
     for (const [id, r] of Object.entries(res.parties)) rec.parties[id] = { smd: r.smd, pr: r.pr, votesSmd: r.votesSmd, votesPr: r.votesPr, before: before?.[id] ?? null, name: S.parties[id]?.name };
+    if (kind === "lower" && S.schedule.dissolveCause) rec.dissolveCause = { ...S.schedule.dissolveCause };
+    if (S.player.lastCoalitionExit && S.t - S.player.lastCoalitionExit.t <= 12) rec.coalitionExit = { ...S.player.lastCoalitionExit };
     S.electionLog.push(rec);
     trimElectionLog(S);
     return rec;

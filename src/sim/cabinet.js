@@ -489,17 +489,105 @@
     if (o.decided && !S.schedule.pendingElection) dissolve(S, o.from);
     return true;
   }
+
+  // 14.4 連立離脱の理由。理由の根拠（credibility）は路線・公約の距離と直近の出来事で決まる。
+  // 根拠が強い理由ほど有権者と他党に受け入れられ、弱い理由は言い訳と見られる
+  const LEAVE_REASONS = [
+    { key: "policy", name: "政策の不一致" },
+    { key: "manifesto", name: "公約との食い違い" },
+    { key: "cabinet", name: "閣僚人事への不満" },
+    { key: "scandal", name: "不祥事への対応" },
+    { key: "budget", name: "予算の扱い" },
+    { key: "none", name: "理由を示さない" },
+  ];
+  const recentLog = (S, types, months = 6) => (S.log || []).filter(e => types.includes(e.type) && (e.t === undefined || S.t - e.t <= months)).length;
+  function leaveOptions(S, id = "player") {
+    const g = S.government, me = S.parties[id], pm = S.parties[g?.pm];
+    if (!g || !me || !pm) return LEAVE_REASONS.map(r => ({ ...r, credibility: 0, note: "" }));
+    const agreePm = A2(me.axes, pm.axes);
+    const failed = (g.agreements || []).filter(a => a.failed).length;
+    const unmet = (g.agreements || []).filter(a => !a.done).length;
+    const manifestoDist = 1 - A2(me.manifesto || me.axes, pm.axes);
+    const tot = coalitionSeats(S, g.coalition) || 1;
+    const fairPosts = seats(S, id) / tot * 18, postGap = fairPosts - (g.posts[id] || 0);
+    const scandals = recentLog(S, ["gaffe", "scandalOther", "forcedResignation"]) + (g.scandalDrag ? 1 : 0);
+    const budgetBad = recentLog(S, ["interimBudget"]) + failed;
+    const cred = {
+      policy: clamp(.15 + (1 - agreePm) * 1.1, .05, .95),
+      manifesto: clamp(.1 + manifestoDist * .9 + failed * .18 + unmet * .05, .05, .95),
+      cabinet: clamp(.15 + Math.max(0, postGap) * .22 + ((g.wantPosts || []).length ? .15 : 0), .05, .9),
+      scandal: clamp(.1 + scandals * .3 + Math.max(0, 35 - g.approval) * .01, .05, .95),
+      budget: clamp(.15 + budgetBad * .25 + ((S.player?.budgetPromises || []).length ? .1 : 0), .05, .9),
+      none: 0,
+    };
+    const notes = {
+      policy: `首相の党との路線の一致度${Math.round(agreePm * 100)}`,
+      manifesto: `公約と首相の党の路線の距離${Math.round(manifestoDist * 100)}、未達成の政策合意${unmet}件`,
+      cabinet: `議席の割合では${fairPosts.toFixed(1)}ポスト、いま${g.posts[id] || 0}ポスト`,
+      scandal: `直近の失言・不祥事${scandals}件、内閣支持率${Math.round(g.approval)}%`,
+      budget: `期限を過ぎた政策合意${failed}件`,
+      none: "説明がない分、批判を受ける",
+    };
+    return LEAVE_REASONS.map(r => ({ ...r, credibility: cred[r.key], note: notes[r.key] }));
+  }
+  // 13.2 解散の大義の選択肢。根拠は直近の出来事・公約・内閣支持率で決まる
+  const DISSOLVE_CAUSES = [
+    { key: "flagship", name: "看板政策の信を問う" },
+    { key: "manifesto", name: "公約の修正の信を問う" },
+    { key: "bill", name: "主要法案・予算の成立" },
+    { key: "coalition", name: "連立の組み替え" },
+    { key: "continuity", name: "政権の継続の是非" },
+    { key: "none", name: "大義を示さない" },
+  ];
+  function dissolveOptions(S) {
+    const g = S.government, since = S.t - 6;
+    const causeAt = label => (S.causeLog || []).some(x => typeof x === "object" && x.label === label && x.t >= since);
+    const bill = [...(S.billHistory || [])].reverse().find(b => b.t !== null && b.t >= since && b.passed && ((b.kind === "budget" || b.kind === "supplementary") || (b.salience ?? .5) >= .5));
+    const termNear = S.schedule.lowerElection - S.t <= 12;
+    const cred = {
+      flagship: causeAt("看板政策の発表") ? .9 : .25,
+      manifesto: causeAt("公約の修正") ? .9 : .2,
+      bill: bill ? .9 : .2,
+      coalition: causeAt("連立の組み替え") ? .85 : .2,
+      continuity: clamp(.3 + Math.max(0, (g?.approval ?? 40) - 40) * .015 + (termNear ? .3 : 0), .1, .9),
+      none: 0,
+    };
+    const notes = {
+      flagship: causeAt("看板政策の発表") ? "直近6か月に看板政策を発表した" : "直近6か月に看板政策の発表がない",
+      manifesto: causeAt("公約の修正") ? "直近6か月に公約を修正した" : "直近6か月に公約の修正がない",
+      bill: bill ? "直近6か月に主要法案か予算が成立した" : "直近6か月に主要法案・予算の成立がない",
+      coalition: causeAt("連立の組み替え") ? "直近6か月に連立の組み替えがあった" : "直近6か月に連立の組み替えがない",
+      continuity: `内閣支持率${Math.round(g?.approval ?? 0)}%${termNear ? "、任期満了が近い" : ""}`,
+      none: "「大義のない解散」と批判される",
+    };
+    return DISSOLVE_CAUSES.map(c => ({ ...c, credibility: cred[c.key], note: notes[c.key] }));
+  }
   // 13.2 自党が首相のときの解散
-  function dissolve(S, by) {
+  function dissolve(S, by, causeKey) {
     const g = S.government;
+    let cause = null;
     if (by === "player") {
       const snap = S.schedule.trialBalloonAt === null || S.t - S.schedule.trialBalloonAt > 3;
       if (snap) { S.schedule.snap = true; for (const id of g.coalition) if (id !== "player") { Sim.state.shiftFav(S.parties[id], -10); g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 15, 0, 100); } }
-      // 大義がなくても解散はできる（首相の専権）。批判で少し下がるだけである（13.2）
-      if (!hasCause(S)) { Sim.supportModel.shock(S, "player", -.3); g.approval = clamp(g.approval - 3, 0, 100); S.log.push({ type: "noCause" }); }
-    }
+      if (causeKey !== undefined) {
+        cause = dissolveOptions(S).find(c => c.key === causeKey) || dissolveOptions(S).at(-1);
+        const k = cause.credibility;
+        if (cause.key === "none" || k < .35) { Sim.supportModel.shock(S, "player", -.3 - (cause.key === "none" ? .1 : 0)); g.approval = clamp(g.approval - 3, 0, 100); S.log.push({ type: "noCause", cause: cause.name }); }
+        else {
+          Sim.supportModel.shock(S, "player", (k - .35) * .8);
+          g.approval = clamp(g.approval + (k - .5) * 4, 0, 100);
+          S.player.trust = clamp(S.player.trust + (k - .5) * 3, 0, 100);
+        }
+        const boost = Math.round((k - .4) * 4);
+        if (boost) { const b = S.player.campaignBoost = S.player.campaignBoost || {}; b.pr = clamp((b.pr || 0) + boost, -2, 6); }
+        for (const id of g.coalition) if (id !== "player") { Sim.state.shiftFav(S.parties[id], Math.round((k - .55) * 12)); g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) + (k - .55) * 16, 0, 100); }
+        cause = { key: cause.key, name: cause.name, credibility: Math.round(k * 100) / 100, t: S.t };
+      } else if (!hasCause(S)) { Sim.supportModel.shock(S, "player", -.3); g.approval = clamp(g.approval - 3, 0, 100); S.log.push({ type: "noCause" }); }
+      else cause = { key: "auto", name: causeReason(S), credibility: .8, t: S.t };
+    } else cause = { key: "auto", name: causeReason(S) || "首相の判断", credibility: .5, t: S.t };
+    S.schedule.dissolveCause = cause;
     S.schedule.pendingElection = "lower"; S.schedule.dissolvedAt = S.t; S.schedule.wind = 0; S.schedule.windMonths = 0; g.playerWind = null;
-    S.log.push({ type: "dissolved", by });
+    S.log.push({ type: "dissolved", by, cause: cause?.name || null, credibility: cause?.credibility ?? null });
   }
   // 13.2 解散の大義。首相が国民に信を問う理由は、自分で作れる
   // （看板政策の発表・公約の修正・主要法案や予算の成立など）。大義がなくても解散自体は止まらない
@@ -586,13 +674,35 @@
     }
     void ind;
   }
-  function leaveCoalition(S, id) {
+  function leaveCoalition(S, id, reasonKey) {
     const g = S.government;
+    const partners = g.coalition.filter(x => x !== id);
+    let reason = null;
+    if (id === "player" && reasonKey !== undefined) {
+      reason = leaveOptions(S, id).find(r => r.key === reasonKey) || leaveOptions(S, id).at(-1);
+      const k = reason.credibility;
+      S.player.trust = clamp(S.player.trust + (k - .45) * 7, 0, 100);
+      Sim.supportModel.shock(S, "player", (k - .45) * .9);
+      for (const pid of partners) {
+        if (!S.parties[pid]) continue;
+        Sim.state.shiftFav(S.parties[pid], Math.round(-14 + k * 10));
+        Sim.state.addTies(S, pid, Math.round(-18 + k * 12));
+        S.parties[pid].trustInUs = clamp((S.parties[pid].trustInUs ?? .7) + (k - .5) * .16, 0, 1);
+      }
+      for (const pid of Sim.state.rivals(S)) if (!partners.includes(pid)) { Sim.state.shiftFav(S.parties[pid], Math.round(k * 5)); Sim.state.addTies(S, pid, Math.round(k * 4)); }
+      reason = { key: reason.key, name: reason.name, credibility: Math.round(k * 100) / 100, t: S.t, from: [...partners] };
+      S.player.lastCoalitionExit = reason;
+    } else if (id !== "player") {
+      const opts = leaveOptions(S, id).filter(r => r.key !== "none");
+      const best = opts.sort((a, b) => b.credibility - a.credibility)[0];
+      reason = { key: best.key, name: best.name, credibility: Math.round(best.credibility * 100) / 100, t: S.t };
+    }
     g.coalition = g.coalition.filter(x => x !== id); delete g.posts[id]; delete g.satisfaction[id];
     if (g.cabinet) for (const [k, x] of Object.entries(g.cabinet)) if (x.party === id) delete g.cabinet[k];
     if (S.parties[id]) S.parties[id].ruling = false;
     markCause(S, "連立の組み替え");
-    S.log.push({ type: "leftCoalition", party: id });
+    S.log.push({ type: "leftCoalition", party: id, reason: reason?.name || null, credibility: reason?.credibility ?? null });
+    return reason;
   }
   // 11.5(c) 連立相手からの要望（自党が首相）
   function partnerRequests(S) {
@@ -657,5 +767,5 @@
     if (b.kind === "cabinet") for (const id of g.coalition) if (id !== g.pm && id !== "player" && b.firstTally?.parties[id]?.att === "no") g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 5 * (b.salience ?? .5) * 10 / 5, 0, 100);
     if (!passed && (b.salience ?? .5) >= .5) markCause(S, "主要法案の否決");
   }
-  Sim.cabinet = { POSTS, NONPM, newGovernment, oppositionFirst, utility, proposePosts, openTalks, aiPlan, aiOffer, evalCounter, counter, acceptOffer, propose, evaluatePlan, endRound, form, draftCabinet, checkCabinet, setCabinet, autoCabinet, removeMinister, minister, ministerFor, reshuffle, desire, monthlyDissolution, respondWind, dissolve, hasCause, causeReason, markCause, noConfidence, resolveNoConfidence, respondNoConfidence, monthlyCoalition, leaveCoalition, partnerRequests, respondPartnerRequest, demand, onBillDone, majority, coalitionSeats, fillCabinet, ensureCabinet, effectivePolicy, billMinister, effectLines, appointmentEffect };
+  Sim.cabinet = { POSTS, NONPM, newGovernment, oppositionFirst, utility, proposePosts, openTalks, aiPlan, aiOffer, evalCounter, counter, acceptOffer, propose, evaluatePlan, endRound, form, draftCabinet, checkCabinet, setCabinet, autoCabinet, removeMinister, minister, ministerFor, reshuffle, desire, monthlyDissolution, respondWind, dissolve, hasCause, causeReason, markCause, noConfidence, resolveNoConfidence, respondNoConfidence, monthlyCoalition, leaveCoalition, leaveOptions, dissolveOptions, LEAVE_REASONS, DISSOLVE_CAUSES, partnerRequests, respondPartnerRequest, demand, onBillDone, majority, coalitionSeats, fillCabinet, ensureCabinet, effectivePolicy, billMinister, effectLines, appointmentEffect };
 })();

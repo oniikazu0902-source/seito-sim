@@ -2034,7 +2034,7 @@ ok("大義がなくても解散できる（13.2）：大義は看板政策の発
   const S4 = pm(); S4.causeLog = [S4.t];
   assert.ok(Sim.cabinet.hasCause(S4), "古い保存データの causeLog でも大義になる");
   const game = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "ui", "game.js"), "utf8");
-  assert.ok(game.includes("causeReason") && game.includes("大義"), "解散の画面に大義の有無が出る");
+  assert.ok(game.includes("dissolveOptions") && game.includes("大義"), "解散の画面に大義の選択が出る");
 });
 
 ok("ダークモード（23章）：トグルで切り替えられ、視認性を保つ", () => {
@@ -2681,7 +2681,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.6.1"'), "バージョン表示はv4.6.1");
+  assert.ok(index.includes('"v4.7.0"'), "バージョン表示はv4.7.0");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2747,7 +2747,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.6.1"'), "バージョン表示はv4.6.1");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.7.0"'), "バージョン表示はv4.7.0");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -3525,4 +3525,42 @@ ok("国会の会期（3.2）：通常・臨時・特別・閉会中、延長、�
   old.version = 14; delete old.state.diet; old.state.version = 14;
   const loaded = Sim.state.deserialize(JSON.stringify(old));
   assert.strictEqual(loaded.version, 15); assert.ok(loaded.diet);
+});
+
+ok("連立離脱の理由と解散の大義（14.4・13.2）：根拠で反応が変わり、記録に残る", () => {
+  const junior = () => { const S = Sim.state.newGame("center", { seed: 7 });
+    const pm = Sim.state.rivals(S).sort((a, b) => S.parties[b].lower - S.parties[a].lower)[0];
+    S.government = Sim.cabinet.newGovernment(S, pm, [pm, "player"], [], { [pm]: 16, player: 2 }, []);
+    S.player.trust = 50; S.player.ties[pm] = 50; return { S, pm }; };
+  const a = junior(); a.S.parties.player.axes = a.S.parties[a.pm].axes.map(x => x > 0 ? -60 : 60);
+  const strong = Sim.cabinet.leaveOptions(a.S, "player").find(o => o.key === "policy");
+  const b = junior(); b.S.parties.player.axes = [...b.S.parties[b.pm].axes];
+  const weak = Sim.cabinet.leaveOptions(b.S, "player").find(o => o.key === "policy");
+  assert.ok(strong.credibility > weak.credibility, "路線が遠いほど政策の不一致の根拠が強い");
+  const trustA = a.S.player.trust, tiesA = a.S.player.ties[a.pm];
+  Sim.cabinet.leaveCoalition(a.S, "player", "policy");
+  assert.ok(!a.S.government.coalition.includes("player"));
+  assert.strictEqual(a.S.player.lastCoalitionExit.name, "政策の不一致");
+  assert.ok(a.S.log.some(e => e.type === "leftCoalition" && e.reason === "政策の不一致"), "月末の報告に理由が残る");
+  const c = junior(); const trustC = c.S.player.trust, tiesC = c.S.player.ties[c.pm];
+  Sim.cabinet.leaveCoalition(c.S, "player", "none");
+  assert.ok(a.S.player.trust - trustA > c.S.player.trust - trustC, "根拠のある理由の方が信頼が守られる");
+  assert.ok(a.S.player.ties[a.pm] - tiesA > c.S.player.ties[c.pm] - tiesC, "根拠のある理由の方が協力関係の傷が小さい");
+  const pmGame = () => { const S = Sim.state.newGame("minsha", { seed: 1, difficulty: "hard" });
+    S.government.pm = "player"; S.government.coalition = ["player"]; S.government.approval = 50;
+    S.schedule.lowerElection = S.t + 36; S.schedule.pendingElection = null; S.causeLog = []; S.billHistory = [];
+    S.schedule.trialBalloonAt = S.t; S.player.trust = 50; return S; };
+  const d1 = pmGame(); Sim.cabinet.markCause(d1, "看板政策の発表");
+  assert.ok(Sim.cabinet.dissolveOptions(d1).find(o => o.key === "flagship").credibility > .8);
+  Sim.cabinet.dissolve(d1, "player", "flagship");
+  assert.strictEqual(d1.schedule.dissolveCause.name, "看板政策の信を問う");
+  assert.ok(d1.log.some(e => e.type === "dissolved" && e.cause === "看板政策の信を問う"));
+  assert.ok((d1.player.campaignBoost?.pr || 0) > 0, "大義が通ると選挙戦の比例の効きが上がる");
+  const d2 = pmGame(); const trust2 = d2.player.trust;
+  Sim.cabinet.dissolve(d2, "player", "none");
+  assert.strictEqual(d2.schedule.pendingElection, "lower", "大義を示さなくても解散できる");
+  assert.ok(d2.log.some(e => e.type === "noCause"));
+  assert.ok(d1.player.trust > trust2, "大義のある解散の方が信頼が守られる");
+  const sheets = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src/ui/sheets.js"), "utf8");
+  assert.ok(sheets.includes("離脱の理由") && sheets.includes("解散の大義"), "理由と大義を選ぶ画面がある");
 });

@@ -78,7 +78,7 @@
   }
   function html() {
     const k = V.sheet.kind;
-    return ({ billBuilder, systemBill, negotiate, budget, talks, cabinet, personnel, local, demand, review, manifesto, branchPref: () => UI.ground.branchPref(), localPref: () => UI.ground.localPref(), focus: () => UI.ground.focus(), koenkai: () => UI.ground.koenkai(), result: () => UI.election.detailSheet() })[k]?.() || "";
+    return ({ billBuilder, systemBill, negotiate, budget, talks, cabinet, personnel, local, demand, leave, dissolve, review, manifesto, branchPref: () => UI.ground.branchPref(), localPref: () => UI.ground.localPref(), focus: () => UI.ground.focus(), koenkai: () => UI.ground.koenkai(), result: () => UI.election.detailSheet() })[k]?.() || "";
   }
 
   // 23.6 法案作成
@@ -466,6 +466,31 @@
     const why = Sim.actions.lock(s, Sim.actions.byId("demand"));
     return shell("連立相手に要求する", body, `<button class="btn primary" data-act="demandGo" ${why ? "disabled" : ""}>要求する（枠を使わない）</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
   }
+
+  // 14.4 連立離脱の理由を選ぶ
+  function leave() {
+    const s = S(), f = F(), opts = Sim.cabinet.leaveOptions(s, "player");
+    f.reason = f.reason || opts.filter(o => o.key !== "none").sort((a, b) => b.credibility - a.credibility)[0]?.key || "none";
+    const cur = opts.find(o => o.key === f.reason) || opts.at(-1);
+    const body = `<p class="note">理由の根拠は、首相の党との路線・公約の距離、ポストの配分、直近の不祥事、政策合意の達成で決まる。根拠が強いほど信頼と最近の評価が守られ、協力関係の傷も小さい。</p>
+     <div class="fields"><div class="field"><label>離脱の理由</label>${sel("reason", opts.map(o => [o.key, `${o.name}（根拠 ${Math.round(o.credibility * 100)}）`]), f.reason)}</div></div>
+     <div class="info"><div class="row"><span>根拠</span><span>${esc(cur.note)}</span></div>
+     <div class="row"><span>見込み</span><span>${cur.key === "none" ? "説明がない分、信頼と最近の評価が下がり、協力関係も大きく傷つく" : cur.credibility >= .6 ? "受け入れられやすい。信頼は守られ、協力関係の傷は小さい" : cur.credibility >= .35 ? "半分ほど受け入れられる" : "言い訳と見られやすい。信頼と協力関係が下がる"}</span></div></div>`;
+    const why = Sim.actions.lock(s, Sim.actions.byId("leave"));
+    return shell("連立を離脱する", body, `<button class="btn primary" data-act="leaveGo" ${why ? "disabled" : ""}>この理由で離脱する</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
+  }
+  // 13.2 解散の大義を選ぶ
+  function dissolve() {
+    const s = S(), f = F(), opts = Sim.cabinet.dissolveOptions(s);
+    f.cause = f.cause || opts.filter(o => o.key !== "none").sort((a, b) => b.credibility - a.credibility)[0]?.key || "none";
+    const cur = opts.find(o => o.key === f.cause) || opts.at(-1);
+    const body = `<p class="note">大義の根拠は、直近6か月の看板政策の発表・公約の修正・主要法案や予算の成立・連立の組み替え、内閣支持率と任期で決まる。根拠が強いほど有権者の反応と選挙戦の効きが良くなる。</p>
+     <div class="fields"><div class="field"><label>解散の大義</label>${sel("cause", opts.map(o => [o.key, `${o.name}（根拠 ${Math.round(o.credibility * 100)}）`]), f.cause)}</div></div>
+     <div class="info"><div class="row"><span>根拠</span><span>${esc(cur.note)}</span></div>
+     <div class="row"><span>見込み</span><span>${cur.key === "none" ? "「大義のない解散」と批判され、最近の評価と内閣支持率が下がる" : cur.credibility >= .6 ? "信を問う解散として受け入れられ、選挙戦の訴えも届きやすい" : cur.credibility >= .35 ? "大義は半分ほど通る" : "根拠が弱く、大義のない解散に近い批判を受ける"}</span></div></div>`;
+    const why = Sim.actions.lock(s, Sim.actions.byId("dissolve"));
+    return shell("解散する", body, `<button class="btn primary" data-act="dissolveGo" ${why ? "disabled" : ""}>この大義で解散する</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
+  }
   // 23.9 決算
   function review() {
     const s = S(), r = s.review; if (!r) return shell("決算", "<p>まだ決算はない。</p>");
@@ -559,6 +584,8 @@
     delGo() { const s = S(), f = F(); for (const k of Object.keys(Sim.people.OFFICERS)) Sim.actions.setDelegation(s, k, f.delPlan?.[k] || null); f.delPlan = { ...s.player.delegations }; UI.c.bump(); UI.c.save(); UI.c.draw(); },
     localGo() { const f = F(); UI.game.exec("localPlan", { _fromSheet: true, pref: +(document.querySelector('[data-f="pref"]')?.value ?? f.pref), muni: +(document.querySelector('[data-f="muni"]')?.value ?? f.muni), focus: f.localFocus || [] }); V.sheet = null; UI.c.draw(); },
     govPlan(d) { UI.game.exec("governor", { _fromSheet: true, pref: d.id, mode: d.k }); V.sheet = { kind: "local" }; UI.c.draw(); },
+    leaveGo() { const f = F(); UI.game.exec("leave", { _fromSheet: true, reason: f.reason }); V.sheet = null; UI.c.draw(); },
+    dissolveGo() { const f = F(); UI.game.exec("dissolve", { _fromSheet: true, cause: f.cause }); V.sheet = null; UI.c.draw(); },
     demandGo() { const f = F(); UI.game.exec("demand", { _fromSheet: true, kind: f.kind, lever: f.lever, target: +f.target, cat: f.cat, pct: 2, threat: !!f.threat, value: "no" }); V.sheet = null; UI.c.draw(); },
     talksAccept() { const s = S(); const n = s.log.length; Sim.cabinet.acceptOffer(s); done(UI.text.lines(s, s.log.slice(n)), "連立交渉"); if (s.cabinetDraft) { V.sheet = { kind: "cabinet" }; UI.c.draw(); } },
     talksCounter() {

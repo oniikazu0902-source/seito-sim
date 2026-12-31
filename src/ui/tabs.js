@@ -139,7 +139,7 @@
         const tv = Object.values(e.parties || {}).reduce((a, x) => a + (usePr ? x.votesPr : x.votesSmd), 0) || 1;
         const mv = usePr ? me.votesPr : me.votesSmd;
         const seats = Object.entries(e.parties || {}).map(([id, x]) => [id, (x.smd || 0) + (x.pr || 0)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${pname(e, id)} <b>${n}</b>`);
-        return `自党 <b>${me.smd + me.pr}議席</b>（選挙区${me.smd}・比例${me.pr}）／${usePr ? "比例" : "選挙区"}の得票 ${fmt(mv)}票（${(mv / tv * 100).toFixed(1)}%）${enumRow("各党の議席", seats)}`;
+        return `自党 <b>${me.smd + me.pr}議席</b>（選挙区${me.smd}・比例${me.pr}）／${usePr ? "比例" : "選挙区"}の得票 ${fmt(mv)}票（${(mv / tv * 100).toFixed(1)}%）${e.dissolveCause ? enumRow("解散の大義", [esc(e.dissolveCause.name)]) : ""}${e.coalitionExit ? enumRow("連立離脱の理由", [esc(e.coalitionExit.name)]) : ""}${enumRow("各党の議席", seats)}`;
       }
       if (e.kind === "bye") {
         const rs = e.results || [{ district: e.district, won: e.won }];
