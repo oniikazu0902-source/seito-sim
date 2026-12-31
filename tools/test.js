@@ -3350,7 +3350,7 @@ ok("監査修正：繰り返しで稼げる穴と国会・地方・保存の抜�
   assert.throws(() => Sim.state.deserialize(JSON.stringify(saved)), /新しい版/);
   assert.ok(read("src/sim/people.js").includes("55 - (pl.gravity"), "求心力が造反確率に入る");
   const spec = read("docs/spec.md");
-  assert.ok(spec.includes("いまの版は14"), "仕様書の保存の版は14");
+  assert.ok(spec.includes("いまの版は15"), "仕様書の保存の版は15");
   assert.ok(spec.indexOf("### 26.7") < spec.indexOf("## 27."), "26.7は27章の前にある");
   assert.ok(spec.indexOf("### 22.10") < spec.indexOf("## 23."), "公認・推薦申請は23章の前にある");
   assert.strictEqual(S.parties.ind.bases.length, 0, "無所属・その他は基盤を持たない");
