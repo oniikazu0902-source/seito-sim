@@ -2,7 +2,7 @@
 // 仕様 25.6 ログの種類から日本語の文を作る
 (() => {
   const pn = (S, id) => id === "player" ? S.parties.player.name : S.parties[id]?.name || id || "";
-  const ps = (S, id) => id === "player" ? S.parties.player.short : S.parties[id]?.short || id || "";
+  const ps = (S, id) => id === "player" ? (S.parties.player.short || "").trim() || S.parties.player.name : S.parties[id]?.short || S.parties[id]?.name || id || "";
   const hn = h => h === "upper" ? "参院" : "衆院";
   const T = {
     founded: (S, e) => e.mode === "founding" ? `${pn(S, e.from)}を離党した議員と、${S.parties.player.name}を結成した。衆院6人、参院3人で国会に議席を持つ。` : `${S.parties.player.name}を結成した。議席はまだない。`,

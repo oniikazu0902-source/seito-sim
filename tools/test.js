@@ -2649,7 +2649,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.5.1"'), "バージョン表示はv4.5.1");
+  assert.ok(index.includes('"v4.5.2"'), "バージョン表示はv4.5.2");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2715,7 +2715,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.5.1"'), "バージョン表示はv4.5.1");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.5.2"'), "バージョン表示はv4.5.2");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -3443,4 +3443,14 @@ ok("委任：党役員が行動枠を使わずに毎月活動し、能力で効�
   assert.strictEqual(loaded.player.delegations.pr, "sns");
   const old = JSON.parse(Sim.state.serialize(S)); delete old.state.player.delegations;
   assert.strictEqual(Object.keys(Sim.state.deserialize(JSON.stringify(old)).player.delegations).length, 0);
+});
+ok("画面の党名（23章）：「自党」と書かず略称で出す", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const common = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "common.js"), "utf8");
+  const spec = fs.readFileSync(path.join(__dirname, "..", "docs", "spec.md"), "utf8");
+  assert.ok(common.includes("ownText") && common.includes('split("自党")'), "描く直前に略称へ置き換える");
+  assert.ok(common.includes("r.innerHTML = ownText("), "画面全体に効く");
+  assert.ok(common.includes("list.innerHTML = ownText("), "ドロップダウンの候補にも効く");
+  assert.ok(common.includes("player?.name"), "略称がなければ党名で出す");
+  assert.ok(spec.includes("画面では「自党」と書かず略称で出す"), "仕様書23章に決まりがある");
 });
