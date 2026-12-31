@@ -36,7 +36,22 @@
     Sim.supportModel.remove(S, id, to && S.parties[to]?.alive ? to : null); // 固定層の大半は移り、浮動層は選び直す
     p.alive = false; p.lower = 0; p.upperA = 0; p.upperB = 0; p.support = 0;
     const g = S.government;
-    if (g.coalition.includes(id)) { g.coalition = g.coalition.filter(x => x !== id); if (to && !g.coalition.includes(to) && S.parties[to].alive) g.coalition.push(to); if (g.pm === id) g.pm = to; }
+    if (g.coalition.includes(id) || g.outside?.includes(id) || g.pm === id) {
+      const dest = to && S.parties[to]?.alive ? to : null;
+      g.coalition = [...new Set(g.coalition.filter(x => x !== id).concat(dest && g.coalition.includes(id) ? [dest] : []))];
+      g.outside = [...new Set((g.outside || []).filter(x => x !== id).concat(dest && (g.outside || []).includes(id) ? [dest] : []))];
+      if (g.pm === id) g.pm = dest || g.coalition[0];
+      if (dest) { g.posts[dest] = (g.posts[dest] || 0) + (g.posts[id] || 0);
+        if (g.satisfaction[id] != null) g.satisfaction[dest] = Math.max(g.satisfaction[dest] ?? 60, g.satisfaction[id]); }
+      delete g.posts[id]; delete g.satisfaction[id];
+      for (const a of g.agreements || []) if (a.by === id) a.by = dest;
+      g.agreements = (g.agreements || []).filter(a => a.by);
+      if (g.cabinet) { for (const [post, x] of Object.entries(g.cabinet)) { if (x.party === id) { if (dest) x.party = dest; else delete g.cabinet[post]; } }
+        // ポスト配分と合わない閣僚を外し、不足分を埋める
+        const counts = {}; for (const [post, x] of Object.entries(g.cabinet)) if (post !== "pm") { counts[x.party] = (counts[x.party] || 0) + 1; if (counts[x.party] > (g.posts[x.party] || 0)) delete g.cabinet[post]; }
+        if (Sim.cabinet.fillCabinet) Sim.cabinet.fillCabinet(S, g.cabinet); }
+      for (const q of Object.values(S.parties)) q.ruling = g.coalition.includes(q.id);
+    }
     for (const b of S.bills) { if (b.sponsor === id) b.sponsor = to; b.cosponsors = b.cosponsors.map(x => x === id ? to : x); }
     for (const d of Object.values(S.districtState)) if (d.incumbent === id) d.incumbent = to;
     Sim.local.normalizeGovernors(S);

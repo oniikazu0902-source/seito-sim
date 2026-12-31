@@ -12,16 +12,16 @@
     mof:    { name: "財務大臣", levers: ["vatStd", "vatFood", "taxWall", "gasTax"], spec: "経済財政" },
     mext:   { name: "文部科学大臣", levers: ["eduFree"], spec: "教育子育て" },
     mhlw:   { name: "厚生労働大臣", levers: ["minWage", "socialIns"], spec: "社会保障" },
-    maff:   { name: "農林水産大臣", levers: [], spec: "地方" },
+    maff:   { name: "農林水産大臣", levers: ["decentral"], spec: "地方" },
     meti:   { name: "経済産業大臣", levers: ["nuclear"], spec: "デジタル・産業" },
     mlit:   { name: "国土交通大臣", levers: ["landReg"], spec: "地方" },
-    env:    { name: "環境大臣", levers: [], spec: "" },
+    env:    { name: "環境大臣", levers: ["nuclear"], spec: "" },
     mod:    { name: "防衛大臣", levers: ["defense"], spec: "外交安保" },
     dig:    { name: "デジタル大臣", levers: ["digital"], spec: "デジタル・産業" },
-    rec:    { name: "復興大臣", levers: [], spec: "地方" },
+    rec:    { name: "復興大臣", levers: ["decentral"], spec: "地方" },
     npsc:   { name: "国家公安委員長", levers: ["spyLaw"], spec: "法務" },
     child:  { name: "こども政策担当大臣", levers: ["childBen"], spec: "教育子育て" },
-    econ:   { name: "経済財政担当大臣", levers: [], spec: "経済財政" },
+    econ:   { name: "経済財政担当大臣", levers: ["vatStd", "gasTax"], spec: "経済財政" },
     region: { name: "地方創生担当大臣", levers: [], spec: "地方" },
   };
   const NONPM = Object.keys(POSTS).filter(k => k !== "pm");
@@ -188,6 +188,10 @@
     aiOffer(S);
   }
   function form(S, plan) {
+    if (plan.posts) { const tot = Object.values(plan.posts).reduce((a, b) => a + b, 0);
+      if (tot !== 18) { const seatsTot = plan.members.reduce((a, id) => a + seats(S, id), 0) || 1;
+        for (const id of plan.members) if (id !== plan.pm) plan.posts[id] = Math.max(plan.posts[id] || 0, Math.round(18 * seats(S, id) / seatsTot));
+        plan.posts[plan.pm] = Math.max(1, 18 - plan.members.filter(id => id !== plan.pm).reduce((a, id) => a + (plan.posts[id] || 0), 0)); } }
     newGovernment(S, plan.pm, plan.members.filter(x => !(plan.outside || []).includes(x)), plan.outside || [], plan.posts, plan.agreements);
     if (plan.wantPosts) S.government.wantPosts = plan.wantPosts;
     S.talks = null;
@@ -248,6 +252,14 @@
   }
   function setCabinet(S, plan) {
     const why = checkCabinet(S, plan); if (why) return { ok: false, reason: why };
+    { const g0 = S.government;
+      if (g0.pm === "player") { const free = S.player.legislators.filter(m => !Object.values(S.player.officers).includes(m.id)).length;
+        const noms = Object.values(S.cabinetDraft?.nominees || {}).reduce((a, l) => a + l.length, 0);
+        const maxFill = Math.min(NONPM.length, free + noms + Math.min((S.cabinetDraft?.civilians || []).length, Math.max(0, free + noms - 1)));
+        if (Object.keys(plan).filter(k => k !== "pm").length < maxFill) return { ok: false, reason: "閣僚ポストを空席にしたまま組閣できない" }; }
+      if (g0.pm !== "player") { const avail = S.player.legislators.filter(m => !Object.values(S.player.officers).includes(m.id)).length;
+        const mine = Object.values(plan).filter(x => x.memberId).length;
+        if (mine < Math.min(g0.posts.player || 0, avail)) return { ok: false, reason: "自党のポストを空席にしたまま組閣できない" }; } }
     const g = S.government, d = S.cabinetDraft, prev = g.cabinet || {};
     const cab = g.pm === "player" ? { pm: { party: "player", leader: true } }
       : { pm: { party: g.pm, leader: true }, ...Object.fromEntries(Object.entries(g.cabinet || {}).filter(([, x]) => x.party !== "player")) };
@@ -601,6 +613,12 @@
   // 14.6 連立相手に要求する（自党が首班でない連立与党）
   function demand(S, d) {
     const g = S.government;
+    const log = S.player.demandLog = S.player.demandLog || {};
+    if (log.last === S.t) return { ok: false, reason: "連立相手への要求は月1回まで" };
+    if (log[d.kind] != null && S.t - log[d.kind] < 3) return { ok: false, reason: "同じ種類の要求は3か月に1回まで" };
+    if (d.kind === "post" && (g.posts.player || 0) >= NONPM.length) return { ok: false, reason: "自党のポストはこれ以上増やせない" };
+    if (d.kind === "policy" && S.bills.some(b => (b.changes || []).some(c => c.lever === d.lever))) return { ok: false, reason: "同じ政策の法案が審議中" };
+    log.last = S.t; log[d.kind] = S.t;
     const c = { pm: g.pm, members: g.coalition, posts: { ...g.posts }, agreements: [], wantPosts: [], threat: !!d.threat };
     if (d.kind === "policy") c.agreements = [{ lever: d.lever, target: d.target, by: "player" }];
     if (d.kind === "post") c.posts.player = (g.posts.player || 0) + 1;
@@ -616,12 +634,21 @@
       g.pmSat = clamp(g.pmSat - 3, 0, 100);
       return { ok: true, ev };
     }
-    if (d.threat) return { ok: false, ev, threatened: true };
+    if (d.threat) { g.pmSat = clamp((g.pmSat ?? 60) - 10, 0, 100); const pm = S.parties[g.pm]; if (pm) { Sim.state.shiftFav(pm, -5); pm.trustInUs = clamp((pm.trustInUs ?? .5) - .1, 0, 1); }
+      S.player.threatPressure = (S.player.threatPressure || 0) + 1; S.log.push({ type: "demandThreatRejected" });
+      return { ok: false, ev, threatened: true }; }
     return { ok: false, ev };
   }
   function onBillDone(S, b, passed) {
     const g = S.government; if (!g) return;
-    if (passed) for (const id of g.coalition) if (id !== g.pm && id !== "player" && S.parties[id].flagship.some(f => (b.changes || []).some(c => c.lever === f.lever))) g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) + 8, 0, 100);
+    if (passed) for (const id of g.coalition) if (id !== g.pm && id !== "player") {
+      let d = 0;
+      for (const f of S.parties[id].flagship) { const c = (b.changes || []).find(x => x.lever === f.lever); if (!c) continue;
+        const before = S.levers[c.lever].value - c.steps * Data.levers[c.lever].step;
+        d += Math.abs(S.levers[c.lever].value - f.target) < Math.abs(before - f.target) ? 8 : Math.abs(S.levers[c.lever].value - f.target) > Math.abs(before - f.target) ? -8 : 0; }
+      if ((g.agreements || []).some(a => a.by === id && (b.changes || []).some(c => c.lever === a.lever))) d += 4;
+      if (d) g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) + clamp(d, -8, 12), 0, 100);
+    }
     if (b.kind === "cabinet") for (const id of g.coalition) if (id !== g.pm && id !== "player" && b.firstTally?.parties[id]?.att === "no") g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 5 * (b.salience ?? .5) * 10 / 5, 0, 100);
     if (!passed && (b.salience ?? .5) >= .5) markCause(S, "主要法案の否決");
   }

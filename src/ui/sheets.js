@@ -100,6 +100,7 @@
       const req = Sim.bills.requirement(s, Sim.bills.needsBudget(b)), hs = Sim.bills.firstHouse(s, { ...b, cosponsors: f.inv });
       preview = `<div class="info"><b class="k">見込み</b><div class="row"><span>名前</span><span>${esc(b.name)}</span></div>
        <div class="row"><span>財政への影響（年）</span><span>${b.budgetCost >= 0 ? "＋" : "−"}${Math.abs(b.budgetCost).toFixed(1)}兆円${b.funding === "bonds" ? "（国債）" : ""}</span></div>
+       <div class="row"><span>5年後の財政の健全度の見込み</span><span>${s.fiscal.health.toFixed(0)} → ${Sim.budget.healthForecast(s, b.budgetCost).toFixed(0)}</span></div>
        <div class="row"><span>提出要件（衆院${req.lower}人・参院${req.upper}人）</span><span>${hs ? `${hs === "lower" ? "衆院" : "参院"}から出せる` : "<b class='warn'>連名が要る</b>"}</span></div>
        <div class="row"><span>票読み（衆院）</span><span>賛成${lo.yes}・反対${lo.no}・保留${lo.abstain}</span></div><div class="row"><span>票読み（参院）</span><span>賛成${up.yes}・反対${up.no}・保留${up.abstain}</span></div>
        <div class="row"><span>公約との一致</span><span>${Sim.votes.policyEval(s, { axes: s.player.manifesto, flagship: [] }, b).toFixed(2)}</span></div></div>
@@ -264,7 +265,9 @@
     }
     const bill = s.bills.find(b => b.id === f.bill);
     const mk = type => { const o = { type, party: f.party, billId: f.bill || null, theirBillId: f.their || null, cat: f.cat, pct: +f.pct, n: +f.n, house: f.pactHouse, ...(type === "pact" ? { theyDrop: f.pactThey || [], weDrop: f.pactWe || [], incumbent: !!f.pactIncumbent } : {}) };
-      if (type === "amend" && bill) o.changes = bill.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps })); return o; };
+      if (type === "amend" && bill) { o.changes = bill.changes.map(c => ({ ...c, steps: Math.abs(c.steps) > 1 ? c.steps - Math.sign(c.steps) : c.steps }));
+        if (bill.funding === "bonds" && Sim.bills.budgetCost(o.changes) < 0) { const fk = Object.keys(Data.levers).find(k => Data.levers[k].budget > 0 && !o.changes.some(c => c.lever === k));
+          if (fk) o.changes = [...o.changes, { lever: fk, steps: 1, funding: true }]; } } return o; };
     const ok = f.negTypes.length && (!["support", "cosponsor", "amend"].some(has) || bill) && (!has("budgetChange") || s.budget?.bill);
     const jointOn = () => f.joint && has("pact");
     const pairOffer = (t, party) => ({ ...mk(t), party, bill, theirBill: s.bills.find(b => b.id === f.their) });
@@ -309,7 +312,7 @@
       <input type="range" min="0" max="100" step="1" value="${f.mf[i]}" data-f="mf-${i}" aria-label="${a.name}">
       <div class="mut">公約 ${Math.round(s.player.manifesto[i])} → ${Math.round(f.mf[i])}　<span style="color:var(--me-text)">■今の党 ${Math.round(me[i])}</span>　<span style="color:var(--up)">■支持層 ${Math.round(sup[i])}</span></div></div>`).join("");
     const body = `<p class="note">つまみで公約の位置を決める。赤い目印が今の党、緑の目印が支持層（自党に近い年代ほど重く数えた位置）。</p><div class="axes">${rows}</div>
-      <div class="info"><div class="row"><span>変える幅</span><span>${moved.toFixed(1)}</span></div><div class="row"><span>信頼の低下</span><span>−${trustLoss.toFixed(1)}</span></div><div class="row"><span>ぶれ</span><span>${pv.drift.toFixed(1)}</span></div></div>
+      <div class="info"><div class="row"><span>変える幅</span><span>${moved.toFixed(1)}</span></div><div class="row"><span>信頼の低下</span><span>−${trustLoss.toFixed(1)}</span></div><div class="row"><span>ぶれ（新しい公約と今の路線）</span><span>${pv.drift.toFixed(1)}</span></div></div>
       ${enumRow("年代ごとの反応の見込み", pv.segs.map(x => `${x.name} 最近の評価${x.recent >= 0 ? "+" : ""}${x.recent.toFixed(2)}・固定層が浮動層へ戻る割合${Math.round(x.fixedLeave * 100)}%`))}
       ${pv.bases.length ? enumRow("基盤の反応の見込み", pv.bases.map(b => `${b.name}${b.delta >= 0 ? "+" : ""}${b.delta.toFixed(1)}`)) : ""}`;
     const why = Sim.actions.lock(s, Sim.actions.byId("reviseManifesto"));
@@ -455,7 +458,7 @@
     const ind = [["tfr", "出生率", 2], ["growth", "実質成長率", 1], ["realWage", "実質賃金", 1], ["inflation", "物価上昇率", 1], ["unemployment", "失業率", 1], ["turnout", "投票率", 0]];
     const fin = r.finance;
     const body = `${r.final ? `<div class="decide urgent"><b>総決算 ${r.final.total}点「${esc(r.final.title)}」</b>${enumRow("内訳", [`政権 ${r.final.gov}/30`, `党勢 ${r.final.party}/20`, `国の成績 ${r.final.country}/30`, `公約の達成 ${r.final.manifesto}/20`])}<p>総決算のあとも続けられる。</p></div>` : ""}
-     <div class="grid2"><div><h3>党の成績</h3><dl class="kv"><div><dt>衆院</dt><dd>${r.now.lower}（前年${d(r.now.lower, r.prev.lower)}）</dd></div><div><dt>参院</dt><dd>${r.now.upper}（${d(r.now.upper, r.prev.upper)}）</dd></div><div><dt>支持率</dt><dd>${r.now.support.toFixed(1)}%（${d(r.now.support, r.prev.support, 1)}）</dd></div><div><dt>${Sim.state.memberWord(s)}</dt><dd>${fmt(r.now.members)}人</dd></div><div><dt>成立させた法案</dt><dd>${r.bills.length ? `${r.bills.length}本` : "なし"}</dd></div><div><dt>看板政策の達成</dt><dd>${Math.round(r.flagship * 100)}%</dd></div><div><dt>公約とのぶれ</dt><dd>${r.drift.toFixed(1)}</dd></div></dl>${r.bills.length ? enumRow("成立させた法案", r.bills.map(esc)) : ""}</div>
+     <div class="grid2"><div><h3>党の成績</h3><dl class="kv"><div><dt>衆院</dt><dd>${r.now.lower}（前年${d(r.now.lower, r.prev.lower)}）</dd></div><div><dt>参院</dt><dd>${r.now.upper}（${d(r.now.upper, r.prev.upper)}）</dd></div><div><dt>支持率（真の値）</dt><dd>${r.now.support.toFixed(1)}%（${d(r.now.support, r.prev.support, 1)}）</dd></div><div><dt>${Sim.state.memberWord(s)}</dt><dd>${fmt(r.now.members)}人</dd></div><div><dt>成立させた法案</dt><dd>${r.bills.length ? `${r.bills.length}本` : "なし"}</dd></div><div><dt>看板政策の達成</dt><dd>${Math.round(r.flagship * 100)}%</dd></div><div><dt>公約とのぶれ</dt><dd>${r.drift.toFixed(1)}</dd></div></dl>${r.bills.length ? enumRow("成立させた法案", r.bills.map(esc)) : ""}</div>
      <div><h3>国の指標（結党時から）</h3><dl class="kv">${ind.map(([k, l, dg]) => `<div><dt>${l}</dt><dd>${(+r.now.ind[k]).toFixed(dg)}（${d(r.now.ind[k], r.first.ind[k], dg)}）</dd></div>`).join("")}<div><dt>財政の健全度</dt><dd>${r.now.health.toFixed(0)}（${d(r.now.health, r.first.health)}）</dd></div></dl></div></div>
      <h3>政治資金収支報告（${fin.year}年）</h3><div class="grid2"><dl class="kv">${Object.entries(fin.income).map(([k, v]) => `<div><dt>${({ dues: "党費", donations: "個人寄付", corporate: "企業・団体献金", subsidy: "政党交付金", fundraise: "寄付の募集", refund: "供託金の返還" })[k] || k}</dt><dd>${money(v)}円</dd></div>`).join("")}</dl>
       <dl class="kv">${Object.entries(fin.expense).map(([k, v]) => `<div><dt>${({ hq: "本部の運営", branches: "支部", candidates: "候補者の活動", thinkTank: "政策研究所", interest: "利息", action: "行動", election: "選挙", local: "地方選挙" })[k] || k}</dt><dd>${money(v)}円</dd></div>`).join("")}</dl></div>
@@ -482,7 +485,7 @@
   }
   const done = (lines, tag = "行動の結果") => { V.sheet = null; if (lines) V.dispatch = { tag, lines }; UI.c.bump(); UI.c.save(); UI.c.draw(); };
   Object.assign(H, {
-    sheet(d) { V.sheet = { kind: d.k, f: d.h ? { pactHouse: d.h, negTypes: ["pact"] } : {} }; UI.c.draw(); },
+    sheet(d) { V.sheet = { kind: d.k, f: d.h ? { pactHouse: d.h, negTypes: ["pact"] } : d.p ? { party: d.p, negTypes: ["support"] } : {} }; UI.c.draw(); },
     pactFilter(d) { const f = F(); f.pactFilter = d.k; savePactDraft(f); UI.c.draw(); },
     pactToggle(d) { const f = F(), k = d.k === "we" ? "pactWe" : "pactThey", other = d.k === "we" ? "pactThey" : "pactWe"; const set = new Set(f[k] || []); set.has(d.id) ? set.delete(d.id) : set.add(d.id); f[k] = [...set]; f[other] = (f[other] || []).filter(x => x !== d.id); f.pactIncumbent = false; savePactDraft(f); UI.c.draw(); },
     pactSuggest() { const f = F(), sg = Sim.campaign.suggestPact(S(), f.party, +f.n, f.pactHouse); f.pactThey = sg.theyDrop; f.pactWe = sg.weDrop; f.pactIncumbent = false; savePactDraft(f); UI.c.draw(); },

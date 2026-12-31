@@ -1382,7 +1382,8 @@ ok("提出したときの支持率（7.6、10.5）", () => {
   // 取り下げると戻る
   Sim.bills.withdraw(S, b.id);
   assert.ok(Math.abs(S.parties.player.support - before) < .15, "取り下げると提出で動いた評価がほぼ戻る");
-  // 連名では取り分を分け合い、連名した党も動く
+  // 連名では取り分を分け合い、連名した党も動く（浮動層の見直しは1か月25%までなので翌月に出す）
+  S.t++;
   const p0 = S.parties.player.support, c0 = S.parties.cdp.support;
   const b2 = Sim.bills.makeLeverBill(S, "player", [{ lever: "childBen", steps: 2 }]);
   b2.cosponsors = ["cdp"]; b2.locked.cdp = "yes";
@@ -1401,6 +1402,7 @@ ok("提出したときの支持率（7.6、10.5）", () => {
   const S3 = Sim.state.newGame("center", { seed: 1, difficulty: "hard" });
   const theirs = Sim.bills.makeLeverBill(S3, "cdp", [{ lever: "minWage", steps: 2 }]);
   Sim.bills.submit(S3, theirs);
+  S3.t++; // 見直しの上限は月ごとに数える
   const m0 = S3.parties.player.support;
   theirs.cosponsors.push("player");
   Sim.stance.applySubmission(S3, theirs, ["player"]);
@@ -2647,7 +2649,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.3.0"'), "バージョン表示はv4.3.0");
+  assert.ok(index.includes('"v4.4.1"'), "バージョン表示はv4.4.1");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2713,7 +2715,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.3.0"'), "バージョン表示はv4.3.0");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.4.1"'), "バージョン表示はv4.4.1");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -2743,9 +2745,9 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
     const res = Sim.elections.computeUpper(S, { dry: true });
     const mine = res.districts.find(x => x.id === d.id)?.candidates.find(x => x.personId === m.id);
     assert.ok(mine, "参院の現職が自分の選挙区に立つ"); }
-  // 実測：支持率10%固定、全区擁立。全部最大でも議席が増えすぎない
+  // 実測：支持率14%固定、全区擁立。全部最大でも議席が増えすぎない
   const setup = mutate => { const S = Sim.state.newGame("center", { seed: 1, difficulty: "easy" });
-    Sim.supportModel.override(S, "player", 10); S.player.trust = 50; S.player.attention = 0;
+    Sim.supportModel.override(S, "player", 14); S.player.trust = 50; S.player.attention = 0;
     S.parties.player.local.localPower = 0; S.player.bases = []; S.player.prefBase = {};
     S.player.typeBase = { metro: 0, urban: 0, rural: 0 }; S.player.districtBase = {};
     S.player.adBudget = 0; S.player.campaignBoost = {}; S.player.branches = 47; S.player.candidateList = [];
@@ -2947,4 +2949,408 @@ ok("公約と支持層の反応：公約の距離・年代×党の最近の評�
   const loaded = Sim.state.deserialize(JSON.stringify(saved));
   assert.strictEqual(loaded.version, 13); assert.ok(!("segBonus" in loaded.player));
   assert.ok(Sim.supportModel.recentOf(loaded.parties.player, 0) > 0, "segBonusが年代別評価へ移る");
+});
+
+ok("支持率の矛盾の回帰：基礎評価・公約の重み・ぶれ・要素の内訳（分野2）", () => {
+  const S = Sim.state.newGame("center", { seed: 5 });
+  const me = S.parties.player;
+  assert.ok(S.order.some(id => Math.abs(S.parties[id].calib0) > .1), "基礎評価で初期分布に合わせる");
+  const f = S.supportModel.factors;
+  assert.ok("calib" in f.pts && "style" in f.pts, "要素ごとの効きに基礎評価と活動の傾向が出る");
+  const c = Sim.supportModel.components(S, S.segments[0], me);
+  const sumParts = ["policy", "manifesto", "flagship", "trust", "awareness", "org", "gov", "recent", "style", "calib"].reduce((a, k) => a + c[k], 0);
+  assert.ok(Math.abs(sumParts - c.total) < 1e-9, "要素の合計が評価値と合う（政策の近さに公約・看板を含めない）");
+  assert.ok(Math.abs(me.awareness - Sim.supportModel.playerAwareness(S)) < 1e-9, "自党の認知度は1つの値");
+  // 基礎評価は新規開始36か月・移行12か月で消え切る
+  const S2 = Sim.state.newGame("center", { seed: 5 }); S2.t = S2.supportModel.calibAt + 36;
+  Sim.supportModel.monthly(S2);
+  assert.ok(S2.order.every(id => S2.parties[id].calib === 0), "新規開始の基礎評価は36か月で0");
+  const S3 = Sim.state.newGame("center", { seed: 5 }); Sim.supportModel.init(S3, { migrated: true }); S3.t += 12;
+  Sim.supportModel.monthly(S3);
+  assert.ok(S3.order.every(id => S3.parties[id].calib === 0), "移行時の基礎評価は12か月で0");
+  // 未修正の党の公約の重みは最大のままにならない。小さな修正でも最大に戻らない
+  const S4 = Sim.state.newGame("center", { seed: 5 }); S4.schedule.wind = 0; S4.schedule.lowerElection = S4.t + 60;
+  const w0 = Sim.supportModel.manifestoWeight(S4, S4.parties.ldp);
+  S4.t += 30; const w1 = Sim.supportModel.manifestoWeight(S4, S4.parties.ldp);
+  assert.ok(w1 < w0 && w1 < .2, `未修正の重みは下がる (${w0} -> ${w1})`);
+  S4.parties.ldp.manifestoAt = S4.t; S4.parties.ldp.manifestoBoost = .1;
+  assert.ok(Sim.supportModel.manifestoWeight(S4, S4.parties.ldp) < .25, "小さな修正では重みは最大に戻らない");
+  // ぶれの式は画面の見込みと同じ
+  const pv = Sim.actions.manifestoPreview(S4, S4.parties.player.manifesto);
+  assert.ok(Math.abs(pv.drift - Sim.supportModel.driftOf(S4.parties.player)) < 1e-9, "ぶれは同じ式");
+  // 公約を路線へ寄せても、公約側の評価は路線の評価を超えない
+  const p = S4.parties.player; p.manifesto = [...p.axes];
+  const cc = Sim.supportModel.components(S4, S4.segments[2], p);
+  assert.ok(Math.abs(cc.policy + cc.manifesto + Sim.supportModel.manifestoWeight(S4, p) * 0 - (-(1 - Sim.supportModel.manifestoWeight(S4, p)) * Sim.supportModel.wDist(p.axes, S4.segments[2].v) / 30 - Sim.supportModel.manifestoWeight(S4, p) * Sim.supportModel.wDist(p.axes, S4.segments[2].v) / 30)) < 1e-9, "公約=路線なら重みで得をしない");
+});
+
+ok("支持率の矛盾の回帰：v12→v13移行で公約・基盤・最近の評価を保つ（分野2）", () => {
+  const S = Sim.state.newGame("center", { seed: 5 });
+  const saved = JSON.parse(Sim.state.serialize(S)); saved.version = 12;
+  const ldp = saved.state.parties.ldp;
+  ldp.manifesto = [10, 20, 30, 40, 50]; ldp.anchorAxes = [15, 25, 35, 45, 55];
+  ldp.bases = [{ id: "union", value: 77 }]; ldp.recentEval = [.5, .4, .3, .2, .1]; ldp.manifestoAt = 3;
+  saved.state.parties.player.recentEval = [-.5, -.4, -.3, -.2, -.1];
+  const loaded = Sim.state.deserialize(JSON.stringify(saved));
+  assert.deepStrictEqual(loaded.parties.ldp.manifesto, [10, 20, 30, 40, 50], "他党の公約を作り直さない");
+  assert.deepStrictEqual(loaded.parties.ldp.anchorAxes, [15, 25, 35, 45, 55], "拠り所を保つ");
+  assert.deepStrictEqual(loaded.parties.ldp.bases, [{ id: "union", value: 77 }], "他党の基盤を作り直さない");
+  assert.deepStrictEqual(loaded.parties.ldp.recentEval, [.5, .4, .3, .2, .1], "年代×党の最近の評価を保つ");
+  assert.deepStrictEqual(loaded.parties.player.recentEval, [-.5, -.4, -.3, -.2, -.1], "自党の最近の評価を保つ");
+  assert.strictEqual(loaded.parties.ldp.manifestoAt, 3);
+});
+
+ok("支持率の矛盾の回帰：浮動層の見直しは1か月25%まで・補正のあとに選び直す（分野2）", () => {
+  const S = Sim.state.newGame("center", { seed: 5, difficulty: "hard" });
+  S.parties.player.lower = 60;
+  const bill = Sim.bills.makeLeverBill(S, "player", [{ lever: "minWage", steps: 2 }]);
+  bill.cosponsors = ["cdp", "dpfp", "ishin"];
+  Sim.stance.applySubmission(S, bill);
+  assert.ok(S.supportModel.reviewed.frac <= Sim.supportModel.reviewCap(S) + 1e-9, `連名4党でも見直しは上限まで (${S.supportModel.reviewed.frac})`);
+  for (const id of ["player", "ldp", "cdp", "jcp"]) Sim.supportModel.shock(S, id, 1);
+  assert.ok(S.supportModel.reviewed.frac <= Sim.supportModel.reviewCap(S) + 1e-9, "同じ月に何度も見直さない");
+  assert.strictEqual(Sim.supportModel.review(S, .5), 0, "上限に達したら追加の見直しはない");
+  // 補正（逓減・くり返し）を掛ける前に分布が動かない
+  const S2 = Sim.state.newGame("center", { seed: 5 });
+  const before = JSON.stringify(S2.supportModel.floating);
+  Sim.supportModel.beginDefer(S2);
+  Sim.supportModel.shock(S2, "player", 1);
+  assert.strictEqual(JSON.stringify(S2.supportModel.floating), before, "見直しを後へ回す間は分布が動かない");
+  Sim.supportModel.endDefer(S2);
+  assert.notStrictEqual(JSON.stringify(S2.supportModel.floating), before, "補正のあとに選び直す");
+});
+
+ok("支持率の矛盾の回帰：活動の傾向・基盤の年代・他党の基盤の月末更新（分野2）", () => {
+  const S = Sim.state.newGame("center", { seed: 5 });
+  S.player.style = 100;
+  assert.ok(Sim.supportModel.components(S, S.segments[0], S.parties.player).style > 0, "SNS型は若い年代に届く");
+  assert.ok(Sim.supportModel.components(S, S.segments[4], S.parties.player).style < 0, "SNS型は高い年代に届きにくい");
+  S.player.style = 0;
+  assert.ok(Sim.supportModel.components(S, S.segments[4], S.parties.player).style > 0, "地域型は高い年代に届く");
+  const youth = Sim.state.newGame("africa", { seed: 5 });
+  assert.ok(Sim.supporters.segmentBonus(youth, youth.segments[0]) > 0, "若年ネットは18〜29歳に上乗せ");
+  assert.strictEqual(Sim.supporters.segmentBonus(youth, youth.segments[2]), 0, "若年ネットは45〜59歳に上乗せしない");
+  assert.strictEqual(Sim.supporters.segmentBonus(youth, youth.segments[4]), 0, "若年ネットは75歳以上に上乗せしない");
+  const elder = Sim.state.newGame("conservative", { seed: 5 });
+  assert.ok(Sim.supporters.segmentBonus(elder, elder.segments[3]) > 0, "高齢・地域は60〜74歳に上乗せ");
+  // 他党の基盤も月末に更新される
+  const rival = S.parties.ldp; rival.bases = [{ id: "industry", value: 0 }];
+  Sim.supporters.monthly(S);
+  assert.ok(rival.bases[0].value > 0, "他党の基盤が路線との近さへ寄る");
+});
+
+ok("支持率の矛盾の回帰：組織の重なりと支部の上限（分野2）", () => {
+  const S = Sim.state.newGame("center", { seed: 5 });
+  const me = S.parties.player;
+  S.player.branches = 47; const p47 = Sim.local.powerOf(S, me);
+  S.player.branches = 141; const p141 = Sim.local.powerOf(S, me);
+  assert.ok(p141 > p47, `支部141は47より地方組織に効く (${p47} -> ${p141})`);
+  // 地方組織が同じなら、地方議員の数だけでは組織の届き方は変わらない（二重に数えない）
+  me.local.localPower = 50; me.local.prefAssembly = 0; me.local.muniAssembly = 0;
+  const o1 = Sim.supportModel.orgReach(S, me, S.segments[2]);
+  me.local.prefAssembly = 2000; me.local.muniAssembly = 20000;
+  assert.strictEqual(Sim.supportModel.orgReach(S, me, S.segments[2]), o1, "地方議員は地方組織の中で一度だけ数える");
+  // 選挙区の上乗せに地方組織を重ねない（支持率に入っている）
+  S.player.mobilizedFor = null; me.local.localPower = 0;
+  const b1 = Sim.campaign.bonus(S, Data.districts[0].id);
+  me.local.localPower = 100;
+  assert.strictEqual(Sim.campaign.bonus(S, Data.districts[0].id), b1, "選挙区の上乗せに地方組織を重ねない");
+  const d = Data.districts[0]; me.local.localPower = 0;
+  const s1 = Sim.elections.strength(S, me, d); me.local.localPower = 100;
+  assert.strictEqual(Sim.elections.strength(S, me, d), s1, "選挙区の強さに地方組織を重ねない");
+});
+
+ok("支持率の矛盾の回帰：有権者の総量と合流・景気の二重・調査の値（分野2）", () => {
+  const S = Sim.state.newGame("center", { seed: 5 });
+  const segTotal = () => S.segments.map((g, i) => {
+    const fixed = Object.values(S.supportModel.fixed[i]).reduce((a, x) => a + x, 0);
+    const shares = Object.values(S.supportModel.floating[i]).reduce((a, x) => a + x, 0);
+    return fixed + g.w * Sim.supportModel.SEG_FLOAT[i] * 100 * shares;
+  });
+  const before = segTotal();
+  Sim.supportModel.monthly(S);
+  segTotal().forEach((v, i) => assert.ok(Math.abs(v - before[i]) < 1e-6, `月末の移し替えで総量を保つ (${before[i]} -> ${v})`));
+  // 合流：固定層の82%が移り、残りは選び直す。総量は保たれる
+  const fromFixed = S.supportModel.fixed.map(r => r.reiwa || 0);
+  const toFixed = S.supportModel.fixed.map(r => r.cdp || 0);
+  const before2 = segTotal();
+  Sim.supportModel.remove(S, "reiwa", "cdp");
+  segTotal().forEach((v, i) => assert.ok(Math.abs(v - before2[i]) < 1e-6, "合流で総量を保つ"));
+  S.supportModel.fixed.forEach((r, i) => assert.ok(Math.abs((r.cdp || 0) - toFixed[i] - fromFixed[i] * .82) < 1e-9, "固定層の82%が移る"));
+  const total = Sim.state.alive(S).reduce((a, id) => a + S.parties[id].support, 0) + S.supportModel.none;
+  assert.ok(Math.abs(total - 100) < .01, "合計100%");
+  // 景気は内閣支持率を通じてだけ効く
+  const pm = S.government.pm, gov0 = Sim.supportModel.components(S, S.segments[0], S.parties[pm]).gov;
+  S.indicators.growth += 3; S.indicators.realWage += 2;
+  assert.strictEqual(Sim.supportModel.components(S, S.segments[0], S.parties[pm]).gov, gov0, "景気を政権評価に二重に足さない");
+  // 行動で真の支持率が動くと、調査の値も同じ偏りで追随する
+  const S2 = Sim.state.newGame("center", { seed: 5 });
+  const poll0 = S2.parties.player.pollSupport, true0 = S2.parties.player.support;
+  Sim.supportModel.shock(S2, "player", 2);
+  assert.ok(S2.parties.player.support > true0 && S2.parties.player.pollSupport > poll0, "調査の値が古いままにならない");
+  const pollTotal = Sim.state.alive(S2).reduce((a, id) => a + S2.parties[id].pollSupport, 0) + S2.supportModel.pollNone;
+  assert.ok(Math.abs(pollTotal - 100) < .01, "調査の合計100%");
+});
+
+
+// ---- 監査修正（分野3：選挙の計算と表示）の回帰テスト ----
+ok("監査3：選挙協力・野党統一の票の移りは候補者数で割らず、協定のない党から漏れない", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const d = { ...Sim.elections.buildDistricts(S)[0], seats: 5, voters: 100000 };
+  const cands = [
+    { party: "player", name: "自", transfers: [{ party: "dpfp", rate: .5 }] },
+    { party: "ldp", name: "自民" }, { party: "cdp", name: "立憲" },
+    { party: "ishin", name: "維新" }, { party: "jcp", name: "共産" },
+  ];
+  const r = Sim.elections.runDistrict(S, d, cands, { noise: false });
+  const me = r.candidates.find(c => c.party === "player");
+  const want = Sim.elections.strength(S, S.parties.player, d)
+    + Sim.elections.strength(S, S.parties.dpfp, d) * Data.TUNING.PARTNER_TRANSFER * .5;
+  assert.ok(Math.abs(me.raw - want) < 1e-9, `候補5人でも移りは割られない ${me.raw} / ${want}`);
+  // 協定のない党（れいわ等）の票は、路線が近くても誰にも移らない
+  const ldp = r.candidates.find(c => c.party === "ldp");
+  assert.ok(Math.abs(ldp.raw - Sim.elections.strength(S, S.parties.ldp, d)) < 1e-9, "協定のない党から漏れない");
+});
+
+ok("監査3：現職の上乗せは本人1人だけ、衆院現職は参院に漏れない", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const d = { ...Sim.elections.buildDistricts(S)[0], seats: 3, voters: 100000 };
+  const r = Sim.elections.runDistrict(S, d, [
+    { party: "ldp", name: "現職", split: 2, incumbent: true },
+    { party: "ldp", name: "新人", split: 2 },
+    { party: "cdp", name: "立憲" },
+  ], { noise: false });
+  const inc = r.candidates.find(c => c.name === "現職"), fresh = r.candidates.find(c => c.name === "新人");
+  assert.ok(Math.abs(inc.raw / fresh.raw - Data.TUNING.INCUMBENT_BONUS) < 1e-9, "同じ党の全員には付かない");
+  const m = S.player.legislators.find(x => x.house === "lower" && x.district);
+  m.koenkai = 0;
+  const home = Sim.elections.buildDistricts(S).find(x => x.id === m.district);
+  assert.ok(Sim.campaign.quality(S, m, home, "lower") > Sim.campaign.quality(S, m, home, "upper") + .1,
+    "区名が同じでも衆院現職の上乗せは参院に付かない");
+});
+
+ok("監査3：区内比例で無所属は名簿1人の政党として議席を取る", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  S.parties.ind.support = 30; S.parties.ind.voteForecast = 30;
+  const d = { ...Sim.elections.buildDistricts(S)[0], seats: 3, voters: 100000 };
+  const r = Sim.elections.runDistrict(S, d, [
+    { party: "ldp", name: "自民1", split: 2 }, { party: "ldp", name: "自民2", split: 2 },
+    { party: "ind", name: "無所属" }, { party: "cdp", name: "立憲" },
+  ], { noise: false, districtRule: "pr", allocation: "dhondt" });
+  const ind = r.candidates.find(c => c.party === "ind");
+  assert.ok(ind.won, "無所属が議席を取る");
+  assert.strictEqual(ind.partyVotes, ind.votes, "政党得票は本人分だけ");
+});
+
+ok("監査3：任命制の参院は124議席を配る", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  S.upperSystem.system = "appointed";
+  const res = Sim.elections.computeUpper(S, { dry: true });
+  const total = Object.values(res.parties).reduce((a, x) => a + x.smd + x.pr, 0);
+  assert.strictEqual(total, 124, `任命制は124議席 ${total}`);
+});
+
+ok("監査3：衆参同日・参院＋補欠同月で選挙戦の上乗せが次の選挙まで残る", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  S.electionTurn = { kinds: ["lower", "upper"], phase: 4, paid: {}, done: false };
+  S.player.campaignBoost = { "東京1": 4 }; S.player.mobilizedFor = "next";
+  Sim.campaign.afterLower(S, { districts: [], blocks: [] });
+  assert.strictEqual(S.player.campaignBoost["東京1"], 4, "衆院選のあと参院選まで上乗せが残る");
+  Sim.campaign.afterUpper(S, { districts: [], playerPrUpper: [] }, Sim.elections.upperCohort(S));
+  assert.strictEqual(Object.keys(S.player.campaignBoost).length, 0, "同月の最後の選挙のあと消える");
+  S.electionTurn = { kinds: ["upper", "bye"], phase: 4, paid: {}, done: false };
+  S.player.campaignBoost = { "東京": 3 };
+  Sim.campaign.afterUpper(S, { districts: [], playerPrUpper: [] }, Sim.elections.upperCohort(S));
+  assert.strictEqual(S.player.campaignBoost["東京"], 3, "参院選のあと補欠選挙まで上乗せが残る");
+});
+
+ok("監査3：資金重点配分は党首遊説のあとでも上乗せを下げず、資金分だけ上限+3%", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  S.player.campaignBoost = {};
+  Sim.campaign.boost(S, ["東京1"], 4); // 党首遊説
+  const after = S.player.campaignBoost["東京1"];
+  Sim.campaign.boost(S, ["東京1"], 3, 3, { officer: false }); // 資金の重点配分
+  assert.ok(Math.abs(S.player.campaignBoost["東京1"] - (after + 3)) < 1e-9, "遊説のあとでも下がらず+3%足される");
+  Sim.campaign.boost(S, ["東京1"], 3, 3, { officer: false });
+  assert.ok(Math.abs(S.player.campaignBoost["東京1"] - (after + 3)) < 1e-9, "資金分は上限+3%まで");
+});
+
+ok("監査3：供託金の返還が衆院・参院でそろい、1割未満の重複は比例復活できない", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const [dual, single] = S.player.candidateList;
+  dual.district = "東京1";
+  S.player.prList = { tokyo: [{ id: dual.id, rank: 1 }, { id: single.id, rank: 2 }] };
+  const dist = [{ id: "東京1", block: "tokyo", valid: 100000, candidates: [
+    { party: "player", personId: dual.id, name: dual.name, votes: 20000, won: false, ratio: .5 }] }];
+  // 得票1割未満の重複立候補者は本番の配分で名簿から除かれる（選挙前の表示では除かない）
+  const weak = [{ id: "東京1", block: "tokyo", valid: 100000, candidates: [
+    { party: "player", personId: dual.id, name: dual.name, votes: 5000, won: false, ratio: .1 }] }];
+  assert.ok(!Sim.campaign.prListView(S, "tokyo", weak, { revivalCheck: true }).some(e => e.id === dual.id), "1割未満は復活できない");
+  assert.ok(Sim.campaign.prListView(S, "tokyo", weak).some(e => e.id === dual.id), "選挙前の名簿表示では除かない");
+  const before = S.player.funds;
+  Sim.campaign.afterLower(S, { districts: dist, blocks: [{ id: "tokyo", parties: { player: { electedIds: [single.id] } } }] });
+  assert.strictEqual(S.player.funds - before, 300 + 300 + 600, "衆院：選挙区分＋重複分＋比例単独当選分が返る");
+  // 参院も同じ決まり
+  const S2 = Sim.state.newGame("center", { seed: 1 });
+  const [cand, prCand] = S2.player.candidateList;
+  const before2 = S2.player.funds;
+  Sim.campaign.afterUpper(S2, { districts: [{ id: "東京", valid: 100000, candidates: [
+    { party: "player", personId: cand.id, name: cand.name, votes: 20000, won: true }] }],
+    playerPrUpper: [{ id: prCand.id, name: prCand.name }] }, Sim.elections.upperCohort(S2));
+  assert.strictEqual(S2.player.funds - before2, 300 + 600, "参院：選挙区分＋比例当選分が返る");
+});
+
+ok("監査3：参院＋補欠同月で情勢調査の行が呼ぶたび増えない", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const d = Sim.elections.buildDistricts(S).find(x => S.districtState[x.id]?.incumbent !== "player");
+  S.districtState[d.id] = { incumbent: "ldp", name: "辞職者" };
+  const v = Sim.elections.resignDistrict(S, d.id);
+  assert.ok(v, "空席ができる");
+  S.t = v.byeAt;
+  S.electionTurn = { kinds: ["upper", "bye"], phase: 1, paid: {}, done: false, noise: {}, prevPoll: {} };
+  const n1 = Sim.electionTurn.pollDistricts(S, true).length;
+  const n2 = Sim.electionTurn.pollDistricts(S, true).length;
+  const n3 = Sim.electionTurn.pollDistricts(S, true).length;
+  assert.strictEqual(n1, n2); assert.strictEqual(n2, n3);
+});
+
+ok("監査3：比例得票に人口変化が効き、阻止条項は実際の比例得票で判定する", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const kinki = res => res.blocks.find(b => b.id === "kinki");
+  const before = kinki(Sim.elections.computeLower(S, { dry: true })).parties.ishin.votes;
+  for (const d of Data.districts) if (d.pref === "大阪府") S.population.voters[d.id] *= 3;
+  Sim.cache.touch(S);
+  const after = kinki(Sim.elections.computeLower(S, { dry: true })).parties.ishin.votes;
+  assert.ok(after > before, `大阪の有権者が増えると維新の比例得票が増える ${before}->${after}`);
+  S.lowerSystem.threshold = 3;
+  const res = Sim.elections.computeLower(S, { dry: true });
+  for (const b of res.blocks) for (const id of b.thresholdExcluded || []) {
+    assert.strictEqual(b.parties[id].seats, 0, "阻止条項で外れた党に比例議席はない");
+    const q = b.quotients.find(x => x.party === id);
+    assert.ok(q.excluded && q.q.every(v => v === null), "阻止条項で外れた党は商を持たない");
+  }
+  assert.ok(res.blocks.some(b => (b.thresholdExcluded || []).length), "阻止条項で外れる党がいる");
+});
+
+ok("監査3：複数人区・区内比例・連記で他党の名簿がそろう", () => {
+  const S = Sim.state.newGame("center", { seed: 1, difficulty: "easy" });
+  S.lowerSystem.districtUnit = "grouped"; S.lowerSystem.magnitude = 4; S.lowerSystem.magnitudeMin = 3; S.lowerSystem.magnitudeMax = 5;
+  // 単記では複数立て、区内比例（名簿）では定数までそろえる
+  for (const [rule, want] of [["sntv", 2], ["pr", null]]) {
+    S.lowerSystem.districtRule = rule; Sim.cache.touch(S);
+    const res = Sim.elections.computeLower(S, { dry: true });
+    const multi = res.districts.filter(d => d.seats >= 3);
+    const full = multi.filter(d => d.candidates.filter(c => c.party === "ldp").length >= (want ?? d.seats));
+    assert.ok(full.length >= multi.length * (rule === "pr" ? .8 : .2), `${rule}：自民が立てる区 ${full.length}/${multi.length}`);
+  }
+  S.lowerSystem.districtRule = "sntv"; S.lowerSystem.ballot = "limited"; Sim.cache.touch(S);
+  const lim = Sim.elections.computeLower(S, { dry: true });
+  const limMulti = lim.districts.filter(d => d.seats >= 3);
+  const limFull = limMulti.filter(d => d.candidates.filter(c => c.party === "ldp").length >= d.seats);
+  assert.ok(limFull.length >= limMulti.length * .8, `連記：自民の名簿がそろう区 ${limFull.length}/${limMulti.length}`);
+  S.upperSystem.ballot = "cumulative"; Sim.cache.touch(S);
+  const up = Sim.elections.computeUpper(S, { dry: true });
+  const multi = up.districts.filter(d => d.seats >= 3);
+  const full = multi.filter(d => d.candidates.filter(c => c.party === "ldp").length >= d.seats);
+  assert.ok(full.length >= multi.length * .8, `参院累積：自民の名簿がそろう区 ${full.length}/${multi.length}`);
+});
+
+ok("監査3：区割りの定数合計が合い、統合が1区に集中しない", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  S.lowerSystem.smdSeats = 150; Sim.cache.touch(S);
+  const ds = Sim.elections.buildDistricts(S);
+  assert.strictEqual(ds.reduce((a, d) => a + d.seats, 0), 150, "小選挙区の合計が定数に合う");
+  assert.ok(Math.max(...ds.map(d => (d.members || []).length)) <= 4, "統合が1区に集中しない");
+  S.lowerSystem.districtUnit = "grouped"; S.lowerSystem.magnitude = 4; S.lowerSystem.smdSeats = 100;
+  S.lowerSystem.magnitudeMin = 3; S.lowerSystem.magnitudeMax = 5; Sim.cache.touch(S);
+  const g = Sim.elections.buildDistricts(S);
+  assert.strictEqual(g.reduce((a, d) => a + d.seats, 0), 100, "定数と区数×定数幅が合わなくても合計が定数になる");
+  assert.ok(g.every(d => d.seats >= 1), "定数0の区は出さない");
+  S.upperSystem.districtSeats = 10; Sim.cache.touch(S);
+  const u = Sim.elections.upperDistricts(S);
+  assert.strictEqual(u.reduce((a, d) => a + d.seats, 0), 10, "参院の合計が定数に合う");
+  assert.ok(u.every(d => d.seats >= 1), "参院でも定数0の区は出さない");
+});
+
+ok("監査3：補欠選挙は複数人区でも起き、選挙協力が効き、消えた区の空席は残らない", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  S.lowerSystem.districtUnit = "grouped"; S.lowerSystem.magnitude = 4; S.lowerSystem.magnitudeMin = 3; S.lowerSystem.magnitudeMax = 5;
+  Sim.cache.touch(S);
+  const d = Sim.elections.buildDistricts(S).find(x => x.seats >= 3);
+  S.districtState[d.id] = { incumbent: "ldp", name: "辞職者" };
+  const v = Sim.elections.resignDistrict(S, d.id);
+  assert.ok(v, "複数人区でも辞職で空席になる");
+  S.t = v.byeAt;
+  S.player.pacts = [{ party: "cdp", house: "lower", theyDrop: [d.id], weDrop: [], until: S.t + 12 }];
+  Sim.cache.touch(S);
+  const fc = Sim.elections.forecastBye(S);
+  assert.strictEqual(fc.districts[0].seats, 1, "補欠選挙は空席1議席だけを選ぶ");
+  assert.ok(!fc.districts[0].candidates.some(c => c.party === "cdp"), "選挙協力で降りる党は立たない");
+  const me = fc.districts[0].candidates.find(c => c.party === "player");
+  assert.ok(me && (me.transfers || []).some(t => t.party === "cdp"), "降りた党の票が自党候補に移る");
+  // 区が消えた空席は整理される
+  S.schedule.byeVacancies.push({ district: "存在しない区", pref: "東京都", block: "tokyo", incumbent: "ldp", name: null, at: S.t, byeAt: S.t });
+  Sim.elections.pruneByeVacancies(S);
+  assert.ok(!S.schedule.byeVacancies.some(x => x.district === "存在しない区"), "消えた区の空席は残らない");
+});
+
+ok("監査3：比例のない制度で全党の支持が下がらず、解散風は選挙後に消える", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  S.lowerSystem.prSeats = 0;
+  S.schedule.wind = 5; S.schedule.windMonths = 3; S.schedule.trialBalloonAt = S.t;
+  const recent = () => Sim.state.alive(S).map(id => Sim.supportModel.recentOf(S.parties[id], 0));
+  const before = recent();
+  Sim.elections.lowerElection(S);
+  const after = recent();
+  assert.ok(after.some((v, i) => v > before[i]), "比例がなくても全党の評価が下がる形にはならない");
+  assert.strictEqual(S.schedule.wind, 0, "解散風は選挙後に消える");
+  assert.strictEqual(S.schedule.windMonths, 0);
+});
+
+ok("監査3：配分計算表が連用制・統一名簿・阻止条項・名簿上限で実際の配分と合う", () => {
+  const A = Sim.elections.allocTable;
+  // 連用制：選挙区5議席の党は除数6から数え始める
+  const renyo = A(["a", "b"], [1000, 600], "dhondt", 4, 3, [5, 0], { alloc: [0, 3] });
+  assert.strictEqual(renyo.quotients[0].divisors.join(","), "6,7,8,9");
+  assert.ok(renyo.quotients[0].won.every(w => !w) && renyo.quotients[1].won.slice(0, 3).every(Boolean));
+  // 阻止条項
+  const th = A(["a", "b"], [1000, 900], "dhondt", 3, 2, null, { alloc: [2, 0], eligible: [true, false] });
+  assert.strictEqual(th.thresholdExcluded.join(","), "b");
+  assert.ok(th.quotients[1].excluded && th.quotients[1].q.every(v => v === null));
+  // 統一名簿：組への配分と組の中の配分を分ける
+  const uni = A(["a", "b", "c"], [500, 400, 800], "dhondt", 3, 3, null,
+    { alloc: [1, 1, 1], groups: [[0, 1], [2]], groupAlloc: [2, 1] });
+  assert.strictEqual(uni.allocGroups.length, 1);
+  assert.strictEqual(uni.allocGroups[0].votes, 900);
+  assert.ok(uni.allocGroups[0].quotients.won[0] && uni.allocGroups[0].quotients.won[1]);
+  // 名簿上限で回った商
+  const cap = A(["a", "b"], [1000, 100], "dhondt", 3, 2, null, { alloc: [1, 1], caps: [1, Infinity] });
+  assert.ok(cap.quotients[0].blocked[1], "名簿が足りず回った商に印が付く");
+  // 最大剰余法
+  const lr = A(["a", "b"], [550, 450], "hare", 3, 2, null, { alloc: [1, 1] });
+  assert.strictEqual(lr.remainders[0].base, 1);
+  assert.strictEqual(lr.remainders[1].extra, 1);
+});
+
+ok("監査修正：繰り返しで稼げる穴と国会・地方・保存の抜け", () => {
+  const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
+  const read = f => fs.readFileSync(path.join(root, f), "utf8");
+  assert.ok(read("src/sim/cabinet.js").includes("demandLog"), "連立相手への要求に回数・間隔の記録がある");
+  assert.ok(read("src/sim/deals.js").includes("negotiateLog"), "交渉の重ね掛けに記録がある");
+  assert.ok(read("src/sim/actions.js").includes("flagshipLog"), "看板政策の再発表に間隔がある");
+  assert.ok(read("src/sim/constitution.js").includes("proposeLog"), "憲法改正の再提出に間隔がある");
+  assert.ok(read("src/sim/deals.js").includes("tiesGiven"), "約束履行の協力関係は同じ法案で1回だけ");
+  assert.ok(read("src/sim/deals.js").includes("先議の院を通った法案は変えられない"), "先議通過後の修正を断る");
+  assert.ok(read("src/sim/bills.js").includes("閉会中は法案を提出できない"), "閉会中は提出できない");
+  assert.ok(read("src/sim/budget.js").includes("healthForecast"), "5年後の健全度の見込みがある");
+  assert.ok(read("src/ui/tabs.js").includes("今後12か月の収支見込み"), "党勢タブに収支見込みがある");
+  assert.ok(read("src/ui/tabs.js").includes("知事選の日程"), "地方欄に知事選日程がある");
+  const S = Sim.state.newGame("center", { seed: 5 });
+  const saved = JSON.parse(Sim.state.serialize(S)); saved.version = 99;
+  assert.throws(() => Sim.state.deserialize(JSON.stringify(saved)), /新しい版/);
+  assert.ok(read("src/sim/people.js").includes("55 - (pl.gravity"), "求心力が造反確率に入る");
+  const spec = read("docs/spec.md");
+  assert.ok(spec.includes("いまの版は13"), "仕様書の保存の版は13");
+  assert.ok(spec.indexOf("### 26.7") < spec.indexOf("## 27."), "26.7は27章の前にある");
+  assert.ok(spec.indexOf("### 22.10") < spec.indexOf("## 23."), "公認・推薦申請は23章の前にある");
 });

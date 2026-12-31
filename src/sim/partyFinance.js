@@ -71,7 +71,7 @@
     return out;
   }
   function monthly(S) {
-    const p = P(S); p.income = {}; p.expense = {};
+    const p = P(S); p.income = p.income || {}; p.expense = p.expense || {}; // 月中の収入・支出を消さない
     for (const [k, v] of Object.entries(monthlyIncome(S))) if (v) earn(S, Math.round(v), k);
     if (p.income.subsidy > 0) p.subsidyStarted = true;
     for (const [k, v] of Object.entries(monthlyCost(S))) if (v) spend(S, Math.round(v), k);
@@ -82,13 +82,15 @@
     const inc = sum(Object.values(p.income)), exp = sum(Object.values(p.expense));
     p.financeLog.push({ t: S.t, income: inc, expense: exp, detailIn: { ...p.income }, detailOut: { ...p.expense } });
     if (p.financeLog.length > 120) p.financeLog.shift();
+    p.income = {}; p.expense = {};
   }
   // 29.6 資金が足りないとき：accept=支部を減らす、false=候補者を減らす
   function respondShortfall(S, o, accept) {
     const p = P(S);
-    if (accept && p.branches > 1) Sim.stronghold.removeBranch(S);
-    else if (p.candidateList.length) p.candidateList.pop();
-    if (p.funds < 0) { p.funds = 0; }
+    let offset = 0;
+    if (accept && p.branches > 1) { Sim.stronghold.removeBranch(S); offset = 2000; }
+    else if (p.candidateList.length) { p.candidateList.pop(); offset = 1000; }
+    if (p.funds < 0) { p.funds += offset; if (p.funds < 0) { p.loan = (p.loan || 0) - p.funds; p.funds = 0; p.trust = clamp(p.trust - 3, 0, 100); } }
     return true;
   }
   // 年間の収支報告（16.1、29.7）

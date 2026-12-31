@@ -178,10 +178,13 @@
   // 22.2 地方組織（自党は支部の項に活動の傾向の係数、4.6）。知事の分は22.8の効きで数える
   function powerOf(S, p) {
     const L = Data.LOCAL_TOTAL, l = p.local;
-    const branches = p.id === "player" ? S.player.branches : Math.min(47, p.lower / 4 + l.prefAssembly / 30);
+    // 支部は1県3つまでで最大141。47で頭打ちにせず、増えるほど伸びが細る形にする。
+    // 他党の支部数は議席と県議から見積もる（47県を埋める水準を上限の目安にする）
+    const branches = p.id === "player" ? S.player.branches : Math.min(47, p.lower / 4 + l.prefAssembly / 30) * 3;
     const st = p.id === "player" ? (1 + (50 - S.player.style) / 200) * Sim.state.orgK(S, "OPEN_LOCALPOWER") : 1;
     const gov = S.governors ? governorScore(S, p.id) * Data.TUNING.GOV_LOCALPOWER : l.governors * .8;
-    let v = l.prefAssembly / L.pref * 200 + l.muniAssembly / L.muni * 150 + gov + l.mayors * .01 + branches / 47 * 20 * st;
+    let v = l.prefAssembly / L.pref * 200 + l.muniAssembly / L.muni * 150 + gov + l.mayors * .01
+      + 20 * (1 - Math.exp(-branches / 47)) / (1 - Math.exp(-3)) * st;
     return clamp(v, 0, 100);
   }
   function initGovernors(S) {
@@ -196,7 +199,7 @@
   // 22.5・22.9 この月の知事選（任期満了と、辞職で空席になった県の知事選）
   function governorsAt(S, t) {
     normalizeGovernors(S);
-    return PREFS.filter(pref => { const g = S.governors[pref]; return g.vacant ? g.electionAt === t : g.termEnd === t; });
+    return PREFS.filter(pref => { const g = S.governors[pref]; return g.vacant ? g.electionAt <= t : g.termEnd <= t; }); // 任期満了を過ぎた知事も対象にする
   }
   // 22.5 当選率。その県の地盤と県議の数も効く（地盤の高い県では独自候補も通りやすい）
   function ownChance(S, pref) {
@@ -208,6 +211,7 @@
   }
   function rideChance(S, pref) {
     const me = S.parties.player; ensure(me);
+    if (S.governors[pref]?.vacant) return clamp(ownChance(S, pref) + .15, .02, .95); // 空席では相乗り先がいない
     const lp = sum(governorParties(S, pref).map(id => S.parties[id]?.local.localPower || 0));
     return clamp(.5 + lp / 200 + (S.player.prefBase?.[pref] || 0) / 1000
       + Math.min(.05, (me.local.byPref[pref]?.prefAssembly || 0) / 300), .5, .95);
@@ -473,10 +477,11 @@
   function planLocal(S, pref, muni, focus) {
     const c = caps(S); pref = clamp(Math.round(pref), 0, c.pref); muni = clamp(Math.round(muni), 0, c.muni);
     const prev = S.player.localPlan || { pref: 0, muni: 0 };
-    const cost = Math.max(0, pref - prev.pref) * 100 + Math.max(0, muni - prev.muni) * 30;
+    const paidPref = Math.max(prev.paidPref || 0, prev.pref || 0), paidMuni = Math.max(prev.paidMuni || 0, prev.muni || 0);
+    const cost = Math.max(0, pref - paidPref) * 100 + Math.max(0, muni - paidMuni) * 30; // 減らして戻しても二重に払わない
     if (!Sim.partyFinance.canPay(S, cost)) return { ok: false, reason: "資金が足りない" };
     Sim.partyFinance.spend(S, cost, "local");
-    S.player.localPlan = { pref, muni, focus: cleanFocus(focus === undefined ? prev.focus : focus) };
+    S.player.localPlan = { pref, muni, paidPref: Math.max(paidPref, pref), paidMuni: Math.max(paidMuni, muni), focus: cleanFocus(focus === undefined ? prev.focus : focus) };
     return { ok: true, cost };
   }
   function unifiedElection(S) {
@@ -493,8 +498,10 @@
       const cur = sum(ids.map(id => S.parties[id].local[key])) || 1;
       const w = ids.map(id => Math.max(.01, S.parties[id].support) * (1 + S.parties[id].local.localPower / 100));
       const tw = sum(w);
+      let assigned = 0;
       ids.forEach((id, i) => { const p = S.parties[id]; ensure(p);
-        (nextTotals[id] = nextTotals[id] || {})[key] = Math.max(0, Math.round((p.local[key] / cur * rest) * .7 + rest * .3 * w[i] / tw)); });
+        const v = i === ids.length - 1 ? Math.max(0, rest - assigned) : Math.max(0, Math.round((p.local[key] / cur * rest) * .7 + rest * .3 * w[i] / tw));
+        assigned += v; (nextTotals[id] = nextTotals[id] || {})[key] = v; }); // 合計が定数を超えて水増しされない
     }
     for (const id of ids) setCounts(S.parties[id], nextTotals[id].prefAssembly, nextTotals[id].muniAssembly);
     S.player.localPlan = null;
@@ -525,7 +532,13 @@
   function respondApplication(S, appId, accept) {
     const P=S.player, a=(P.localApplications||[]).find(x=>x.id===appId); if(!a||a.status!=="pending") return true;
     a.status=accept?"accepted":"rejected";
-    if (accept) { if(a.kind==="governor") planGovernor(S,a.pref,"ride"); else { const plan=P.localPlan||{pref:0,muni:0,focus:[]}; plan.pref=(plan.pref||0)+1; P.localPlan=plan; } P.gravity=clamp((P.gravity??55)+2,0,100); }
+    if (accept) {
+      if (a.kind === "governor") { const r = planGovernor(S, a.pref, "ride"); if (!r.ok) { a.status = "pending"; return true; } }
+      else { const plan = P.localPlan || { pref: 0, muni: 0, focus: [] };
+        if ((plan.pref || 0) + 1 > caps(S).pref || !Sim.partyFinance.canPay(S, 100)) { a.status = "pending"; return true; }
+        Sim.partyFinance.spend(S, 100, "local"); plan.pref = (plan.pref || 0) + 1; plan.paidPref = Math.max(plan.paidPref || 0, plan.pref); P.localPlan = plan; }
+      P.gravity = clamp((P.gravity ?? 55) + 2, 0, 100);
+    }
     else { P.cohesion=clamp(P.cohesion-2,0,100); P.gravity=clamp((P.gravity??55)-2,0,100); }
     S.log.push({type:"localApplication",pref:a.pref,role:a.role,accept});
     return true;

@@ -164,6 +164,7 @@
         me(S).manifestoHistory = [...(me(S).manifestoHistory || []), { t: S.t, from: [...P(S).manifesto], to: [...next], moved }];
         me(S).anchorAxes = me(S).anchorAxes.map((x, i) => x + (next[i] - x) * .35);
         me(S).manifesto = next; P(S).manifesto = next; me(S).manifestoAt = S.t;
+        me(S).manifestoBoost = clamp(moved / 15, .1, 1); // 重みが戻る分は変えた幅による
         P(S).trust = clamp(P(S).trust - trustLoss, 0, 100); P(S).manifestoAt = S.t;
         Sim.supportModel.review(S, .25);
         Sim.cabinet.markCause(S, "公約の修正");
@@ -172,15 +173,20 @@
       run: (S, a) => { const lever = a.lever || me(S).flagship[0]?.lever; if (!lever || !Data.levers[lever]) return; const dir = a.dir === -1 ? -1 : 1;
         // 支持層：年代と基盤の位置ベクトルが、上げる向きと下げる向きのどちらに近いかで動く（4.8）
         const pv = policyPreview(S, lever, dir, a.target);
+        const flog = P(S).flagshipLog = P(S).flagshipLog || {};
+        const repeat = flog[lever] != null && S.t - flog[lever] < 6; // 同じ看板政策の再発表は6か月空ける（間隔内は反応を得られない）
+        flog[lever] = S.t;
         // 下ろす看板：目標に届いていない分だけ、その水準を好む年代・基盤の評価が下がる
         const dropped = me(S).flagship.filter(f => f.lever !== lever).slice(1);
         for (const f of dropped) { const dd = Data.levers[f.lever], miss = clamp(Math.abs(S.levers[f.lever].value - f.target) / ((dd.max - dd.min) || 1), 0, 1);
           Sim.supportModel.addRecent(S, "player", S.segments.map(seg => -.12 * miss * Math.max(0, Sim.votes.directionEval(seg.v, f.lever, f.dir)))); }
-        Sim.supportModel.addRecent(S, "player", pv.segDelta);
-        for (const b of pv.bases) { const held = Sim.supporters.held(S).find(x => x.id === b.id); if (held) held.value = clamp(held.value + b.delta, 0, 100); }
+        if (!repeat) {
+          Sim.supportModel.addRecent(S, "player", pv.segDelta);
+          for (const b of pv.bases) { const held = Sim.supporters.held(S).find(x => x.id === b.id); if (held) held.value = clamp(held.value + b.delta, 0, 100); }
+          Sim.supportModel.shock(S, "player", pv.support * .4, { segDeltas: S.segments.map(() => 0) });
+          S.levers[lever].salience = clamp(S.levers[lever].salience + .1, 0, 1);
+        }
         if (pv.againstManifesto) P(S).trust = clamp(P(S).trust - 3, 0, 100);
-        Sim.supportModel.shock(S, "player", pv.support * .4, { segDeltas: S.segments.map(() => 0) });
-        S.levers[lever].salience = clamp(S.levers[lever].salience + .1, 0, 1);
         const target = pv.target;
         me(S).flagship = [{ lever, dir, target }, ...me(S).flagship.filter(f => f.lever !== lever)].slice(0, 2);
         Sim.cabinet.markCause(S, "看板政策の発表"); // 13.2 信を問う大義になる
@@ -214,7 +220,11 @@
       run: S => { Sim.partyFinance.repay(S); } },
     // 国会
     { id: "leverBill", cat: "diet", name: "政策法案を出す", desc: "水準・方向・段階を選んで法案を出す。連名する党を3つまで誘える。", cost: () => 0, screen: "billBuilder",
-      run: (S, a) => { const r = Sim.bills.createCustom(S, a.changes || [], a.funding || "bonds"); if (!r.ok) { S.log.push({ type: "fail", reason: r.reason }); return; } const s = Sim.bills.submit(S, r.bill, a.invite || []); if (!s.ok && !s.pending) { S.bills = S.bills.filter(b => b !== r.bill); S.log.push({ type: "fail", reason: s.reason }); } } },
+      run: (S, a) => { const r = Sim.bills.createCustom(S, a.changes || [], a.funding || "bonds"); if (!r.ok) { S.log.push({ type: "fail", reason: r.reason }); return; }
+        if (S.government.pm === "player") { r.bill.kind = "cabinet"; if (!r.bill.name.endsWith("（閣法）")) r.bill.name += "（閣法）"; }
+        const di = (P(S).drafts || []).findIndex(d => JSON.stringify(d.changes) === JSON.stringify(a.changes));
+        if (di >= 0) P(S).drafts.splice(di, 1); // 保存した下書きは提出で消費する
+        const s = Sim.bills.submit(S, r.bill, a.invite || []); if (!s.ok && !s.pending) { S.bills = S.bills.filter(b => b !== r.bill); S.log.push({ type: "fail", reason: s.reason }); } } },
     { id: "makeBill", cat: "diet", name: "法案を作る", desc: "自由な法案（水準2つまでと財源）を作って保存する。提出は「政策法案を出す」。", cost: S => P(S).thinkTank ? 350 : Math.max(0, 500 - (Sim.people.officer(S, "prc") ? Sim.people.ability(Sim.people.officer(S, "prc"), "policy") * 10 : 0)), screen: "billBuilder",
       run: (S, a) => { (P(S).drafts = P(S).drafts || []).push({ changes: a.changes, funding: a.funding || "bonds", t: S.t }); } },
     { id: "systemBill", cat: "diet", name: "選挙制度の法案を出す", desc: "選挙制度・参院・国会法の法案を出す。", cost: () => 0, screen: "systemBill",
@@ -246,9 +256,9 @@
       avail: S => Sim.electionTurn.lockAction(S, "endorse") || (!P(S).legislators.some(m => m.popularity >= 70) ? "人気70以上の議員がいない" : null),
       run: (S, a) => { const ids = campaignDistrictIds(S, a.districts, 2); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, ids, 2); } },
     { id: "fundsAlloc", cat: "campaign", name: "資金の重点配分", desc: "選んだ選挙区の得票が1,000万円につき+1%（上限+3%）。補欠選挙の区も選べる。", cost: (S, a) => 1000 * (a?.units || 1), needs: "district1",
-      avail: S => Sim.electionTurn.lockAction(S, "fundsAlloc"), run: (S, a) => { const ids = campaignDistrictIds(S, [a.district], 1); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, ids, a.units || 1, 3); } },
+      avail: S => Sim.electionTurn.lockAction(S, "fundsAlloc"), run: (S, a) => { const ids = campaignDistrictIds(S, [a.district], 1); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, ids, a.units || 1, 3, { officer: false }); } },
     { id: "prAppeal", cat: "campaign", name: "政策を訴える（選挙戦）", desc: "比例の得票が全ブロックで+2%。選挙ごとに1回。", cost: () => 10000,
-      avail: S => Sim.electionTurn.lockAction(S, "prAppeal") || ((P(S).campaignBoost?.pr || 0) > 0 ? "この選挙ではもう行った" : null), run: S => { Sim.campaign.boost(S, ["pr"], 2); } },
+      avail: S => Sim.electionTurn.lockAction(S, "prAppeal") || ((P(S).campaignBoost?.pr || 0) > 0 ? "この選挙ではもう行った" : null), run: S => { Sim.campaign.boost(S, ["pr"], 2, 99, { officer: false }); } },
   ];
   // 行動ごとに、どの数値がどれだけ動くか（画面で見せるため。式は上の run と同じ値を書く）
   // [ラベル, 変化]。変化の先頭が「+」なら上がる、「−」なら下がる、「±」はどちらもある
@@ -274,7 +284,7 @@
     rally: [["注目", "+15"], ["若年ネット基盤", "+7前後（持つ場合）"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"], ["信頼", "−3〜+1"]],
     reportMeeting: [["議員の地元の県の地盤", "+0.8〜4（議席数による）"], ["信頼", "+1.3〜3.5（議席数による）"], ["党員", "+42〜512人（議席数による）"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"], ["注目", "+2"]],
     zadankai: [["信頼", "+2〜4"], ["持つ基盤", "+3前後（路線との近さによる）"], ["年代への届き方", "+0.7（毎月0.9倍に細る）"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"], ["党員", "+30〜90人"], ["注目", "+1"]],
-    reviseManifesto: [["公約のぶれ", "−半分"],["信頼", "−（変えた幅による、最大8）"]],
+    reviseManifesto: [["公約", "書き換える（重みは変えた幅による）"],["公約のぶれ", "±（新しい公約と今の路線の距離による）"],["信頼", "−（変えた幅による、最大8）"]],
     policy: [["支持層", "±（選んだ政策との距離による）"], ["基盤", "±（選んだ政策との距離による）"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"], ["選んだ政策の注目度", "+0.10"]],
     appeal: [["選んだ政策の注目度", "+0.15"], ["注目", "+6"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"],],
     ad: [["注目", "+10（5,000万円）〜+24（3億円）"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"],],
@@ -346,8 +356,12 @@
     const basesBefore = Object.fromEntries(Sim.supporters.held(S).map(b => [b.id, b.value]));
     const before = Object.fromEntries(keys.map(k => [k, P(S)[k]])); const sb = me(S).support; const recentBefore = [...(me(S).recentEval || [])];
     const logLen = S.log.length;
-    const fxBefore = new Map(S.bills.map(b => [b, b.supportFx?.player])); // 10.5 補正前の記録を後でそろえる
-    a.run(S, args);
+    const fxBefore = new Map(S.bills.map(b => [b, JSON.stringify(b.supportFx || {})]));
+    const supportBefore = Object.fromEntries(Object.values(S.parties).map(p => [p.id, p.support]));
+    // 逓減とくり返し倍率を掛ける前に浮動層が選び直すと、画面の数値と分布が食い違う。
+    // 見直しは補正のあとに1回だけ行う
+    Sim.supportModel.beginDefer(S);
+    try { a.run(S, args); } catch (e) { Sim.supportModel.endDefer(S); throw e; }
     // 5章 上限へ近づくほど伸びにくい。信頼・注目は高いほど、党員は受け入れ上限に近いほど、増える分が細る
     const sat = { trust: clamp((110 - before.trust) / 70, .1, 1), attention: clamp((110 - before.attention) / 80, .1, 1), members: Sim.state.memberRoom(S) };
     for (const key of keys) { const d = P(S)[key] - before[key]; if (d > 0) P(S)[key] = before[key] + d * sat[key]; }
@@ -357,9 +371,18 @@
       for (const key of keys) P(S)[key] = before[key] + (P(S)[key] - before[key]) * k;
       for (const b of Sim.supporters.held(S)) b.value = (basesBefore[b.id] || 0) + (b.value - (basesBefore[b.id] || 0)) * k;
       me(S).recentEval = (me(S).recentEval || []).map((x, i) => (recentBefore[i] || 0) + (x - (recentBefore[i] || 0)) * k);
-      Sim.supportModel.review(S, .15);
     }
     clampPlayer(S);
+    Sim.supportModel.endDefer(S);
+    // 10.5 法案提出の記録は、補正と見直しのあとの実際の動きにそろえる
+    for (const b of S.bills) {
+      if (!b.supportFx || fxBefore.get(b) === JSON.stringify(b.supportFx)) continue;
+      for (const pid of Object.keys(b.supportFx)) if (S.parties[pid]) b.supportFx[pid] = S.parties[pid].support - (supportBefore[pid] ?? S.parties[pid].support);
+    }
+    for (const e of S.log.slice(logLen)) {
+      if (e.type === "billSubmitted" && e.supportFx) for (const pid of Object.keys(e.supportFx)) if (S.parties[pid]) e.supportFx[pid] = S.parties[pid].support - (supportBefore[pid] ?? S.parties[pid].support);
+      if (e.type === "billSupportFx") e.delta = me(S).support - sb;
+    }
     const fail = S.log.slice(logLen).find(x => x.type === "fail");
     if (fail) { if (a.cat === "campaign") { S.electionTurn.cp++; delete S.electionTurn.used[`${id}:${S.electionTurn.phase}`]; } else S.ap += apUsed; if (cost) Sim.partyFinance.earn(S, cost, "refund"); return { ok: false, reason: fail.reason }; }
     S.log.push({ type: "action", id, name: a.name, cost });

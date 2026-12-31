@@ -15,7 +15,7 @@
     const key = lever + (steps > 0 ? "+" : "-"), n = (S.fxCount[key] || 0);
     S.fxCount[key] = n + Math.abs(steps);
     const k = Math.pow(.7, n) * Math.min(Math.abs(steps), 1 + (Math.abs(steps) - 1) * .7) * Math.sign(steps);
-    let mult = 1;
+    let mult = .85; // 空席は能力の低い大臣より得にならない
     // 所管の大臣の党が首班かどうかによらず効く（26.5）
     const m = Sim.cabinet.ministerFor(S, lever);
     if (m) { const post = Object.keys(Sim.cabinet.POSTS).find(p => Sim.cabinet.POSTS[p].levers.includes(lever)); mult = .9 + Sim.cabinet.effectivePolicy(m, post) * .02; }
@@ -23,6 +23,7 @@
   }
   function monthly(S) {
     const ind = S.indicators;
+    if (S.fxCount) for (const k of Object.keys(S.fxCount)) S.fxCount[k] *= .98; // 逓減は永久に残らない
     for (const [k, v] of Object.entries(Data.indicatorTrend)) if (v) ind[k] += v / 12;
     ind.inflation += (2 - ind.inflation) / 60;
     for (const k of ["growth", "realWage", "inflation", "unemployment"]) ind[k] += Sim.rng.range(S, -.1, .1) / 12 * 3;

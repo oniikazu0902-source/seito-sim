@@ -22,23 +22,29 @@
     if (!Array.isArray(p.bases)) p.bases = p.id === "player" ? (S.player.bases || []) : Sim.supporters.basesForAxes(p.axes);
     if (p.id === "player") { if (S.player.manifesto && S.player.manifesto !== p.manifesto && p.manifestoAt === null) p.manifesto = S.player.manifesto; else S.player.manifesto = p.manifesto; p.bases = S.player.bases || p.bases; }
     if (p.calib === undefined) p.calib = 0;
+    if (p.calib0 === undefined) p.calib0 = p.calib; // 基礎評価は決めた期間で直線的に消す（monthly）
     if (p.pollBias === undefined) p.pollBias = 0;
   }
-  // 組織の届き方 0〜1
+  // 組織の届き方 0〜1。地方組織（地方議員・支部・知事・首長を含む localPower）を
+  // 構造の分として一度だけ数え、基盤は年代への上乗せとして別に数える。
+  // 地方議員・支部・基盤をそれぞれ重ねて足さない。党員は人の分として小さい上限で数える
   function orgReach(S, p, seg) {
     ensurePartyFields(S, p);
-    let v = (p.local?.localPower || 0) / 160 + Math.min(.25, (p.local?.prefAssembly + p.local?.muniAssembly || 0) / 4000);
-    if (p.id === "player") { v += Math.min(.35, S.player.branches / 60); v += Math.min(.1, S.player.members / 200000); }
-    // 基盤は年代との距離で届く。年代を指定しない場合は平均
-    if (seg) v += Sim.supporters.segmentBonus(S, seg, p.id) * 1.6;
-    else { const held = Sim.supporters.held(S, p.id); if (held.length) v += sum(held.map(b => b.value)) / held.length / 250; }
+    let v = clamp((p.local?.localPower || 0) / 100, 0, 1) * .75;
+    const bonus = seg ? Sim.supporters.segmentBonus(S, seg, p.id)
+      : sum(S.segments.map(g => g.w * Sim.supporters.segmentBonus(S, g, p.id)));
+    v += clamp(bonus / .06, 0, 1) * .25; // 基盤の年代上乗せは最大.06（4.8）
+    if (p.id === "player") v += Math.min(.05, S.player.members / 4000000);
     return clamp(v, 0, 1);
   }
   const AXW = [1, 1, 1, 1, .3];
   const wDist = (a, b) => Math.sqrt(a.reduce((s, x, i) => s + AXW[i] * (x - b[i]) ** 2, 0) / .86);
   function manifestoWeight(S, p) {
     const soon = S.schedule.wind || (S.schedule.lowerElection - S.t <= 3);
-    let a = soon ? .35 : .15 + .20 * Math.exp(-Math.max(0, S.t - (p.manifestoAt ?? S.t)) / 10);
+    // 未修正の党も、結党時（t=0）の公約として古くなる。修正で重みが戻る分は
+    // 変えた幅で決まる（manifestoBoost）ので、小さな修正をくり返しても最大にはならない
+    const boost = p.manifestoBoost ?? 1;
+    let a = soon ? .35 : .15 + .20 * boost * Math.exp(-Math.max(0, S.t - (p.manifestoAt ?? 0)) / 10);
     const M = S.supportModel;
     if (M?.migratedAt !== null && M?.migratedAt !== undefined && S.t - M.migratedAt < 12) a *= .3 + .7 * (S.t - M.migratedAt) / 12;
     return a;
@@ -64,28 +70,33 @@
   const playerAwareness = S => clamp(24 + S.player.attention * .45, 5, 80);
   function govEval(S, id) {
     const g = S.government; if (!g || !g.coalition.includes(id)) return 0;
-    const mood = Sim.indicators ? Sim.indicators.mood(S) : 0;
+    // 景気は内閣支持率（cabinet.monthlyCoalition）に効く。ここでも足すと二重になる
     const k = g.pm === id ? 1 : .55;
-    return k * (mood * 1.6 + ((g.approval ?? 45) - 45) / 90);
+    return k * ((g.approval ?? 45) - 45) / 90;
   }
+  // ぶれ D（4.2）。画面・罰・見込みで同じ式を使う
+  const driftOf = p => Sim.util.vecDist(p.axes, p.manifesto || p.axes) / Math.sqrt(5);
   // 要素ごとの評価値。画面の内訳にも使う
   function components(S, seg, p) {
     ensurePartyFields(S, p);
     const a = manifestoWeight(S, p);
     const awareBase0 = p.id === "player" ? playerAwareness(S) : p.awareness;
-    const drift = wDist(p.axes, p.manifesto) / Math.sqrt(5);
     const manifestoPart = -a * wDist(p.manifesto, seg.v) / 30;
-    const driftPart = -clamp(drift - 8, 0, 40) / 220 * clamp(awareBase0 / 60, .15, 1);
+    // ぶれの罰は、公約を有権者へ寄せて得る分（重み/30）より小さくならない傾きにする。
+    // 公約を路線へ寄せて罰を消すだけでは、公約側の評価は路線の評価を超えない
+    const driftPart = -clamp(driftOf(p) - 3, 0, 42) / 100 * clamp(awareBase0 / 60, .15, 1);
     const flagshipPart = flagshipTerm(S, seg, p);
-    let policy = -(1 - a) * wDist(p.axes, seg.v) / 30 + manifestoPart + flagshipPart + driftPart;
+    const policy = -(1 - a) * wDist(p.axes, seg.v) / 30; // 政策の近さは路線の分だけ。公約・看板は別項目
     const trust = ((p.id === "player" ? S.player.trust : p.trustVal) - 50) / 55;
     const awareBase = p.id === "player" ? playerAwareness(S) : p.awareness;
     const awareness = Math.log(Math.max(4, awareBase) / 45) * .85;
     const org = orgReach(S, p, seg) * .9;
     const gov = govEval(S, p.id);
     const recent = recentOf(p, S.segments.indexOf(seg));
-    return { policy, manifesto: manifestoPart + driftPart, flagship: flagshipPart, trust, awareness, org, gov, recent, calib: p.calib || 0,
-      total: policy + trust + awareness + org + gov + recent + (p.calib || 0) };
+    // 活動の傾向（4.6）：SNS型は若い年代に、地域型は高い年代に届く
+    const style = p.id === "player" ? .18 * ((S.player.style ?? 50) - 50) / 50 * (seg.sns || 0) : 0;
+    const parts = { policy, manifesto: manifestoPart + driftPart, flagship: flagshipPart, trust, awareness, org, gov, recent, style, calib: p.calib || 0 };
+    return { ...parts, total: sum(Object.values(parts)) };
   }
   const noneUtility = S => .45 - (S.schedule.wind ? .12 : 0);
 
@@ -131,8 +142,9 @@
       for (const k of Object.keys(row)) row[k] /= t;
       return row;
     });
-    S.supportModel = { fixed, floating, none: 100 - partyTotal, pollNone: 100 - partyTotal,
-      prev: {}, flows: null, factors: null, segSupport: {}, rivalNotes: [], migratedAt: opts.migrated ? S.t : null };
+    S.supportModel = { fixed, floating, none: 100 - partyTotal, pollNone: 100 - partyTotal, pollNoneBias: 0,
+      prev: {}, flows: null, factors: null, segSupport: {}, rivalNotes: [], migratedAt: opts.migrated ? S.t : null,
+      calibAt: S.t, calibMonths: opts.migrated ? 12 : 36, reviewed: { t: S.t, frac: 0 }, defer: 0, pendingReview: 0 };
     recompute(S, { poll: true });
     // 初期の浮動層の分布に合うよう、党ごとの基礎評価を合わせる（移行時は12か月で消す）
     for (let it = 0; it < 24; it++) {
@@ -147,6 +159,7 @@
       }
       if (maxErr < .02) break;
     }
+    for (const id of ids) S.parties[id].calib0 = S.parties[id].calib;
     recompute(S, { poll: true });
     S.supportModel.prev = Object.fromEntries(ids.map(id => [id, S.parties[id].support]));
     S.supportModel.prevNone = S.supportModel.none;
@@ -158,7 +171,8 @@
     const ids = aliveIds(S), out = { none: 0 };
     for (const id of ids) out[id] = 0;
     S.segments.forEach((g, i) => {
-      const floatPts = g.w * SEG_FLOAT[i] * 100;
+      const shareSum = sum(Object.values(S.supportModel?.floating[i] || {})) || 1;
+      const floatPts = g.w * SEG_FLOAT[i] * 100 * shareSum;
       const us = ids.map(id => components(S, g, S.parties[id]).total + ((S.supportModel?.floating[i]?.[id] || 0) > .02 ? .12 : 0));
       const un = noneUtility(S);
       const exps = us.map(u => Math.exp(clamp(u / TEMP, -12, 12)));
@@ -189,13 +203,15 @@
       p.voteForecast = p.forecastOverride ?? (p.voteWeight / tw * 100);
       if (p.forecastOverride !== undefined && p.forecastOverride !== null) { p.support = p.forecastOverride * .6; p.fixedSupport = p.forecastOverride * .35; p.floatSupport = p.forecastOverride * .25; }
     }
+    // 自党の認知度は注目から求める値にそろえる（画面の2値が食い違わない）
+    if (S.parties.player) S.parties.player.awareness = playerAwareness(S);
     M.none = 100 - sum(ids.map(id => S.parties[id].support));
     M.segSupport = {};
     S.segments.forEach((g, i) => {
       const segPts = g.w * 100;
       M.segSupport[g.name] = ((M.fixed[i].player || 0) + g.w * SEG_FLOAT[i] * 100 * (M.floating[i].player || 0)) / segPts * 100;
     });
-    if (opts.poll) updatePoll(S);
+    if (opts.poll) updatePoll(S); else refreshPoll(S);
     M.factors = playerFactors(S);
   }
   function updatePoll(S) {
@@ -209,14 +225,26 @@
       total += p.pollSupport;
     }
     const noneSd = Math.sqrt(Math.max(1, M.none) * (100 - M.none) / 711);
-    M.pollNone = Math.max(0, M.none + Sim.rng.range(S, -noneSd, noneSd) * .5);
+    M.pollNoneBias = Sim.rng.range(S, -noneSd, noneSd) * .5;
+    M.pollNone = Math.max(0, M.none + M.pollNoneBias);
+    const scale = 100 / Math.max(1, total + M.pollNone);
+    for (const id of ids) S.parties[id].pollSupport *= scale;
+    M.pollNone *= scale;
+  }
+  // 調査の偏りは月ごとに引き直し、真の支持率が動いたら調査の値も同じ偏りで追随する。
+  // 行動のあとに見出しの調査値が古いままにならない
+  function refreshPoll(S) {
+    const M = S.supportModel; if (!M) return;
+    const ids = aliveIds(S); let total = 0;
+    for (const id of ids) { const p = S.parties[id]; p.pollSupport = Math.max(0, p.support + (p.pollBias || 0)); total += p.pollSupport; }
+    M.pollNone = Math.max(0, M.none + (M.pollNoneBias || 0));
     const scale = 100 / Math.max(1, total + M.pollNone);
     for (const id of ids) S.parties[id].pollSupport *= scale;
     M.pollNone *= scale;
   }
   function playerFactors(S) {
     const me = S.parties.player; if (!me) return null;
-    const keys = ["policy", "manifesto", "flagship", "trust", "awareness", "org", "gov", "recent"];
+    const keys = ["policy", "manifesto", "flagship", "trust", "awareness", "org", "gov", "recent", "style", "calib"];
     const avg = Object.fromEntries(keys.map(k => [k, 0]));
     for (const g of S.segments) { const c = components(S, g, me); for (const k of keys) avg[k] += g.w * c[k]; }
     // 評価値1あたりの支持率の動きの目安で、ptに直す
@@ -236,8 +264,8 @@
     addRecent(S, id, opts.segDeltas || S.segments.map(() => delta * .32), undefined, rec);
     if (id !== "player") set(p, "trustVal", clamp(p.trustVal + delta * 2.2, 5, 95));
     set(p, "awareness", clamp(p.awareness + (delta > 0 ? delta * 2.5 : -delta * .5), 5, 97));
-    if (id === "player" && delta > 0) set(S.player, "attention", clamp(S.player.attention + delta * 2, 0, 100));
-    review(S, opts.review ?? .22);
+    if (id === "player") set(S.player, "attention", clamp(S.player.attention + delta * 2, 0, 100));
+    review(S, opts.review ?? .22, { force: !!opts.force });
     return p.support - before;
   }
   // shock で記録した分をそのまま戻す（法案の取り下げ）。認知度や注目が残らない
@@ -249,47 +277,64 @@
     if (rec.trustVal && id !== "player") p.trustVal = clamp(p.trustVal - rec.trustVal, 5, 95);
     if (rec.awareness) p.awareness = clamp(p.awareness - rec.awareness, 5, 97);
     if (rec.attention && id === "player") S.player.attention = clamp(S.player.attention - rec.attention, 0, 100);
-    review(S, .5);
+    review(S, .5, { force: true });
   }
-  // 浮動層の一部が見直す
-  function review(S, rate = REVIEW) {
+  // 浮動層の見直しは1か月で25%ほど（選挙が近い月は38%）まで。
+  // 行動・法案・事件で何度呼ばれても、その月の累計が上限を超えない。
+  // 月末の見直しは、終わった月の残り分だけを行う（opts.month）
+  const reviewCap = S => (S.schedule.wind || S.schedule.lowerElection - S.t <= 2) ? .38 : REVIEW;
+  function review(S, rate = REVIEW, opts = {}) {
     const M = ensure(S), ids = aliveIds(S);
+    if (M.defer > 0) { M.pendingReview = Math.max(M.pendingReview || 0, rate); recompute(S); return 0; }
+    const month = opts.month ?? S.t;
+    if (!M.reviewed || M.reviewed.t !== month) M.reviewed = { t: month, frac: 0 };
+    const cap = reviewCap(S), used = M.reviewed.frac;
+    // force は取り下げの取り消し用。すでに見直した有権者が戻る分なので上限に数えない
+    const eff = opts.force ? rate : Math.min(rate, Math.max(0, (cap - used) / Math.max(.01, 1 - used)));
+    if (eff <= 0) { recompute(S); return 0; }
+    if (!opts.force) M.reviewed.frac = used + (1 - used) * eff;
     S.segments.forEach((g, i) => {
-      const floatPts = g.w * SEG_FLOAT[i] * 100;
+      const shareSum = sum(Object.values(M.floating[i])) || 1; // 固定層との移し替えで浮動層の総量は変わる
       const us = ids.map(id => components(S, g, S.parties[id]).total + (M.floating[i][id] > .02 ? .12 : 0)); // 慣性
       const exps = us.map(u => Math.exp(clamp(u / TEMP, -12, 12)));
       const en = Math.exp(clamp(noneUtility(S) / TEMP, -12, 12));
       const den = en + sum(exps);
-      const next = { none: en / den };
-      ids.forEach((id, j) => { next[id] = exps[j] / den; });
-      for (const k of [...ids, "none"]) M.floating[i][k] = (1 - rate) * (M.floating[i][k] || 0) + rate * (next[k] || 0);
-      void floatPts;
+      const next = { none: en / den * shareSum };
+      ids.forEach((id, j) => { next[id] = exps[j] / den * shareSum; });
+      for (const k of [...ids, "none"]) M.floating[i][k] = (1 - eff) * (M.floating[i][k] || 0) + eff * (next[k] || 0);
     });
     recompute(S);
+    return eff;
+  }
+  // 行動の逓減・くり返し倍率を掛ける前に浮動層が選び直さないよう、見直しを後へ回す
+  function beginDefer(S) { const M = ensure(S); M.defer = (M.defer || 0) + 1; }
+  function endDefer(S) {
+    const M = ensure(S); M.defer = Math.max(0, (M.defer || 0) - 1);
+    if (M.defer === 0 && M.pendingReview > 0) { const r = M.pendingReview; M.pendingReview = 0; review(S, r); }
+    else recompute(S);
   }
   // 固定層の育ちと細り。浮動層で選び続ける人が少しずつ固定層へ移り、
   // 信頼が低い・路線が離れた党では固定層が浮動層へ戻る。
   function fixedDrift(S) {
     const M = ensure(S), ids = aliveIds(S);
     S.segments.forEach((g, i) => {
+      const denom = g.w * SEG_FLOAT[i] * 100 || 1;
       for (const id of ids) {
         const p = S.parties[id];
-        const floatPts = g.w * SEG_FLOAT[i] * 100 * (M.floating[i][id] || 0);
+        const floatPts = denom * (M.floating[i][id] || 0);
         const org = orgReach(S, p, g);
         const baseNear = Sim.supporters.segmentBonus(S, g, id);
-        const gain = floatPts * (.0008 + org * .0035 + baseNear * .012);
+        const gain = Math.min(floatPts, floatPts * (.0008 + org * .0035 + baseNear * .03));
         const trust = p.id === "player" ? S.player.trust : p.trustVal;
         const dist = wDist(p.anchorAxes || p.axes, g.v);
-        let lossRate = .0032 + Math.max(0, 42 - trust) / 4000 + Math.max(0, dist - 62) / 8000 + Math.max(0, -recentOf(p, i)) * .01 + Math.max(0, .04 - baseNear) * .02;
+        let lossRate = .0032 + Math.max(0, 42 - trust) / 4000 + Math.max(0, dist - 62) / 8000 + Math.max(0, -recentOf(p, i)) * .01 + Math.max(0, .02 - baseNear) * .02;
         if (p.organized && Sim.util.ym(S.t).m === 1) lossRate += .0015; // 組織票の高齢化
-        const loss = (M.fixed[i][id] || 0) * lossRate;
-        M.fixed[i][id] = Math.max(0, (M.fixed[i][id] || 0) + gain - loss);
-        // 移った分は浮動層の分布から差し引く／戻す
-        const denom = g.w * SEG_FLOAT[i] * 100 || 1;
-        M.floating[i][id] = clamp((M.floating[i][id] || 0) - (gain - loss) / denom, 0, 1);
+        const loss = Math.min(M.fixed[i][id] || 0, (M.fixed[i][id] || 0) * lossRate);
+        const delta = gain - loss;
+        M.fixed[i][id] = (M.fixed[i][id] || 0) + delta;
+        // 移った分だけ浮動層の総量が減り／増える。再正規化すると有権者が増減するのでしない
+        M.floating[i][id] = Math.max(0, (M.floating[i][id] || 0) - delta / denom);
       }
-      const t = sum([...ids, "none"].map(k => M.floating[i][k] || 0)) || 1;
-      for (const k of [...ids, "none"]) M.floating[i][k] = (M.floating[i][k] || 0) / t;
     });
   }
   function monthly(S) {
@@ -311,13 +356,14 @@
           M.rivalNotes.push({ party: id, trust: dTrust, awareness: dAware });
       }
       p.recentEval = p.recentEval.map(x => x * .82);
-      // 基礎評価はゆっくり消える。移行直後は12か月で消す
-      const decay = M.migratedAt !== null && S.t - M.migratedAt < 12 ? .88 : 1;
-      p.calib = (p.calib || 0) * decay;
+      // 基礎評価は直線的に消える。移行時は12か月、新規開始は36か月で0になる
+      if (M.calibAt === undefined) { M.calibAt = M.migratedAt ?? S.t; M.calibMonths = M.migratedAt != null ? 12 : 36; }
+      const left = clamp(1 - Math.max(0, S.t - M.calibAt) / (M.calibMonths || 36), 0, 1);
+      p.calib = (p.calib0 ?? p.calib ?? 0) * left;
     }
     fixedDrift(S);
-    const electionSoon = S.schedule.wind || (S.schedule.lowerElection - S.t <= 2);
-    review(S, electionSoon ? .38 : REVIEW);
+    // 月末の見直しは、終わった月（t-1）の上限までの残り分
+    review(S, reviewCap(S), { month: S.t - 1 });
     recompute(S, { poll: true });
     // 前月からの流れ
     const deltas = ids.map(id => ({ id, d: S.parties[id].support - (M.prev[id] || 0) })).sort((a, b) => b.d - a.d);
@@ -347,10 +393,24 @@
   }
   function remove(S, id, toId) {
     const M = ensure(S);
-    if (toId && S.parties[toId]) transfer(S, id, toId, .82);
-    S.segments.forEach((g, i) => { delete M.fixed[i][id]; delete M.floating[i][id];
-      const t = sum(Object.values(M.floating[i])) || 1; for (const k of Object.keys(M.floating[i])) M.floating[i][k] /= t; });
-    if (S.parties[id]) { S.parties[id].support = 0; S.parties[id].fixedSupport = 0; S.parties[id].floatSupport = 0; }
+    const to = toId && S.parties[toId] && toId !== id ? toId : null;
+    const ids = aliveIds(S).filter(x => x !== id);
+    S.segments.forEach((g, i) => {
+      const denom = g.w * SEG_FLOAT[i] * 100 || 1;
+      const fixedFrom = M.fixed[i][id] || 0, floatShare = M.floating[i][id] || 0;
+      // 合流では固定層の82%が移る。残りの固定層と浮動層は選び直す（評価値で配る）。
+      // どちらでも有権者の総量は保たれる
+      if (to) M.fixed[i][to] = (M.fixed[i][to] || 0) + fixedFrom * .82;
+      const leavers = (to ? fixedFrom * .18 : fixedFrom) + denom * floatShare;
+      const us = ids.map(x => components(S, g, S.parties[x]).total);
+      const exps = us.map(u => Math.exp(clamp(u / TEMP, -12, 12)));
+      const en = Math.exp(clamp(noneUtility(S) / TEMP, -12, 12));
+      const den = en + sum(exps) || 1;
+      ids.forEach((x, j) => { M.floating[i][x] = (M.floating[i][x] || 0) + leavers / denom * exps[j] / den; });
+      M.floating[i].none = (M.floating[i].none || 0) + leavers / denom * en / den;
+      delete M.fixed[i][id]; delete M.floating[i][id];
+    });
+    if (S.parties[id]) { S.parties[id].support = 0; S.parties[id].fixedSupport = 0; S.parties[id].floatSupport = 0; S.parties[id].pollSupport = 0; }
     recompute(S);
   }
   // 選挙のあと：勝った党は認知度と固定層が少し育つ。支持率そのものは動かさない
@@ -366,5 +426,5 @@
   }
   // 測定・テスト用：得票見込みを直接置く（月末の計算で消える）
   function override(S, id, forecast) { ensure(S); const p = S.parties[id]; p.forecastOverride = forecast; recompute(S); }
-  Sim.supportModel = { playerAwareness, addRecent, recentOf, manifestoWeight, wDist, override, SEG_FIXED, SEG_FLOAT, init, ensure, monthly, review, recompute, shock, unshock, transfer, register, remove, afterElection, components, orgReach };
+  Sim.supportModel = { playerAwareness, addRecent, recentOf, manifestoWeight, wDist, driftOf, override, SEG_FIXED, SEG_FLOAT, REVIEW, reviewCap, init, ensure, monthly, review, beginDefer, endDefer, recompute, refreshPoll, shock, unshock, transfer, register, remove, afterElection, components, orgReach };
 })();

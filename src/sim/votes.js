@@ -66,7 +66,7 @@
         const pv = Sim.cache.get(S, `sysImpact:${bill.systemKey}`, () => Sim.systems.preview(S, bill.systemKey, sys.house));
         const part = sys.house === "upper" ? pv.upper : pv.lower;
         const before = part.partiesBefore?.[r.id] || 0, after = part.partiesAfter?.[r.id] || 0;
-        s += clamp((after - before) / Math.max(12, before), -.5, .5) * .7;
+        s += clamp((after - before) / Math.max(12, before), -.5, .5) * .4;
       }
       if (sys.baseBias && r.base >= .7) s += sys.baseBias;
       if (sys.special && sys.special[r.id]) s += sys.special[r.id];
@@ -82,12 +82,10 @@
       if (gov.outside.includes(r.id)) s += t.VOTE_RULING / 2;
     }
     // S：看板政策の目標に近づけるか
-    for (const f of r.flagship || []) {
-      const c = (bill.changes || []).find(x => x.lever === f.lever);
-      if (!c) continue;
-      const cur = S.levers[c.lever].value, nv = newValue(S, c);
-      s += Math.abs(nv - f.target) < Math.abs(cur - f.target) ? 1 : Math.abs(nv - f.target) > Math.abs(cur - f.target) ? -1 : 0;
-    }
+    { const matched = (r.flagship || []).filter(f => (bill.changes || []).some(x => x.lever === f.lever));
+      for (const f of matched) { const c = bill.changes.find(x => x.lever === f.lever);
+        const cur = S.levers[c.lever].value, nv = newValue(S, c);
+        s += (.3 / matched.length) * (Math.abs(nv - f.target) < Math.abs(cur - f.target) ? 1 : Math.abs(nv - f.target) > Math.abs(cur - f.target) ? -1 : 0); } } // 理想値経由で既に入るため二重に数えない（看板2つでも合計0.3まで）
     // 所管の閣法への他党の判定値に、担当大臣の政策の能力で (policy − 5) × 0.01（26.5）
     const bm = Sim.cabinet.billMinister(S, bill);
     if (bm && r.id !== bm.party) s += (bm.policy - 5) * .01;

@@ -58,7 +58,7 @@
     quotaDownPR: S => { L(S).prSeats = Math.max(0, L(S).prSeats - 10); },
     quotaDown10: S => { L(S).prSeats = Math.max(0, L(S).prSeats - Math.round(quota(S) * .1)); },
     abolishSMD: S => setRatio(S, 1), abolishPR: S => setRatio(S, 0),
-    restoreParallel: S => { setRatio(S, 176 / 465); L(S).linkage = "parallel"; },
+    restoreParallel: S => { Object.assign(L(S), { district: "single", districtUnit: "single", ballot: "single", districtRule: "sntv", listType: "closed", linkage: "parallel", magnitude: 1, magnitudeMin: 3, magnitudeMax: 5, prNationwide: false, threshold: 0, unifiedList: false }); setRatio(S, 176 / 465); },
     restoreRenyo: S => { setRatio(S, 176 / 465); L(S).linkage = "renyo"; },
     restoreHeiyo: S => { setRatio(S, .47); L(S).linkage = "heiyo"; },
     prRatioUp: S => setRatio(S, Math.min(1, L(S).prSeats / quota(S) + .1)),
@@ -120,6 +120,7 @@
     let seq = house ? billSeq(bill) : null;
     if (house && seq != null && seq <= (sys.allocAppliedSeq || 0)) return false; // 後から決めた方式を優先し、先の方式には戻さない
     Sim.cache.touch(S); // 制度が変わったら選挙の見込みを作り直す
+    (S.systemBillLog = S.systemBillLog || {})[key] = S.t;
     const before = lower[key] ? Sim.elections.buildDistricts(S) : null;
     f(S);
     if (before) remapDistricts(S, before);
@@ -143,6 +144,19 @@
     for (const m of S.player.legislators) if (m.house === "lower") { if (m.district) m.district = move(m.district); if (m.districtHome) m.districtHome = move(m.districtHome); }
     const ds = {}; for (const [id, v] of Object.entries(S.districtState || {})) { const n = move(id); if (n && !ds[n]) ds[n] = v; }
     S.districtState = ds;
+    // 補欠選挙の空席も新しい区へ付け替える。対応する区がなければ空席は消す（残り続けないように）
+    if (S.schedule.byeVacancies?.length) {
+      const seen = new Set();
+      S.schedule.byeVacancies = S.schedule.byeVacancies.flatMap(v => {
+        const n = move(v.district);
+        if (!n || seen.has(n)) return [];
+        seen.add(n);
+        const nd = after.find(d => d.id === n);
+        return [{ ...v, district: n, pref: nd?.pref || v.pref, block: nd?.block || v.block }];
+      });
+      S.schedule.nextBye = S.schedule.byeVacancies.length ? Math.min(...S.schedule.byeVacancies.map(v => v.byeAt ?? Infinity)) : null;
+      if (!S.schedule.byeVacancies.length) S.player.byeCandidateId = null;
+    }
     // 比例を全国一区にしたら、ブロックごとの名簿を全国の名簿にまとめる
     const pl = S.player.prList || {};
     if (L(S).prNationwide && Object.keys(pl).some(k => k !== "nation")) {
@@ -185,6 +199,9 @@
       upperAllocImperiali: u.allocation === "imperiali" || u.prSeats === 0,
       quotaDown: q <= 300, quotaDown10: q <= 300 || l.prSeats < q * .1, quotaUp: q >= 600, quotaDownSMD: l.smdSeats < 10, quotaDownPR: l.prSeats < 10,
     };
+    if (key === "upperQuotaDown" && (u.districtSeats + u.prSeats) <= 200) return "すでにその制度か、これ以上動かせない";
+    if (key === "upperFix" && u.fixed) return "すでにその制度か、これ以上動かせない";
+    if (["unified", "quotaPop", "adams"].includes(key) && S.systemBillLog?.[key] != null && S.t - S.systemBillLog[key] < 12) return "同じ制度の見直しは12か月に1回まで";
     if (same[key]) return "すでにその制度か、これ以上動かせない";
     if (S.bills.some(b => b.systemKey === key)) return "同じ法案が審議中";
     return null;

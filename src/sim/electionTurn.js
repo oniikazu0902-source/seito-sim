@@ -15,7 +15,7 @@
     else if (pend === "lower" && !dissolvedNow) kinds.push("lower");
     if (m === 7 && y >= 2028 && (y - 2028) % 3 === 0) kinds.push("upper");
     // 補欠選挙も選挙ターンに入る（28.6）。衆院選と同月なら空席は衆院選で解消するので入れない
-    if (!kinds.includes("lower") && S.schedule.nextBye === S.t && Sim.elections.byeVacancies(S).some(v => (v.byeAt ?? S.t) <= S.t)) kinds.push("bye");
+    if (!kinds.includes("lower") && S.schedule.nextBye === S.t && Sim.elections.pruneByeVacancies(S).some(v => (v.byeAt ?? S.t) <= S.t)) kinds.push("bye");
     return kinds;
   }
   const active = S => !!(S.electionTurn && !S.electionTurn.done);
@@ -71,9 +71,10 @@
     const districts = kind === "bye" ? Sim.elections.forecastBye(S).districts
       : (kind === "upper" ? Sim.elections.forecastUpper(S).res : Sim.elections.forecastLower(S).res).districts;
     // 参院選と補欠選挙が同月なら、補欠選挙の区も情勢調査と選挙戦の行動の対象に入れる
-    if (kind === "upper" && et?.kinds?.includes("bye")) districts.push(...Sim.elections.forecastBye(S).districts);
+    // 見込みの配列はキャッシュと共有されるので、コピーしてから補欠区を足す（呼ぶたび行が増えないように）
+    const allDistricts = kind === "upper" && et?.kinds?.includes("bye") ? [...districts, ...Sim.elections.forecastBye(S).districts] : districts;
     const out = [];
-    for (const d of districts) {
+    for (const d of allDistricts) {
       const n = d.seats || 1;
       for (const me of d.candidates.filter(c => c.party === "player")) {
         const key = me.personId || `${d.id}:${me.name}`;
