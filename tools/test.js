@@ -469,7 +469,10 @@ ok("候補者リストの表示（28.3、26.2）：比例ブロックと鍵マ�
   assert.ok(common.includes("abilityFace") && tabs.includes("abilityFace(m, k)") && sheets.includes("abilityFace(m,"), "議員一覧・候補者表・組閣・人事で色付きの顔を使う");
   assert.ok(!sheets.includes("政策${p.policy}") && !sheets.includes("答弁${p.debate}"), "連立相手・民間人の能力も数字で出さない");
   assert.ok(!tabs.includes("😊") && !tabs.includes("正確な値（1〜10）"), "絵文字と数字の説明は残っていない");
-  assert.ok(tabs.includes("<th>比例ブロック</th>"), "候補者表に比例ブロックの列がある");
+  assert.ok(tabs.includes("<th>候補者</th><th>経歴</th><th>地元</th><th>人気</th><th>比例</th><th>選挙区</th><th>見込み</th>"), "衆院の候補者表は参院選の表と同じ列にする");
+  assert.ok(tabs.includes("重複（${esc(blockName(info.block))}）") && tabs.includes('data-act="openPrPicker"') && tabs.includes('data-act="openDPicker" data-k="lower"'), "衆院だけの比例ブロックと重複立候補は比例の欄の札で出し、選挙区は札の一覧から選ぶ");
+  assert.ok(tabs.includes("当選圏（比例復活）") && tabs.includes("未配置") && tabs.includes("参院選に配置"), "見込みは参院と同じ札で出す");
+  assert.ok(!tabs.includes("<th>名前</th><th>経歴</th><th>地元</th><th>選挙</th>"), "衆院だけの古い列の並びは残っていない");
   assert.ok(tabs.includes('class="lockbtn'), "ロックは鍵マークのボタンで出す");
   assert.ok(!tabs.includes("固定中\""), "文字の固定ボタンは残っていない");
   assert.ok((tabs.match(/lockBtn\(mine,/g) || []).length >= 1, "擁立状況の札にも鍵がある");
@@ -2361,7 +2364,7 @@ ok("ボタンを押しても元のボタンがずれない（23章）：位置�
   // 「外す」は列幅の固定ではなく位置で解決する：行の右端（最終列）に置き、場所確保の部品は使わない
   assert.ok(!tabs.includes("btnSlot") && !css.includes(".btn-slot"), "「外す」の場所確保（btnSlot）は使わない");
   assert.ok(tabs.includes('<td>${prLocked ? "" : `<button class="btn ghost" data-act="prRemove"'), "比例名簿の「外す」は鍵と分けて最終列に置く");
-  assert.ok(tabs.includes('<th>比例ブロック</th><th></th>') && tabs.includes('<td>${c.district && !Sim.campaign.locksOf(c).district ? `<button class="btn ghost" data-act="unplace"'), "候補者表の「外す」は最終列に置く");
+  assert.ok(tabs.includes("<th>見込み</th>") && tabs.includes('data-act="pickDist" data-d="">選挙区から外す</button>'), "候補者表の最終列は見込みで、「外す」は選挙区の一覧の先頭に置く（参院と同じ形）");
   assert.ok(tabs.includes("return add + out.join(\"\")"), "擁立状況では＋候補を立てるを先に置き、「外す」は末尾にする");
   assert.ok(spec.includes("行の右端（表では最終列）に置き"), "仕様書に「外す」の位置の決まりがある");
   assert.ok(sheets.includes('class="talk-ev"') && css.includes(".talk-ev{display:block;min-height:"), "連立交渉の受け入れ見込みの行を確保する");
@@ -2681,7 +2684,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.8.0"'), "バージョン表示はv4.8.0");
+  assert.ok(index.includes('"v4.7.1"'), "バージョン表示はv4.7.1");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2747,7 +2750,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.8.0"'), "バージョン表示はv4.8.0");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.7.1"'), "バージョン表示はv4.7.1");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
