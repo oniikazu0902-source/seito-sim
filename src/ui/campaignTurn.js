@@ -3,7 +3,7 @@
 (() => {
   const { esc, money, V, H, csel } = UI.c;
   const S = () => UI.c.S;
-  const NAME = { lower: "衆院選", upper: "参院選" };
+  const NAME = { lower: "衆院選", upper: "参院選", bye: "補欠選挙" };
   const ACTS = ["leaderTour", "endorse", "fundsAlloc", "prAppeal"];
   const MARK = { ok: ["up", "済"], warn: ["", "注意"], bad: ["down", "要対応"] };
   const TONE = { "優勢": "up", "やや優勢": "up", "接戦": "", "やや劣勢": "down", "劣勢": "down" };
@@ -32,7 +32,7 @@
       return `<div class="sec"><div class="sec-h"><h2>${NAME[k]}の点検</h2><span class="meta">いまの予想 ${r.seats}議席</span></div><table class="ptable prep"><tbody>${rows}</tbody></table></div>`;
     }).join("");
     return `${news ? `<details class="sec turn-news" open><summary>月末の報告（${(V.turnNews || []).length}件）</summary><ul>${news}</ul></details>` : ""}
-      <p class="turn-lead">公示の前に、候補者の配置と比例名簿を確定する。下の選挙対策から選挙協力も持ちかけられる。公示すると、供託金・公認料・広報費の<b>${money(cost)}円</b>を払い、配置は変えられなくなる。</p>
+      <p class="turn-lead">${et.kinds.length === 1 && et.kinds[0] === "bye" ? "公示の前に、補欠選挙の区ごとの自党候補を確定する。" : "公示の前に、候補者の配置と比例名簿を確定する。下の選挙対策から選挙協力も持ちかけられる。"}公示すると、供託金・公認料・広報費の<b>${money(cost)}円</b>を払い、配置は変えられなくなる。</p>
       ${checks}
       <div class="ad-row">${UI.tabs.adPicker(s)}</div>
       <div class="turn-foot"><span>資金 ${money(s.player.funds)}円</span><button class="btn primary" data-act="turnKokuji">公示する（候補を確定する） →</button></div>
@@ -52,7 +52,7 @@
       <td>${p.support}</td>
       <td class="trend"><span class="fx ${p.trend === "追い上げ" ? "up" : p.trend === "失速" ? "down" : ""}">${p.trend} ${arrow[p.trend]}</span>${Math.abs(p.delta) >= .01 ? `<span class="sub">前局面比 ${p.delta > 0 ? "+" : ""}${Math.round(p.delta * 100)}%</span>` : ""}</td></tr>`).join("");
     const dOpts = UI.sheets.campaignDistricts().map(d => [d.id, `${d.id}（${d.label}）`]);
-    const acts = ACTS.map(id => {
+    const acts = ACTS.filter(id => id !== "prAppeal" || et.kinds.includes("lower") || et.kinds.includes("upper")).map(id => {
       const a = Sim.actions.byId(id), why = Sim.actions.lock(s, a, {});
       return `<div class="tact ${why ? "off" : ""}"><div class="tact-h"><b>${esc(a.name)}</b><span>${money(a.cost(s, {}))}円</span></div><p>${esc(a.desc)}</p>
         ${why ? `<p class="note">${esc(why)}</p>` : `${pickers(a, dOpts)}<button class="btn" data-act="turnAct" data-id="${id}">行う</button>`}</div>`;
@@ -72,7 +72,7 @@
   // 行動ごとの選挙区の選択。名前に行動の id を入れて、カードどうしで混ざらないようにする
   function pickers(a, dOpts) {
     if (!/^district/.test(a.needs || "")) return "";
-    const n = a.needs === "districts3" ? 3 : a.needs === "districts2" ? 2 : 1;
+    const n = Math.min(dOpts.length, a.needs === "districts3" ? 3 : a.needs === "districts2" ? 2 : 1);
     // 2つ目以降は、接戦に近い順の次の区を初めから選んでおく
     const withSel = [...Array(n)].map((_, i) => csel(`data-f="in-${a.id}-d${i}" aria-label="${esc(a.name)}の選挙区${i + 1}"`, dOpts, dOpts[i]?.[0]));
     const units = a.id === "fundsAlloc" ? csel(`data-f="in-${a.id}-u" aria-label="金額"`, [[1, "1,000万円"], [2, "2,000万円"], [3, "3,000万円"]], 1) : "";

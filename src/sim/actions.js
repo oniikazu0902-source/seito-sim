@@ -39,6 +39,11 @@
       members: [Math.round(120 * k), Math.round(320 * k)] };
   }
 
+  // 28.6 選挙戦の行動の対象区：今回の選挙で自党候補がいる区だけ（補欠選挙の区を含む）。同じ区は1回だけ
+  const campaignDistrictIds = (S, ids, max) => {
+    const ok = new Set(Sim.electionTurn.pollDistricts(S, true).map(d => d.id));
+    return [...new Set((ids || []).filter(id => ok.has(id)))].slice(0, max);
+  };
   // 6章の行動。cost は万円。ap は行動枠。cat は画面の分類。run は結果の文字列を返さず、S.log に記録する
   const LIST = [
     // 組織
@@ -196,13 +201,13 @@
     { id: "leave", cat: "gov", name: "連立を離脱する", desc: "連立から抜ける。", cost: () => 0,
       avail: S => !juniorPartner(S) ? "連立相手のときだけ" : null, run: S => { Sim.cabinet.leaveCoalition(S, "player"); } },
     // 選挙戦（28.6）
-    { id: "leaderTour", cat: "campaign", name: "党首の遊説", desc: "選んだ3つの選挙区で、自党の候補の得票が+4%。", cost: () => 1000, needs: "districts3",
-      avail: S => Sim.electionTurn.lockAction(S, "leaderTour"), run: (S, a) => { Sim.campaign.boost(S, (a.districts || []).slice(0, 3), 4); } },
-    { id: "endorse", cat: "campaign", name: "応援演説", desc: "人気70以上の議員を2つの選挙区に送る。得票が+2%。", cost: () => 300, needs: "districts2",
+    { id: "leaderTour", cat: "campaign", name: "党首の遊説", desc: "選んだ3つの選挙区で、自党の候補の得票が+4%。補欠選挙の区も選べる。", cost: () => 1000, needs: "districts3",
+      avail: S => Sim.electionTurn.lockAction(S, "leaderTour"), run: (S, a) => { const ids = campaignDistrictIds(S, a.districts, 3); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, ids, 4); } },
+    { id: "endorse", cat: "campaign", name: "応援演説", desc: "人気70以上の議員を2つの選挙区に送る。得票が+2%。補欠選挙の区も選べる。", cost: () => 300, needs: "districts2",
       avail: S => Sim.electionTurn.lockAction(S, "endorse") || (!P(S).legislators.some(m => m.popularity >= 70) ? "人気70以上の議員がいない" : null),
-      run: (S, a) => { Sim.campaign.boost(S, (a.districts || []).slice(0, 2), 2); } },
-    { id: "fundsAlloc", cat: "campaign", name: "資金の重点配分", desc: "選んだ選挙区の得票が1,000万円につき+1%（上限+3%）。", cost: (S, a) => 1000 * (a?.units || 1), needs: "district1",
-      avail: S => Sim.electionTurn.lockAction(S, "fundsAlloc"), run: (S, a) => { if (!a.district) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, [a.district], a.units || 1, 3); } },
+      run: (S, a) => { const ids = campaignDistrictIds(S, a.districts, 2); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, ids, 2); } },
+    { id: "fundsAlloc", cat: "campaign", name: "資金の重点配分", desc: "選んだ選挙区の得票が1,000万円につき+1%（上限+3%）。補欠選挙の区も選べる。", cost: (S, a) => 1000 * (a?.units || 1), needs: "district1",
+      avail: S => Sim.electionTurn.lockAction(S, "fundsAlloc"), run: (S, a) => { const ids = campaignDistrictIds(S, [a.district], 1); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, ids, a.units || 1, 3); } },
     { id: "prAppeal", cat: "campaign", name: "政策を訴える（選挙戦）", desc: "比例の得票が全ブロックで+2%。選挙ごとに1回。", cost: () => 10000,
       avail: S => Sim.electionTurn.lockAction(S, "prAppeal") || ((P(S).campaignBoost?.pr || 0) > 0 ? "この選挙ではもう行った" : null), run: S => { Sim.campaign.boost(S, ["pr"], 2); } },
   ];

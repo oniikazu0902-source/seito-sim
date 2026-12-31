@@ -213,7 +213,7 @@
   // 23.13 次の国政選挙（選挙ターン中は、その選挙）
   function nextHouse(s) {
     const et = s.electionTurn;
-    if (et && !et.done) return et.kinds.includes("lower") ? "lower" : "upper";
+    if (et && !et.done) return et.kinds.includes("lower") ? "lower" : et.kinds.includes("upper") ? "upper" : "bye";
     if (s.schedule.pendingElection === "lower") return "lower";
     const n = Sim.schedule.upcoming(s, 60).find(e => e.kind === "lower" || e.kind === "upper");
     return n ? n.kind : "lower";
@@ -223,7 +223,7 @@
   const lockBtn = (c, kind, value, label) => { if (!c) return ""; const on = !!Sim.campaign.locksOf(c)[kind]; const what = `${c.name}の${label}`; return `<button class="lockbtn ${on ? "on" : ""}" data-act="lockToggle" data-id="${c.id}" data-k="${kind}" data-v="${esc(value || "")}" aria-pressed="${on}" aria-label="${esc(what)}を${on ? "固定中。押すと外れる" : "固定する"}" title="${esc(what)}を${on ? "固定中（押すと外れる）" : "固定する"}">${lockIcon(on)}</button>`; };
   const blockName = b => b === "nation" ? "全国" : Data.blocks[b]?.[0] || "";
   // 選挙タブで見せる院。選んでいなければ、次の国政選挙の院
-  const campHouse = s => lowerOnly(s) ? "lower" : (V.campHouse || nextHouse(s));
+  const campHouse = s => lowerOnly(s) ? "lower" : (s.electionTurn && !s.electionTurn.done && s.electionTurn.kinds.length === 1 && s.electionTurn.kinds[0] === "bye" ? "bye" : (V.campHouse || nextHouse(s)));
   // 23.13 選挙対策
   // 23.13 選挙タブ：「衆院選」「参院選」「補欠選挙」を切り替える。衆院選と参院選では「配置」と「擁立状況」も切り替える
   function campaign() {

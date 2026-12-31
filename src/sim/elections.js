@@ -896,23 +896,37 @@
     return out;
   }
   const byePlan = S => byePlans(S)[0] || null;
+  // 補欠選挙の1区分の計算。見込み（noise なし）と本番で同じ候補の並びを使う
+  function byeDistrict(S, plan, noise) {
+    const { district: d, incumbent, candidate } = plan;
+    // 12.4 補欠選挙でも野党が候補を一本化することがある（1区だけなので降りる区数の上限は付けない）
+    const govCand = (S.governorCandidates || []).find(c => c.house === "lower" && c.pref === d.pref && S.parties[c.party]?.alive); // 22.9
+    const running = { [d.id]: new Set(Sim.state.rivals(S).filter(id => S.parties[id].lower > 0 || id === incumbent || id === govCand?.party)) };
+    const playerRaw = candidate ? { [d.id]: strength(S, S.parties.player, d) * Sim.campaign.quality(S, candidate, d) } : {};
+    const unify = oppositionUnification(S, [d], running, playerRaw, { capRatio: 1 });
+    const cands = [...running[d.id]].filter(id => !(unify[d.id] || []).some(x => x.party === id)).map(id => {
+      const uni = unifyPartners(unify, d.id, id);
+      const govHere = govCand?.party === id ? govCand : null;
+      return { party: id, name: govHere?.name || fakeName(`${d.id}:${id}:bye:${S.t}`), quality: govHere ? govHere.quality : 1, governor: !!govHere, partners: uni.map(x => x.party), partnerRate: uni.length ? Math.max(...uni.map(x => x.rate)) : undefined, unifiedWith: uni.map(x => x.party) };
+    });
+    // 28.6 選挙戦の行動の上乗せは bonus に入る（応援演説・党首の遊説・資金の重点配分）
+    if (candidate) cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d), bonus: Sim.campaign.bonus(S, d.id) }); // 4.8 基盤の動員力も bonus に含まれる（選挙区で最大+8%）
+    return runDistrict(S, d, cands, { noise, ballot: S.lowerSystem.ballot }); // 補欠選挙は衆院の選挙区なので、1人区の投票方法が効く
+  }
+  // 補欠選挙の見込み。期日の来た空席があればその分、なければ空席すべて
+  function forecastBye(S) {
+    const all = byePlans(S), due = all.filter(pl => (pl.byeAt ?? S.t) <= S.t);
+    const plans = due.length ? due : all;
+    const districts = plans.map(pl => byeDistrict(S, { ...pl, district: { ...pl.district } }, false));
+    return { plans, districts, seats: districts.filter(d => d.candidates.some(c => c.party === "player" && c.won)).length };
+  }
   function byeElection(S) {
     const plans = byePlans(S).filter(pl => (pl.byeAt ?? S.t) <= S.t); if (!plans.length) return null; // 期日の来た空席すべて
     const results = [], districtResults = [];
-    for (const { district: d, incumbent, candidate } of plans) {
-      // 12.4 補欠選挙でも野党が候補を一本化することがある（1区だけなので降りる区数の上限は付けない）
-      const govCand = (S.governorCandidates || []).find(c => c.house === "lower" && c.pref === d.pref && S.parties[c.party]?.alive); // 22.9
-      const running = { [d.id]: new Set(Sim.state.rivals(S).filter(id => S.parties[id].lower > 0 || id === incumbent || id === govCand?.party)) };
-      const playerRaw = candidate ? { [d.id]: strength(S, S.parties.player, d) * Sim.campaign.quality(S, candidate, d) } : {};
-      const unify = oppositionUnification(S, [d], running, playerRaw, { capRatio: 1 });
-      const cands = [...running[d.id]].filter(id => !(unify[d.id] || []).some(x => x.party === id)).map(id => {
-        const uni = unifyPartners(unify, d.id, id);
-        const govHere = govCand?.party === id ? govCand : null;
-        return { party: id, name: govHere?.name || fakeName(`${d.id}:${id}:bye:${S.t}`), quality: govHere ? govHere.quality : 1, governor: !!govHere, partners: uni.map(x => x.party), partnerRate: uni.length ? Math.max(...uni.map(x => x.rate)) : undefined, unifiedWith: uni.map(x => x.party) };
-      });
-      if (candidate) cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d), bonus: Sim.campaign.bonus(S, d.id) }); // 4.8 基盤の動員力は bonus に含まれる（選挙区で最大+8%）
-      if (candidate) Sim.partyFinance.spend(S, Data.TUNING.DEPOSIT_SMD + Data.TUNING.KOUNIN, "election");
-      const r = runDistrict(S, d, cands, { noise: true, ballot: S.lowerSystem.ballot }); // 補欠選挙は衆院の選挙区なので、1人区の投票方法が効く
+    for (const plan of plans) {
+      const { district: d, incumbent, candidate } = plan;
+      if (candidate && !S.electionTurn?.paid?.bye) Sim.partyFinance.spend(S, Data.TUNING.DEPOSIT_SMD + Data.TUNING.KOUNIN, "election"); // 公示で払った分は二重に払わない
+      const r = byeDistrict(S, plan, true);
       if (candidate) { const me = r.candidates.find(c => c.party === "player"); if (me && me.votes >= r.valid / 10) Sim.partyFinance.earn(S, Data.TUNING.DEPOSIT_SMD, "refund"); }
       const winner = r.candidates[0], won = winner.party === "player";
       // 空席の分は辞職のときに引いてあるので、勝った党に1議席足すだけ
@@ -932,7 +946,7 @@
     const done = new Set(plans.map(pl => pl.district.id));
     S.schedule.byeVacancies = byeVacancies(S).filter(v => !done.has(v.district));
     S.schedule.nextBye = S.schedule.byeVacancies.length ? Math.min(...S.schedule.byeVacancies.map(v => v.byeAt ?? nextByeAt(S))) : null;
-    for (const id of done) if (S.player.byeCandidates) delete S.player.byeCandidates[id];
+    for (const id of done) { if (S.player.byeCandidates) delete S.player.byeCandidates[id]; if (S.player.campaignBoost) delete S.player.campaignBoost[id]; } // 選挙戦の上乗せは次の選挙へ持ち越さない
     if (!S.schedule.byeVacancies.length) S.player.byeCandidateId = null;
     Sim.people.syncCount(S);
     const wins = results.filter(r => r.won).length;
@@ -980,5 +994,5 @@
   }
   function forecastUpper(S) { return Sim.cache.get(S, "forecastUpper", () => { const res = computeUpper(S, { dry: true }); return { seats: res.parties.player.smd + res.parties.player.pr, res }; }); }
 
-  Sim.elections = { bigTwo, buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, byePlan, byePlans, byeVacancies, resignDistrict, resignationsMonthly, initDistricts, forecastLower, forecastUpper, allocate, record, trimElectionLog, fakeName, strength, regional, lowerOpponentRaws, upperOpponentRaws, oppositionUnification };
+  Sim.elections = { bigTwo, buildDistricts, computeLower, lowerElection, computeUpper, upperElection, upperCohort, upperDistricts, byeElection, byePlan, byePlans, forecastBye, byeVacancies, resignDistrict, resignationsMonthly, initDistricts, forecastLower, forecastUpper, allocate, record, trimElectionLog, fakeName, strength, regional, lowerOpponentRaws, upperOpponentRaws, oppositionUnification };
 })();

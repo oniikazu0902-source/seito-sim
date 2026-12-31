@@ -322,6 +322,42 @@ ok("補欠選挙は空席すべてで行う（12.1）", () => {
   assert.strictEqual(Sim.elections.byeVacancies(S).length, 0, "空席は解消する");
   for (const r of rec.results) if (r.won) assert.ok(S.player.legislators.some(m=>m.district===r.district));
 });
+ok("補欠選挙でも選挙戦の行動ができる（28.6、28.9）", () => {
+  const S = Sim.state.newGame("center", { seed: 11 });
+  const v1 = Sim.elections.resignDistrict(S), v2 = Sim.elections.resignDistrict(S);
+  assert.ok(v1 && v2);
+  S.player.legislators[0].popularity = 80; // 応援演説に人気70以上の議員が要る
+  S.player.funds = 100000;
+  S.t = S.schedule.nextBye - 1;
+  assert.strictEqual(Sim.month.end(S, { interactive: true }), false, "補欠選挙だけでも選挙ターンに入る");
+  assert.deepStrictEqual([...S.electionTurn.kinds], ["bye"]);
+  const ready = Sim.campaign.readiness(S, "bye");
+  assert.ok(ready.items.some(x => x.text.includes("補欠選挙の自党候補")), "公示の点検に補欠選挙の費用が出る");
+  Sim.electionTurn.kokuji(S);
+  assert.strictEqual(S.electionTurn.paid.bye, true, "公示で供託金・公認料を払う");
+  const polls = Sim.electionTurn.pollDistricts(S, true);
+  assert.deepStrictEqual([...polls.map(p => p.id)].sort(), [v1.district, v2.district].sort(), "情勢調査は補欠選挙の区だけ");
+  const votesOf = id => Sim.elections.forecastBye(S).districts.find(d => d.id === id).candidates.find(c => c.party === "player").votes;
+  const before = votesOf(v1.district), cp0 = S.electionTurn.cp, funds0 = S.player.funds;
+  const r = Sim.actions.execute(S, "endorse", { districts: [v1.district, v1.district] });
+  assert.ok(r.ok, "応援演説を補欠選挙の区に使える");
+  assert.strictEqual(S.electionTurn.cp, cp0 - 1, "選挙戦の点を1点使う");
+  assert.strictEqual(funds0 - S.player.funds, 300, "費用は衆参の選挙戦と同じ300万円");
+  assert.ok(S.player.campaignBoost[v1.district] > 0 && S.player.campaignBoost[v1.district] < 3, "同じ区を重ねても上乗せは1回分");
+  assert.ok(votesOf(v1.district) > before, "効きがその区の得票見込みに入る");
+  assert.ok(Sim.actions.lock(S, Sim.actions.byId("prAppeal"), {}), "補欠選挙だけでは政策を訴えるは使えない");
+  assert.ok(Sim.actions.execute(S, "leaderTour", { districts: [v2.district] }).ok, "党首の遊説も補欠選挙の区に使える");
+  assert.ok(Sim.actions.execute(S, "fundsAlloc", { district: v2.district, units: 2 }).ok, "資金の重点配分も補欠選挙の区に使える");
+  S.electionTurn.phase = 4;
+  assert.strictEqual(Sim.electionTurn.finish(S), true);
+  assert.ok(S.electionLog.some(e => e.kind === "bye"), "補欠選挙が行われる");
+  assert.ok(!S.player.campaignBoost[v1.district] && !S.player.campaignBoost[v2.district], "上乗せは次の選挙へ持ち越さない");
+  // 衆院選と同月なら補欠選挙は選挙ターンに入れない（空席は衆院選で解消する）
+  const S2 = Sim.state.newGame("center", { seed: 12 });
+  Sim.elections.resignDistrict(S2);
+  S2.t = S2.schedule.nextBye; S2.schedule.lowerElection = S2.t;
+  assert.ok(!Sim.electionTurn.due(S2).includes("bye"), "衆院選と同月の補欠選挙は入れない");
+});
 ok("候補者のロック（28.3）：比例と選挙区をそれぞれ固定できる", () => {
   const S = Sim.state.newGame("minsha", { seed: 6 });
   const c = S.player.candidateList[0];
@@ -2560,7 +2596,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.0.0"'), "バージョン表示はv4.0.0");
+  assert.ok(index.includes('"v4.1.0"'), "バージョン表示はv4.1.0");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2626,7 +2662,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.0.0"'), "バージョン表示はv4.0.0");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.1.0"'), "バージョン表示はv4.1.0");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];

@@ -49,7 +49,15 @@
   }
   function campaignDistricts() {
     const s = S(), kind = Sim.electionTurn.mainKind(s);
-    if (kind === "upper") return Object.entries(Sim.campaign.upperPlacement(s)).map(([id, l]) => ({ id, label: l.map(c => c.name).join("・") }));
+    // 補欠選挙の区は情勢調査と同じ並びで出す（参院選と同月なら参院の区に足す）
+    const byeOpts = () => Sim.electionTurn.pollDistricts(s, true).filter(p => Sim.elections.forecastBye(s).districts.some(d => d.id === p.id))
+      .map(p => ({ id: p.id, label: `補欠選挙・${p.name}・${p.status}`, r: p.ratio }));
+    if (kind === "bye") return byeOpts();
+    if (kind === "upper") {
+      const out = Object.entries(Sim.campaign.upperPlacement(s)).map(([id, l]) => ({ id, label: l.map(c => c.name).join("・") }));
+      if (s.electionTurn?.kinds?.includes("bye")) for (const o of byeOpts()) if (!out.some(x => x.id === o.id)) out.push(o);
+      return out;
+    }
     const fc = UI.c.forecast();
     return fc.res.districts.filter(d => d.candidates.some(c => c.party === "player")).map(d => { const me = d.candidates.find(c => c.party === "player"); return { id: d.id, label: me.won ? "優勢" : me.ratio > .85 ? "接戦" : "劣勢", r: me.ratio }; }).sort((a, b) => Math.abs(1 - a.r) - Math.abs(1 - b.r));
   }

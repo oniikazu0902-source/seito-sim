@@ -240,7 +240,9 @@
   function electionCost(S, kind) {
     const T = Data.TUNING;
     let smd = 0, pr = 0, dual = 0;
-    if (kind === "lower") {
+    if (kind === "bye") {
+      smd = Sim.elections.forecastBye(S).plans.filter(pl => pl.candidate).length;
+    } else if (kind === "lower") {
       const districts = Sim.elections.buildDistricts(S);
       const placement = lowerPlacement(S, districts);
       smd = sum(Object.values(placement).map(x => x.length));
@@ -263,7 +265,7 @@
       if (U.prSeats > 0 && U.system !== "appointed") pr = new Set(upperPrList(S).map(c => c.id)).size;
     }
     // 衆参同日の選挙では、広報費は衆院の側で1回だけ払う
-    const ad = kind === "upper" && S.electionTurn?.kinds?.includes("lower") ? 0 : adBudget(S);
+    const ad = (kind === "upper" && S.electionTurn?.kinds?.includes("lower")) || (kind === "bye" && (S.electionTurn?.kinds?.includes("lower") || S.electionTurn?.kinds?.includes("upper"))) ? 0 : adBudget(S);
     const deposits = smd * (T.DEPOSIT_SMD + T.KOUNIN) + pr * T.DEPOSIT_PR + dual * (T.DEPOSIT_PR / 2);
     return { cost: deposits + ad, deposits, ad, smd, pr, dual };
   }
@@ -708,7 +710,13 @@
     const items = [], add = (level, text, fix = null) => items.push({ level, text, fix });
     const free = P(S).candidateList.filter(c => !c.district && !c.upperDistrict && !c.upperPr);
     let seats = 0;
-    if (kind === "lower") {
+    if (kind === "bye") {
+      const fc = Sim.elections.forecastBye(S);
+      seats = fc.seats;
+      const withCand = fc.plans.filter(pl => pl.candidate).length;
+      add(withCand ? "ok" : "bad", withCand ? `${fc.plans.length}区のうち${withCand}区に自党候補を立てている（予想 ${seats}議席）` : "補欠選挙の区に自党候補を立てていない", withCand ? null : "campaign");
+      if (withCand < fc.plans.length) add("warn", `自党候補のいない補欠選挙の区が${fc.plans.length - withCand}区ある`, "campaign");
+    } else if (kind === "lower") {
       const fc = Sim.elections.forecastLower(S), res = fc.res;
       seats = res.parties.player.smd + res.parties.player.pr;
       const placed = sum(Object.values(lowerPlacement(S, res.districts)).map(x => x.length));
@@ -736,7 +744,7 @@
     }
     const ec = electionCost(S, kind), cost = ec.cost, funds = P(S).funds;
     const yen = n => Sim.util.money(n) + "円"; // 23章 1億円以上は億で出す
-    const breakdown = kind === "lower" ? `選挙区${ec.smd}人・比例単独${ec.pr}人・重複${ec.dual}人の供託金と公認料に広報費を足した額` : `選挙区${ec.smd}人・比例${ec.pr}人の供託金と公認料に広報費を足した額`;
+    const breakdown = kind === "bye" ? `補欠選挙の自党候補${ec.smd}人の供託金と公認料に広報費を足した額` : kind === "lower" ? `選挙区${ec.smd}人・比例単独${ec.pr}人・重複${ec.dual}人の供託金と公認料に広報費を足した額` : `選挙区${ec.smd}人・比例${ec.pr}人の供託金と公認料に広報費を足した額`;
     add(funds >= cost ? "ok" : "bad", funds >= cost ? `選挙費用の見込みは${yen(cost)}（${breakdown}）。資金${yen(funds)}で足りる` : `選挙費用の見込みは${yen(cost)}（${breakdown}）。資金${yen(Math.max(0, funds))}では足りず、足りない分は借入になる`);
     if (S.ap > 0) add("warn", `行動枠が${S.ap}つ残っている。選挙戦の行動（党首の全国遊説など）に使える`, "desk");
     return { kind, seats, cost, items };
@@ -745,7 +753,7 @@
   function boost(S, ids, pct, capPct = 99) {
     const b = P(S).campaignBoost = P(S).campaignBoost || {};
     const ec = Sim.people.officer(S, "ec"); const k = ec ? 1 + (Sim.people.ability(ec, "campaign") - 5) * .05 : 1;
-    for (const id of ids) b[id] = Math.min(capPct, (b[id] || 0) + pct * k);
+    for (const id of [...new Set(ids)]) b[id] = Math.min(capPct, (b[id] || 0) + pct * k); // 同じ区を重ねて選んでも上乗せは1回分
   }
   Sim.campaign = { pactDistricts, suggestPact, incumbentPact, jointDistricts, suggestJoint, incumbentJoint, makeJoint, blockOfDistrict, isUpperPrIncumbent, isUpperDistrictIncumbent, locksOf, canPlaceDistrict, canPlaceUpperDistrict, canPlaceUpper, upperDistrictHome, lowerDistrictHome, isLowerIncumbentIn, canPr, canUpperPr, setLock, readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, isAutoPr, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prParamBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap, isUpperPrSeat, isUpperDistrictSeat };
 })();

@@ -74,7 +74,7 @@
     { id: "people", spec: "26.3, 26.6", run: S => Sim.people.monthly(S) },
     { id: "ap", spec: "3章, 28.6", run: S => {
       const n = ym(S.t + 1);
-      const next = S.schedule.pendingElection ? "lower" : S.t + 1 >= S.schedule.lowerElection ? "lower" : (n.m === 7 && n.y >= 2028 && (n.y - 2028) % 3 === 0) ? "upper" : null;
+      const next = S.schedule.pendingElection ? "lower" : S.t + 1 >= S.schedule.lowerElection ? "lower" : (n.m === 7 && n.y >= 2028 && (n.y - 2028) % 3 === 0) ? "upper" : S.schedule.nextBye === S.t + 1 ? "bye" : null;
       S.schedule.campaignFor = next;
       S.ap = S.government.pm === "player" || Sim.schedule.nextUnified(S) - S.t <= 2 ? 3 : 2; // 統一地方選の前（2か月前と前月）は行動3回
     } },

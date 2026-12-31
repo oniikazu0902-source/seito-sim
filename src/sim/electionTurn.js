@@ -14,12 +14,14 @@
     if (S.t >= S.schedule.lowerElection) kinds.push("lower");
     else if (pend === "lower" && !dissolvedNow) kinds.push("lower");
     if (m === 7 && y >= 2028 && (y - 2028) % 3 === 0) kinds.push("upper");
+    // 補欠選挙も選挙ターンに入る（28.6）。衆院選と同月なら空席は衆院選で解消するので入れない
+    if (!kinds.includes("lower") && S.schedule.nextBye === S.t && Sim.elections.byeVacancies(S).some(v => (v.byeAt ?? S.t) <= S.t)) kinds.push("bye");
     return kinds;
   }
   const active = S => !!(S.electionTurn && !S.electionTurn.done);
   const inRound = S => active(S) && S.electionTurn.phase >= 1 && S.electionTurn.phase <= 3;
   // 主に扱う選挙（衆参同日なら衆院の選挙区で行動する）
-  const mainKind = S => S.electionTurn ? (S.electionTurn.kinds.includes("lower") ? "lower" : "upper") : S.schedule.campaignFor;
+  const mainKind = S => S.electionTurn ? (S.electionTurn.kinds.includes("lower") ? "lower" : S.electionTurn.kinds.includes("upper") ? "upper" : "bye") : S.schedule.campaignFor;
 
   function open(S, stepIdx, kinds) {
     S.electionTurn = { kinds, stepIdx, phase: 0, cp: 0, used: {}, noise: {}, paid: {}, done: false, shifts: [], prevPoll: {}, pollSnapshot: {} };
@@ -66,9 +68,12 @@
   // 情勢調査：自党の候補がいる選挙区。raw なら誤差を入れない
   function pollDistricts(S, raw = false) {
     const kind = mainKind(S), et = S.electionTurn;
-    const res = kind === "upper" ? Sim.elections.forecastUpper(S).res : Sim.elections.forecastLower(S).res;
+    const districts = kind === "bye" ? Sim.elections.forecastBye(S).districts
+      : (kind === "upper" ? Sim.elections.forecastUpper(S).res : Sim.elections.forecastLower(S).res).districts;
+    // 参院選と補欠選挙が同月なら、補欠選挙の区も情勢調査と選挙戦の行動の対象に入れる
+    if (kind === "upper" && et?.kinds?.includes("bye")) districts.push(...Sim.elections.forecastBye(S).districts);
     const out = [];
-    for (const d of res.districts) {
+    for (const d of districts) {
       const n = d.seats || 1;
       for (const me of d.candidates.filter(c => c.party === "player")) {
         const key = me.personId || `${d.id}:${me.name}`;
@@ -97,7 +102,9 @@
   // 予想議席の幅（終盤ほど狭い）
   function seatRange(S) {
     const kind = mainKind(S), et = S.electionTurn;
-    const seats = kind === "upper" ? Sim.elections.forecastUpper(S).seats : (() => { const f = Sim.elections.forecastLower(S); return f.smd + f.pr; })();
+    const seats = kind === "bye" ? Sim.elections.forecastBye(S).seats
+      : kind === "upper" ? Sim.elections.forecastUpper(S).seats + (et?.kinds?.includes("bye") ? Sim.elections.forecastBye(S).seats : 0)
+      : (() => { const f = Sim.elections.forecastLower(S); return f.smd + f.pr; })();
     const w = [.3, .25, .17, .1, .1][et ? et.phase : 0];
     return { lo: Math.max(0, Math.floor(seats * (1 - w))), hi: Math.ceil(seats * (1 + w)), mid: seats };
   }
@@ -109,6 +116,7 @@
     if (et.cp < 1) return "この局面の選挙戦の点を使い切った";
     if (ONCE_PER_ROUND.includes(id) && et.used[`${id}:${et.phase}`]) return "この局面ではもう行った";
     if (["leaderTour", "endorse", "fundsAlloc"].includes(id) && !pollDistricts(S, true).length) return "自党の候補がいる選挙区がない";
+    if (id === "prAppeal" && !et.kinds.includes("lower") && !et.kinds.includes("upper")) return "補欠選挙では比例がないので使えない";
     return null;
   }
   function useAction(S, id) { const et = S.electionTurn; et.cp--; et.used[`${id}:${et.phase}`] = true; }
