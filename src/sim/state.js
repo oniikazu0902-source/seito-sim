@@ -160,7 +160,7 @@
     13: st => { st.committees = Sim.committees.initial(); Sim.committees.ensure(st, { force: true, forceChairs: true, quiet: true });
       for (const b of st.bills || []) if (b.stage === "committee" || b.stage === "second") Sim.committees.refer(st, b, b.stage === "second" ? (b.firstHouse === "upper" ? "lower" : "upper") : (b.firstHouse || "lower"));
       st.version = 14; return st; },
-    // 公約と支持層の反応：全党に公約・拠り所・基盤、年代×党の最近の評価へ移す
+    // 公約と年代・基盤の反応：全党に公約・拠り所・基盤、年代×党の最近の評価へ移す
     12: st => {
       for (const p of Object.values(st.parties)) {
         // すでに持っている公約・拠り所・基盤・年代×党の最近の評価は作り直さない。

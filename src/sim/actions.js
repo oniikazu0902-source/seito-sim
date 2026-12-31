@@ -149,7 +149,7 @@
         for (const b of Sim.supporters.held(S)) Sim.supporters.gain(S, b.id, 3);
         Sim.supportModel.addRecent(S, "player", S.segments.map(() => .016 * rf));
         Sim.supportModel.shock(S, "player", R(S, .01, .04)); P(S).members += Math.round(R(S, 30, 90)); } },
-    { id: "reviseManifesto", cat: "voice", name: "公約を修正する", desc: "党大会で公約の5軸を自分で調整する。画面には今の党の位置と支持層の位置が出る。大きく変えるほど信頼が下がる。12か月に1回。", cost: () => 500, screen: "manifesto",
+    { id: "reviseManifesto", cat: "voice", name: "公約を修正する", desc: "党大会で公約の5軸を自分で調整する。画面には今の党の位置と自党に近い年代の位置が出る。大きく変えるほど信頼が下がる。12か月に1回。", cost: () => 500, screen: "manifesto",
       avail: S => P(S).manifestoAt != null && S.t - P(S).manifestoAt < 12 ? "12か月に1回まで" : null,
       run: (S, a) => { if (!Array.isArray(a.axes) || a.axes.length !== 5) { S.log.push({ type: "fail", reason: "公約の位置を決めていない" }); return; }
         const next = a.axes.map(x => clamp(+x || 0, 0, 100));
@@ -169,9 +169,9 @@
         Sim.supportModel.review(S, .25);
         Sim.cabinet.markCause(S, "公約の修正");
         S.log.push({ type: "manifestoRevised", drift: Sim.review.drift(S), trustLoss }); } },
-    { id: "policy", cat: "voice", name: "看板政策を発表", desc: "政策と向きを選んで打ち出す。支持層の反応は、選んだ政策と各年代の位置の距離で決まる。", cost: () => 300, needs: "leverDir",
+    { id: "policy", cat: "voice", name: "看板政策を発表", desc: "政策と向きを選んで打ち出す。年代と基盤の反応は、選んだ政策との距離で決まる。", cost: () => 300, needs: "leverDir",
       run: (S, a) => { const lever = a.lever || me(S).flagship[0]?.lever; if (!lever || !Data.levers[lever]) return; const dir = a.dir === -1 ? -1 : 1;
-        // 支持層：年代と基盤の位置ベクトルが、上げる向きと下げる向きのどちらに近いかで動く（4.8）
+        // 年代と基盤の反応：年代と基盤の位置ベクトルが、上げる向きと下げる向きのどちらに近いかで動く（4.8）
         const pv = policyPreview(S, lever, dir, a.target);
         const flog = P(S).flagshipLog = P(S).flagshipLog || {};
         const repeat = flog[lever] != null && S.t - flog[lever] < 6; // 同じ看板政策の再発表は6か月空ける（間隔内は反応を得られない）
@@ -285,7 +285,7 @@
     reportMeeting: [["議員の地元の県の地盤", "+0.8〜4（議席数による）"], ["信頼", "+1.3〜3.5（議席数による）"], ["党員", "+42〜512人（議席数による）"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"], ["注目", "+2"]],
     zadankai: [["信頼", "+2〜4"], ["持つ基盤", "+3前後（路線との近さによる）"], ["年代への届き方", "+0.7（毎月0.9倍に細る）"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"], ["党員", "+30〜90人"], ["注目", "+1"]],
     reviseManifesto: [["公約", "書き換える（重みは変えた幅による）"],["公約のぶれ", "±（新しい公約と今の路線の距離による）"],["信頼", "−（変えた幅による、最大8）"]],
-    policy: [["支持層", "±（選んだ政策との距離による）"], ["基盤", "±（選んだ政策との距離による）"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"], ["選んだ政策の注目度", "+0.10"]],
+    policy: [["年代の最近の評価", "±（選んだ政策との距離による）"], ["基盤", "±（選んだ政策との距離による）"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"], ["選んだ政策の注目度", "+0.10"]],
     appeal: [["選んだ政策の注目度", "+0.15"], ["注目", "+6"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"],],
     ad: [["注目", "+10（5,000万円）〜+24（3億円）"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"],],
     quickDeposit: [["信頼", "+3"], ["候補者", "+1人"]],

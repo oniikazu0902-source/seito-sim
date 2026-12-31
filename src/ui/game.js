@@ -133,20 +133,20 @@
     if (o.type === "debt") return `<div class="decide urgent"><b>資金不足</b><p>${t}</p>${btns("支部を減らす", "候補者を減らす")}</div>`;
     return embedded ? `<div class="decide-embed"><b>申し入れ（この法案について）</b><p>${t}</p>${btns()}</div>` : `<div class="decide"><b>申し入れ</b><p>${t}</p>${btns()}</div>`;
   }
-  // 採決：公約に背くかどうかと、支持層の反応だけを出す（賛成・反対の場合分けはしない）
+  // 採決：公約に背くかどうかと、年代の反応だけを出す（賛成・反対の場合分けはしない）
   function voteHTML(b, offers = []) {
     const s = S(), house = b.stage === "second" ? (b.firstHouse === "upper" ? "lower" : "upper") : b.firstHouse || "lower";
     const man = Sim.votes.policyEval(s, { axes: s.player.manifesto, flagship: [] }, b);
     const pledge = man < -.3 ? `<b class="warn">公約に反する法案。賛成すると公約違反になる</b>` : man > .5 ? `<b class="up">公約に沿う法案。反対すると公約に背く</b>` : "公約とは関係が薄い";
-    // 支持層：自党に近い年代ほど重く数える（10.3 の年代ごとの近さ）
+    // 年代の反応：自党に近い年代ほど重く数える（10.3 の年代ごとの近さ）
     const me = s.parties.player.axes;
     let w = 0, v = 0;
     for (const g of s.segments) { const k = g.w * g.turnout * Math.max(0, 1 - Sim.util.vecDist(me, g.v) / 130); w += k; v += k * Sim.votes.policyEval(s, { axes: g.v, flagship: [] }, b); }
     const c = w ? v / w : 0;
-    const segSplit = s.segments.map(g => { const x = Sim.votes.policyEval(s, { axes: g.v, flagship: [] }, b); return `${g.name}${x > .2 ? "賛成が多い" : x < -.2 ? "反対が多い" : "割れている"}`; }).join("、");
-    const base = (c > .2 ? `<b class="up">支持層は賛成が多い</b>` : c < -.2 ? `<b class="warn">支持層は反対が多い</b>` : "支持層の意見は割れている") + `（${segSplit}）`;
+    const segSplit = enumChips(s.segments.map(g => { const x = Sim.votes.policyEval(s, { axes: g.v, flagship: [] }, b); return `${g.name} ${x > .2 ? "賛成が多い" : x < -.2 ? "反対が多い" : "割れている"}`; }));
+    const base = (c > .2 ? `<b class="up">自党に近い年代は賛成が多い</b>` : c < -.2 ? `<b class="warn">自党に近い年代は反対が多い</b>` : "自党に近い年代の意見は割れている") + segSplit;
     return `<div class="decide"><b>採決（${house === "upper" ? "参院" : "衆院"}・${Sim.util.dateText(b.voteAt)}）</b><p>「${esc(b.name)}」（${esc(UI.text.ps(s, b.sponsor))}提出）</p>
-     <dl class="vote-kv"><div><dt>見込み</dt><dd>${(() => { const ty = Sim.votes.tally(s, { ...b, playerVote: "yes" }, house, { dry: true }), tn = Sim.votes.tally(s, { ...b, playerVote: "no" }, house, { dry: true }); return ty.passed === tn.passed ? `自党の票に関係なく${ty.passed ? "可決" : "否決"}` : `<b>自党の票で決まる</b>（賛成なら可決、反対なら否決）`; })()}</dd></div><div><dt>公約</dt><dd>${pledge}</dd></div><div><dt>支持層の反応</dt><dd>${base}</dd></div></dl>
+     <dl class="vote-kv"><div><dt>見込み</dt><dd>${(() => { const ty = Sim.votes.tally(s, { ...b, playerVote: "yes" }, house, { dry: true }), tn = Sim.votes.tally(s, { ...b, playerVote: "no" }, house, { dry: true }); return ty.passed === tn.passed ? `自党の票に関係なく${ty.passed ? "可決" : "否決"}` : `<b>自党の票で決まる</b>（賛成なら可決、反対なら否決）`; })()}</dd></div><div><dt>公約</dt><dd>${pledge}</dd></div><div><dt>年代の反応</dt><dd>${base}</dd></div></dl>
      ${offers.map(o => offerHTML(o, true)).join("")}
      <div class="go-row">${["yes", "no", "abstain"].map(x => `<button class="btn ${x === "yes" ? "primary" : ""}" data-act="vote" data-id="${b.id}" data-k="${x}">${{ yes: "賛成", no: "反対", abstain: "棄権" }[x]}</button>`).join("")}</div></div>`;
   }

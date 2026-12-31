@@ -299,7 +299,7 @@
     return shell(kokuji ? "選挙協力を持ちかける（公示段階）" : "他党と交渉する", (kokuji ? `<p class="note">公示段階では、候補を確定する前に選挙協力だけ持ちかけられる。行動枠は使わない。合意すると、互いに降りる選挙区の候補が外れる（現職の区は降ろせない）。</p>` : "") + body, `<button class="btn primary" data-act="negGo" ${why || !ok || pactCross ? "disabled" : ""}>${esc(sn(s, f.party))}に持ちかける</button>${need ? `<span class="why">${esc(need)}</span>` : ""}`, true);
   }
 
-  // 公約の修正：5軸のつまみで調整し、今の党と支持層の位置を目印に出す
+  // 公約の修正：5軸のつまみで調整し、今の党と自党に近い年代の位置を目印に出す
   function manifesto() {
     const s = S(), f = F(); f.mf = f.mf || [...s.player.manifesto];
     const me = s.parties.player.axes; let w = 0; const seg = [0,0,0,0,0];
@@ -309,13 +309,13 @@
     const pv = Sim.actions.manifestoPreview(s, f.mf); const trustLoss = pv.trustLoss;
     const mark = (v, label, color) => `<span title="${label} ${Math.round(v)}" style="position:absolute;left:${v}%;top:-3px;width:3px;height:14px;background:${color};transform:translateX(-50%)"></span>`;
     const rows = AXES.map((a,i) => `<div class="axis"><b>${a.name}</b><div class="poles"><span>${a.lo}</span><span>${a.hi}</span></div>
-      <div style="position:relative;height:8px;margin:2px 0"><span style="position:absolute;left:0;right:0;top:3px;height:2px;background:var(--paper-3)"></span>${mark(me[i],"今の党","var(--me-text)")}${mark(sup[i],"支持層","var(--up)")}</div>
+      <div style="position:relative;height:8px;margin:2px 0"><span style="position:absolute;left:0;right:0;top:3px;height:2px;background:var(--paper-3)"></span>${mark(me[i],"今の党","var(--me-text)")}${mark(sup[i],"自党に近い年代","var(--up)")}</div>
       <input type="range" min="0" max="100" step="1" value="${f.mf[i]}" data-f="mf-${i}" aria-label="${a.name}">
-      <div class="mut">公約 ${Math.round(s.player.manifesto[i])} → ${Math.round(f.mf[i])}　<span style="color:var(--me-text)">■今の党 ${Math.round(me[i])}</span>　<span style="color:var(--up)">■支持層 ${Math.round(sup[i])}</span></div></div>`).join("");
-    const body = `<p class="note">つまみで公約の位置を決める。赤い目印が今の党、緑の目印が支持層（自党に近い年代ほど重く数えた位置）。</p><div class="axes">${rows}</div>
+      <div class="mut">公約 ${Math.round(s.player.manifesto[i])} → ${Math.round(f.mf[i])}　<span style="color:var(--me-text)">■今の党 ${Math.round(me[i])}</span>　<span style="color:var(--up)">■自党に近い年代 ${Math.round(sup[i])}</span></div></div>`).join("");
+    const body = `<p class="note">つまみで公約の位置を決める。赤い目印が今の党、緑の目印が自党に近い年代の位置（近い年代ほど重く数えた位置）。</p><div class="axes">${rows}</div>
       <div class="info"><div class="row"><span>変える幅</span><span>${moved.toFixed(1)}</span></div><div class="row"><span>信頼の低下</span><span>−${trustLoss.toFixed(1)}</span></div><div class="row"><span>ぶれ（新しい公約と今の路線）</span><span>${pv.drift.toFixed(1)}</span></div></div>
-      ${enumRow("年代ごとの反応の見込み", pv.segs.map(x => `${x.name} 最近の評価${x.recent >= 0 ? "+" : ""}${x.recent.toFixed(2)}・固定層が浮動層へ戻る割合${Math.round(x.fixedLeave * 100)}%`))}
-      ${pv.bases.length ? enumRow("基盤の反応の見込み", pv.bases.map(b => `${b.name}${b.delta >= 0 ? "+" : ""}${b.delta.toFixed(1)}`)) : ""}`;
+      ${pv.segs.map(x => enumRow(x.name, [`最近の評価 ${x.recent >= 0 ? "+" : ""}${x.recent.toFixed(2)}`, `固定層が浮動層へ戻る割合 ${Math.round(x.fixedLeave * 100)}%`])).join("")}
+      ${pv.bases.length ? pv.bases.map(b => enumRow(`基盤：${b.name}`, [`関係 ${b.delta >= 0 ? "+" : ""}${b.delta.toFixed(1)}`])).join("") : ""}`;
     const why = Sim.actions.lock(s, Sim.actions.byId("reviseManifesto"));
     return shell("公約を修正する", body, `<button class="btn primary" data-act="manifestoGo" ${why || moved < 1 ? "disabled" : ""}>この公約にする</button>${why ? `<span class="why">${esc(why)}</span>` : moved < 1 ? `<span class="why">公約をほとんど変えていない</span>` : ""}`, true);
   }
