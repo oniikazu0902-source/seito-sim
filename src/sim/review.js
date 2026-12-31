@@ -24,7 +24,7 @@
   function finalScore(S) {
     const first = S.firstSnapshot, i = S.indicators, f = first.ind;
     const gov = clamp(S.stats.pmMonths / 48 * 30 + S.stats.coalitionMonths / 120 * 15, 0, 30);
-    const party = clamp(S.stats.maxLower / 60 * 12, 0, 12) + clamp(S.parties.player.support / 15 * 8, 0, 8);
+    const party = clamp(S.stats.maxLower / 60 * 12, 0, 12) + clamp((S.parties.player.voteForecast ?? S.parties.player.support) / 15 * 8, 0, 8);
     const ruleShare = S.stats.coalitionMonths / Math.max(1, S.t);
     const k = 1 + ruleShare; // 与党だった期間の変化は2倍に数える（近似）
     const d = (i.tfr - f.tfr) * 100 + (i.realWage - f.realWage) * 4 + (i.growth - f.growth) * 4 - Math.max(0, i.inflation - 2) * 3 + (i.turnout - f.turnout) * .5 + (S.fiscal.health - first.health) * .3;

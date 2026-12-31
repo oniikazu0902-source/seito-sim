@@ -114,15 +114,11 @@
   const adEffect = amount => Data.TUNING.AD_MAX * (1 - Math.exp(-amount / Data.TUNING.AD_SCALE));
   const adBonus = S => adEffect(adBudget(S));
   function setAdBudget(S, amount) { Sim.cache.touch(S); P(S).adBudget = Math.max(0, Math.round(amount)); }
-  // 5章 パラメータの比例への効き。信頼は±5%、注目は選挙の月に最大+5%、
-  // 地方組織は最大+6%、基盤の動員は最大+4%。衆参の比例の両方に同じ形で効く
+  // 5章 比例への上乗せは基盤の動員だけ。信頼・注目（認知度）・地方組織（組織の届き方）は
+  // 浮動層の選択に入って得票見込みに表れるので、ここでも足すと二重に効く
   function prParamBonus(S) {
-    const T = Data.TUNING;
     const mob = Sim.supporters.prBonus(S);
-    const trust = (P(S).trust - 50) / 50 * T.TRUST_PR_MAX;
-    const attention = clamp(P(S).attention, 0, 100) / 100 * T.ATTENTION_PR_MAX;
-    const local = clamp(S.parties.player.local.localPower || 0, 0, 100) / 100 * T.LOCALPOWER_PR_MAX;
-    return { mob, trust, attention, local, total: mob + trust + attention + local };
+    return { mob, trust: 0, attention: 0, local: 0, total: mob };
   }
   const prBonus = S => (P(S).campaignBoost?.pr || 0) / 100 + adBonus(S) + prParamBonus(S).total;
   // 28.4 比例名簿の人気：人気50を超えた候補が名簿にいると、そのブロック（参院は全国）の比例得票が増える。

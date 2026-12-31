@@ -34,7 +34,7 @@
       const sg = x => (x > 0 ? "+" : "") + x.toFixed(1);
       const opts = Object.entries(Data.levers).map(([k, d]) => { const up = Sim.actions.policyPreview(s, k, 1), dn = Sim.actions.policyPreview(s, k, -1);
         const bs = pv => pv.bases.length ? "・基盤" + pv.bases.map(b => `${b.name}${sg(b.delta)}`).join("、") : "";
-        return [k, `${d.name}（いま ${leverText(k, s.levers[k].value)}）上げる：支持率+${up.support.toFixed(2)}${bs(up)}／下げる：支持率+${dn.support.toFixed(2)}${bs(dn)}`]; });
+        return [k, `${d.name}（いま ${leverText(k, s.levers[k].value)}）上げる：最近の評価${sg(up.support)}${bs(up)}／下げる：最近の評価${sg(dn.support)}${bs(dn)}`]; });
       return `<div class="info">${sel("in-lever", opts, s.parties.player.flagship[0]?.lever)} ${sel("in-dir", [[1, "上げる向き"], [-1, "下げる向き"]], s.parties.player.flagship[0]?.dir || 1)}</div>`; }
     if (a.needs === "adSize") return `<div class="info">${sel("in-size", [[5000, "5,000万円"], [10000, "1億円"], [30000, "3億円"]], 5000)}</div>`;
     if (a.needs === "amendment") return `<div class="info">${sel("in-item", Object.entries(Data.amendments).map(([k, d]) => [k, d.name]), "emergency")}</div>`;

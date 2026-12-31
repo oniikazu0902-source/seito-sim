@@ -281,6 +281,21 @@ ok("支持率は有権者の選択の結果（4.7、5章）：支持なしを含
   assert.ok(S.parties.ldp.support < 25, `第一党が高止まりしない ${S.parties.ldp.support}`);
   const pollTotal = Sim.state.alive(S).reduce((a, id) => a + S.parties[id].pollSupport, 0) + S.supportModel.pollNone;
   assert.ok(Math.abs(pollTotal - 100) < .01, `調査の合計 ${pollTotal}`);
+  // 信頼・注目・地方組織は浮動層の選択に入るので、比例への上乗せで二重に効かせない
+  const pp = Sim.campaign.prParamBonus(S);
+  assert.strictEqual(pp.trust + pp.attention + pp.local, 0, "比例への上乗せは基盤の動員だけ");
+  // 法案を出して取り下げると、認知度と注目も元に戻る
+  const S3 = Sim.state.newGame("center", { seed: 7 });
+  const bill = Sim.bills.createCustom(S3, [{ lever: "surname", steps: 1 }]).bill;
+  const aware0 = S3.parties.player.awareness, att0 = S3.player.attention, recent0 = S3.parties.player.recentEval;
+  Sim.stance.applySubmission(S3, bill, ["player"]);
+  Sim.stance.revertSubmission(S3, bill);
+  assert.ok(Math.abs(S3.parties.player.awareness - aware0) < 1e-9, "取り下げで認知度が戻る");
+  assert.ok(Math.abs(S3.player.attention - att0) < 1e-9, "取り下げで注目が戻る");
+  assert.ok(Math.abs(S3.parties.player.recentEval - recent0) < 1e-9, "取り下げで最近の評価が戻る");
+  // 看板政策の見込みは、不人気な向きでは負になる
+  const previews = Object.keys(Data.levers).flatMap(l => [Sim.actions.policyPreview(S3, l, 1).support, Sim.actions.policyPreview(S3, l, -1).support]);
+  assert.ok(previews.some(x => x < 0), "不人気な看板政策は最近の評価が下がる");
 });
 ok("議席0と提出要件（0章、7.6、20.1）", () => {
   const S = Sim.state.newGame("minsha", { mode: "zero", difficulty: "easy", seed: 1 });
@@ -1896,7 +1911,7 @@ ok("看板政策の発表で基盤と支持率が反応する（4.8、5章）", 
   }
   // 選ぶ前に反応が見える（画面の選択肢に見込みを出す）
   const sheets = fs.readFileSync(path.join(__dirname, "..", "src/ui/sheets.js"), "utf8");
-  assert.ok(sheets.includes("policyPreview") && sheets.includes("上げる：支持率+"), "政策の選択肢に反応の見込みが出る");
+  assert.ok(sheets.includes("policyPreview") && sheets.includes("上げる：最近の評価"), "政策の選択肢に反応の見込みが出る");
 });
 ok("発信と組織の効き（4.7、5章）：発信は速く効いて冷め、組織は固定層に残る", () => {
   const run = (mode, months) => {
@@ -1936,17 +1951,17 @@ ok("行動は支持率を直接上げない（4.7、5章、18.2）：くり返�
 });
 ok("党員・信頼・注目は増え続けない（5章）：上限と離脱、50への回帰、注目の冷却", () => {
   const step = (S, id) => Sim.month.STEPS.find(x => x.id === id).run(S);
-  const capAt = (sup, lp) => { const S = Sim.state.newGame("minsha", { seed: 3 }); S.parties.player.support = sup; S.parties.player.local.localPower = lp; return Sim.state.memberCapacity(S); };
-  assert.ok(capAt(10, 40) > 90000 && capAt(10, 40) < 130000, `支持率10%の上限 cap=${capAt(10, 40)}`);
-  assert.ok(capAt(35, 80) < 500000, `支持率35%でも上限は50万人未満 cap=${capAt(35, 80)}`);
+  const capAt = (sup, lp) => { const S = Sim.state.newGame("minsha", { seed: 3 }); S.parties.player.voteForecast = sup; S.parties.player.local.localPower = lp; return Sim.state.memberCapacity(S); };
+  assert.ok(capAt(10, 40) > 90000 && capAt(10, 40) < 130000, `得票見込み10%の上限 cap=${capAt(10, 40)}`);
+  assert.ok(capAt(35, 80) < 500000, `得票見込み35%でも上限は50万人未満 cap=${capAt(35, 80)}`);
   const S = Sim.state.newGame("minsha", { seed: 3 });
-  S.parties.player.support = 15; S.parties.player.local.localPower = 60; S.player.trust = 50;
+  S.parties.player.voteForecast = 15; S.parties.player.local.localPower = 60; S.player.trust = 50;
   let prev = 0;
   for (let m = 1; m <= 240; m++) { step(S, "members"); if (m === 228) prev = S.player.members; }
   assert.ok(S.player.members > 50000 && S.player.members < 130000, `20年後の党員 members=${S.player.members}`);
   assert.ok(Math.abs(S.player.members - prev) < prev * .05, `最後の1年はほぼ横ばい ${prev}->${S.player.members}`);
   const S2 = Sim.state.newGame("minsha", { seed: 3 });
-  S2.player.members = 1200000; S2.parties.player.support = 10;
+  S2.player.members = 1200000; S2.parties.player.voteForecast = 10;
   for (let m = 0; m < 12; m++) step(S2, "members");
   assert.ok(S2.player.members < 1100000, `120万人は1年で減る members=${S2.player.members}`);
   const S3 = Sim.state.newGame("minsha", { seed: 3 }); S3.player.funds = 1e9;
@@ -2632,7 +2647,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.2.0"'), "バージョン表示はv4.2.0");
+  assert.ok(index.includes('"v4.2.1"'), "バージョン表示はv4.2.1");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2698,7 +2713,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.2.0"'), "バージョン表示はv4.2.0");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.2.1"'), "バージョン表示はv4.2.1");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -2706,8 +2721,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
     assert.ok(Math.abs(Sim.supporters.prBonus(S) - .04) < 1e-9, "動員は比例で最大+4%");
     S.player.trust = 100; S.player.attention = 100; S.parties.player.local.localPower = 100;
     const pp = Sim.campaign.prParamBonus(S);
-    assert.ok(Math.abs(pp.trust - .05) < 1e-9 && Math.abs(pp.attention - .05) < 1e-9 && Math.abs(pp.local - .06) < 1e-9, "信頼+5%・注目+5%・地方組織+6%");
-    S.player.trust = 0; assert.ok(Math.abs(Sim.campaign.prParamBonus(S).trust + .05) < 1e-9, "信頼0では比例−5%");
+    assert.strictEqual(pp.trust + pp.attention + pp.local, 0, "信頼・注目・地方組織は浮動層の選択に効くので比例へ上乗せしない");
     // 注目は認知度につながる
     S.player.trust = 50; S.player.attention = 100;
     assert.ok(Sim.supportModel.components(S, S.segments[0], S.parties.player).awareness > 0, "注目で認知度が上がる");

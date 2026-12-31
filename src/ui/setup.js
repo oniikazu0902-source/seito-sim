@@ -14,7 +14,8 @@
     const near = Object.keys(init0).filter(id => id !== "ind").map(id => ({ id, d: Math.round(Sim.util.vecDist(f.axes, Data.partyDefs[id].axes) / 2.2) })).sort((a, b) => a.d - b.d).slice(0, 2);
     // 看板政策の見込み（7.2）
     const gaps = Object.keys(Data.levers).map(l => { const ideal = Sim.votes.idealPlain(f.axes, l), d = Data.levers[l]; return { l, ideal, gap: Math.abs(ideal - d.value) / (d.max - d.min) }; }).sort((a, b) => b.gap - a.gap).slice(0, 2);
-    return `<div><span>初期の支持率</span><b>${p.support.toFixed(1)}%</b></div><div><span>信頼</span><b>${Math.round(p.trust)}</b></div>
+    const initTotal = Object.values(init0).reduce((a, x) => a + x.support, 0) + p.support;
+    return `<div><span>初期の支持率（支持なしを含む）</span><b>${(p.support / initTotal * 60).toFixed(1)}%</b></div><div><span>信頼</span><b>${Math.round(p.trust)}</b></div>
      <div class="near"><span>基盤（最大2つ）</span><b>${f.bases.length ? Sim.supporters.initialBases(f.axes, p, f.bases).map(b => `${esc(Sim.supporters.defOf(b.id).name)} ${Math.round(b.value)}`).join("<br>") : "なし"}</b></div>
      <div class="near"><span>路線が近い党</span><b>${near.map(n => `${esc(Data.partyDefs[n.id].short)}（距離${n.d}）`).join("<br>")}</b></div>
      <div class="near"><span>看板政策（見込み）</span><b>${gaps.map(g => `${esc(Data.levers[g.l].name)}を${UI.c.leverText(g.l, Sim.votes.snap(g.l, g.ideal))}に`).join("<br>")}</b></div>`;

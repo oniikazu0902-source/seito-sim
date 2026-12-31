@@ -203,7 +203,7 @@
     const me = S.parties.player, list = governorParties(S, pref);
     ensure(me);
     const penalty = !list.length ? 0 : list.includes("player") ? .10 : .25;
-    return clamp(.05 + me.local.localPower / 200 + me.support / 40 + (S.player.prefBase?.[pref] || 0) / 500
+    return clamp(.05 + me.local.localPower / 200 + (me.voteForecast ?? me.support) / 40 + (S.player.prefBase?.[pref] || 0) / 500
       + Math.min(.08, (me.local.byPref[pref]?.prefAssembly || 0) / 150) - penalty, .02, .8);
   }
   function rideChance(S, pref) {
@@ -460,8 +460,8 @@
     const govShare = info.list.length ? sum(info.list.map(x => governorShare(S, x))) / info.list.length
       : Math.min(1, governorScore(S) / 47);
     return {
-      pref: clamp(clamp(.15 + me.support * .04 + lp / 250 + perBranch / 20000 + add + Data.TUNING.GOV_LOCAL_RATE_PREF * govShare, .05, .85) * mult, .05, .90) * weak,
-      muni: clamp(clamp(.30 + me.support * .03 + lp / 300 + add + Data.TUNING.GOV_LOCAL_RATE_MUNI * govShare, .10, .90) * mult, .10, .95) * weak,
+      pref: clamp(clamp(.15 + (me.voteForecast ?? me.support) * .04 + lp / 250 + perBranch / 20000 + add + Data.TUNING.GOV_LOCAL_RATE_PREF * govShare, .05, .85) * mult, .05, .90) * weak,
+      muni: clamp(clamp(.30 + (me.voteForecast ?? me.support) * .03 + lp / 300 + add + Data.TUNING.GOV_LOCAL_RATE_MUNI * govShare, .10, .90) * mult, .10, .95) * weak,
     };
   }
   // 擁立数と重点地域から、当選の見込みを求める。重点県の定数の目安を超えた分は当選率が3割に薄まる

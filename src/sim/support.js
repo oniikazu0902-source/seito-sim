@@ -29,6 +29,8 @@
     } else if (p.organized) v += .12;
     return clamp(v, 0, 1);
   }
+  // 自党の認知度は注目から求める。画面の表示もこの関数を使う
+  const playerAwareness = S => clamp(24 + S.player.attention * .45, 5, 80);
   function govEval(S, id) {
     const g = S.government; if (!g || !g.coalition.includes(id)) return 0;
     const mood = Sim.indicators ? Sim.indicators.mood(S) : 0;
@@ -42,7 +44,7 @@
     let policy = -dist / 30;
     if (p.id === "player") policy += ((S.player.segBonus[seg.name] || 0) / 15) * .35 + Sim.supporters.segmentBonus(S, seg.name) * 1.2;
     const trust = ((p.id === "player" ? S.player.trust : p.trustVal) - 50) / 55;
-    const awareBase = p.id === "player" ? clamp(24 + S.player.attention * .45, 5, 80) : p.awareness;
+    const awareBase = p.id === "player" ? playerAwareness(S) : p.awareness;
     const awareness = Math.log(Math.max(4, awareBase) / 45) * .85;
     const org = orgReach(S, p) * .9;
     const gov = govEval(S, p.id);
@@ -186,7 +188,7 @@
     const k = Math.max(.15, (me.floatSupport || 0) * (1 - (me.floatSupport || 0) / 45) / TEMP);
     const pts = Object.fromEntries(keys.map(key => [key, avg[key] * k]));
     return { fixed: me.fixedSupport || 0, floating: me.floatSupport || 0, pts,
-      awareness: clamp(24 + S.player.attention * .45, 5, 80) };
+      awareness: playerAwareness(S) };
   }
   // 行動・事件の効き。支持率ではなく、最近の評価・信頼・認知度を動かす。
   // delta は「以前の形で支持率が動いていたpt」の目安。
@@ -194,12 +196,24 @@
     const M = ensure(S), p = S.parties[id]; if (!p || !p.alive || !delta) return 0;
     ensurePartyFields(S, p);
     const before = p.support;
-    p.recentEval = clamp((p.recentEval || 0) + delta * .32, -1.2, 1.2);
-    if (id !== "player") p.trustVal = clamp(p.trustVal + delta * 2.2, 5, 95);
-    p.awareness = clamp(p.awareness + (delta > 0 ? delta * 2.5 : -delta * .5), 5, 97);
-    if (id === "player" && delta > 0) S.player.attention = clamp(S.player.attention + delta * 2, 0, 100);
+    const rec = opts.record || null;
+    const set = (obj, key, next) => { if (rec) rec[key] = (rec[key] || 0) + (next - obj[key]); obj[key] = next; };
+    set(p, "recentEval", clamp((p.recentEval || 0) + delta * .32, -1.2, 1.2));
+    if (id !== "player") set(p, "trustVal", clamp(p.trustVal + delta * 2.2, 5, 95));
+    set(p, "awareness", clamp(p.awareness + (delta > 0 ? delta * 2.5 : -delta * .5), 5, 97));
+    if (id === "player" && delta > 0) set(S.player, "attention", clamp(S.player.attention + delta * 2, 0, 100));
     review(S, opts.review ?? .22);
     return p.support - before;
+  }
+  // shock で記録した分をそのまま戻す（法案の取り下げ）。認知度や注目が残らない
+  function unshock(S, id, rec) {
+    const p = S.parties[id]; if (!p || !rec) return;
+    ensurePartyFields(S, p);
+    if (rec.recentEval) p.recentEval = clamp((p.recentEval || 0) - rec.recentEval, -1.2, 1.2);
+    if (rec.trustVal && id !== "player") p.trustVal = clamp(p.trustVal - rec.trustVal, 5, 95);
+    if (rec.awareness) p.awareness = clamp(p.awareness - rec.awareness, 5, 97);
+    if (rec.attention && id === "player") S.player.attention = clamp(S.player.attention - rec.attention, 0, 100);
+    review(S, .5);
   }
   // 浮動層の一部が見直す
   function review(S, rate = REVIEW) {
@@ -315,5 +329,5 @@
   }
   // 測定・テスト用：得票見込みを直接置く（月末の計算で消える）
   function override(S, id, forecast) { ensure(S); const p = S.parties[id]; p.forecastOverride = forecast; recompute(S); }
-  Sim.supportModel = { override, SEG_FIXED, SEG_FLOAT, init, ensure, monthly, review, recompute, shock, transfer, register, remove, afterElection, components, orgReach };
+  Sim.supportModel = { playerAwareness, override, SEG_FIXED, SEG_FLOAT, init, ensure, monthly, review, recompute, shock, unshock, transfer, register, remove, afterElection, components, orgReach };
 })();

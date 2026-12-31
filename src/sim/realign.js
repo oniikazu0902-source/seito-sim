@@ -46,7 +46,7 @@
     if (S.player.ties[id]) { S.player.ties[to] = Math.max(S.player.ties[to] || 0, S.player.ties[id]); delete S.player.ties[id]; }
   }
   function pressure(S, s) {
-    return .4 * clamp((5 - s.support) / 5, 0, 1) + .3 * smdRatio(S) + .3 * (S.schedule.lowerElection - S.t <= 12 ? 1 : 0);
+    return .4 * clamp((5 - (s.voteForecast ?? s.support)) / 5, 0, 1) + .3 * smdRatio(S) + .3 * (S.schedule.lowerElection - S.t <= 12 ? 1 : 0);
   }
   function seatsAll(p) { return p.lower + p.upperA + p.upperB; }
   function mergeParties(S, aId, bId) {

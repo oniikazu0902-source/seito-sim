@@ -83,7 +83,7 @@
     const loc = me.local;
     const govs = Sim.local.governorEffects(s).prefs.map(x => `${x.pref} ${x.name || ""}`.trim()); // 22.9 知事の名前も出す
     const rank = Sim.state.alive(s).filter(id => !s.parties[id].independent).sort((a, b) => s.parties[b].support - s.parties[a].support);
-    const maxS = s.parties[rank[0]].support;
+    const maxS = s.parties[rank[0]].pollSupport ?? s.parties[rank[0]].support;
     const sg = v => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
     const f = M.factors || { fixed: me.fixedSupport || 0, floating: me.floatSupport || 0, pts: {}, awareness: 0 };
     const avg3 = hist.length ? hist.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, hist.length) : me.support;
@@ -93,11 +93,11 @@
      ${enumRow("支持率の内訳", [`調査の値 ${(me.pollSupport ?? me.support).toFixed(1)}%`, `3か月の平均 ${avg3.toFixed(1)}%`, `支持なし ${(M.pollNone ?? M.none).toFixed(1)}%`, `得票見込み ${(me.voteForecast || 0).toFixed(1)}%`, `固定層 ${f.fixed.toFixed(1)}pt`, `浮動層 ${f.floating.toFixed(1)}pt`, `認知度 ${Math.round(f.awareness)}`])}
      ${enumRow("要素ごとの効き（目安）", [`政策の近さ ${sg(f.pts.policy || 0)}pt`, `信頼 ${sg(f.pts.trust || 0)}pt`, `認知度 ${sg(f.pts.awareness || 0)}pt`, `組織の届き方 ${sg(f.pts.org || 0)}pt`, `政権への評価 ${sg(f.pts.gov || 0)}pt`, `最近の評価 ${sg(f.pts.recent || 0)}pt`])}
      ${flow ? enumRow("前月からの流れ", [`自党 ${sg(flow.player)}pt`, `支持なし ${sg(flow.none)}pt`, `最も増えた党 ${esc(sn(s, flow.gain.id))} ${sg(flow.gain.d)}pt`, `最も減った党 ${esc(sn(s, flow.lose.id))} ${sg(flow.lose.d)}pt`]) : ""}
-     ${enumRow("信頼", [`ゆっくり動く評判`, `比例の得票 ${sg(Sim.campaign.prParamBonus(s).trust * 100)}%`, "個人寄付", "他党の好感度", `${Sim.state.memberWord(s)}の定着`])}
-     ${enumRow("注目", [`速く冷める話題`, `選挙の月の比例の得票 ${sg(Sim.campaign.prParamBonus(s).attention * 100)}%`, "均衡への効きは信頼の半分"])}
-     ${enumRow("地方組織・基盤", [`地方組織は比例の得票 ${sg(Sim.campaign.prParamBonus(s).local * 100)}%`, `基盤の動員は選挙区 +${(Sim.supporters.districtBonus(s) * 100).toFixed(1)}%`, `比例 +${(Sim.supporters.prBonus(s) * 100).toFixed(1)}%`])}
+     ${enumRow("信頼", ["ゆっくり動く評判", "浮動層の選択", "個人寄付", "他党の好感度", `${Sim.state.memberWord(s)}の定着`])}
+     ${enumRow("注目", ["速く冷める話題", `認知度 ${Math.round(f.awareness)}`, "浮動層の選択"])}
+     ${enumRow("地方組織・基盤", ["地方組織は組織の届き方として浮動層の選択に効く", `基盤の動員は選挙区 +${(Sim.supporters.districtBonus(s) * 100).toFixed(1)}%`, `比例 +${(Sim.supporters.prBonus(s) * 100).toFixed(1)}%`])}
      ${enumRow("言葉の違い", ["信頼：世間と支持者からの党全体の評判", "自党への信用：他党が「自党は約束を守る」と思う度合い（党ごと、約束を破ると下がる）", "協力関係：その党との選挙協力や交渉の積み重ね"])}</div>
-     <div class="grid2 sec"><div><div class="sec-h"><h2>政党支持率</h2></div><div class="rank">${rank.map((id, i) => `<div class="r ${id === "player" ? "me" : ""}"><em>${i + 1}</em><span>${esc(sn(s, id))}</span><div class="meter"><i style="width:${pct(s.parties[id].support, maxS)}%;${id === "player" ? "" : `background:${col(s, id)}`}"></i></div><b>${(s.parties[id].pollSupport ?? s.parties[id].support).toFixed(1)}%</b><small>固定${(s.parties[id].fixedSupport || 0).toFixed(1)}・認知${Math.round(s.parties[id].awareness || 0)}</small></div>`).join("")}</div></div>
+     <div class="grid2 sec"><div><div class="sec-h"><h2>政党支持率</h2></div><div class="rank">${rank.map((id, i) => `<div class="r ${id === "player" ? "me" : ""}"><em>${i + 1}</em><span>${esc(sn(s, id))}</span><div class="meter"><i style="width:${pct(s.parties[id].pollSupport ?? s.parties[id].support, maxS)}%;${id === "player" ? "" : `background:${col(s, id)}`}"></i></div><b>${(s.parties[id].pollSupport ?? s.parties[id].support).toFixed(1)}%</b><small>固定${(s.parties[id].fixedSupport || 0).toFixed(1)}・認知${Math.round(s.parties[id].awareness || 0)}</small></div>`).join("")}</div></div>
       <div><div class="sec-h"><h2>年代ごとの支持率</h2><span class="meta">活動の傾向 ${Math.round(P.style)}（${P.style >= 60 ? "SNS型" : P.style <= 40 ? "地域型" : "中間"}）</span></div>${segs}
       <div class="sec-h" style="margin-top:14px"><h2>基盤</h2><span class="meta">動員力 ${Math.round(Sim.supporters.mobilization(s))}（選挙区+${(Sim.supporters.districtBonus(s) * 100).toFixed(1)}%・比例+${(Sim.supporters.prBonus(s) * 100).toFixed(1)}%）</span></div>${Sim.supporters.held(s).length ? Sim.supporters.held(s).map(b => { const d = Sim.supporters.defOf(b.id); return `<div class="seg"><span>${esc(d.name)}</span><div class="meter me"><i style="width:${Sim.util.clamp(b.value, 0, 100)}%"></i></div><b>${Math.round(b.value)}</b><small>動員力×${d.mob}。${esc(d.desc)}</small></div>`; }).join("") : `<p class="note">基盤はない。行動「新しい基盤へ近づく」で作れる（2つまで）。</p>`}</div></div>
      ${UI.ground.section()}

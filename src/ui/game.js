@@ -73,10 +73,9 @@
     const row = (l, v, show, max, cls = "", note = "") => `<div class="vit"><span>${l}</span><div class="meter ${cls}"><i style="width:${pct(v, max)}%"></i></div><b>${show}</b>${note ? `<small class="vit-note">${note}</small>` : ""}</div>`;
     const cost = Object.values(Sim.partyFinance.monthlyCost(s)).reduce((a, b) => a + b, 0);
     // 5章 信頼と注目の分け方。バーの下に、いまの値で計算した効きを1行出す
-    const pp = Sim.campaign.prParamBonus(s), pc = x => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(1)}%`;
     const churn = (Data.TUNING.MEMBER_CHURN + Math.max(0, 50 - P.trust) * Data.TUNING.MEMBER_CHURN_LOW_TRUST) * Sim.state.orgK(s, "OPEN_GROWTH") * 100;
-    const trustNote = enumChips([`ゆっくり動く評判`, `比例の得票 ${pc(pp.trust)}`, `個人寄付 ${money(Sim.partyFinance.monthlyIncome(s).donations)}円/月`, `他党の好感度 ${(P.trust - 50) * .25 >= 0 ? "+" : "−"}${Math.abs((P.trust - 50) * .25).toFixed(0)}`, `${Sim.state.memberWord(s)}の離れる割合 月${churn.toFixed(2)}%`]);
-    const attNote = enumChips([`速く冷める話題`, `選挙の月の比例の得票 ${pc(pp.attention)}`, `認知度 ${Math.round(Math.min(97, 18 + P.attention * .45))}`, `放っておくと月−${(Data.TUNING.ATTENTION_DECAY_BASE + P.attention * Data.TUNING.ATTENTION_DECAY_RATE).toFixed(1)}`]);
+    const trustNote = enumChips([`ゆっくり動く評判`, `浮動層の選択`, `個人寄付 ${money(Sim.partyFinance.monthlyIncome(s).donations)}円/月`, `他党の好感度 ${(P.trust - 50) * .25 >= 0 ? "+" : "−"}${Math.abs((P.trust - 50) * .25).toFixed(0)}`, `${Sim.state.memberWord(s)}の離れる割合 月${churn.toFixed(2)}%`]);
+    const attNote = enumChips([`速く冷める話題`, `浮動層の選択`, `認知度 ${Math.round(Sim.supportModel.playerAwareness(s))}`, `放っておくと月−${(Data.TUNING.ATTENTION_DECAY_BASE + P.attention * Data.TUNING.ATTENTION_DECAY_RATE).toFixed(1)}`]);
     return `<section class="card"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:2px"><h3>党の数字</h3><span class="meta">毎月の支出 ${money(cost)}円</span></div>
      <div class="vitals">${row("信頼", P.trust, Math.round(P.trust), 100, "me", trustNote)}${row("注目", P.attention, Math.round(P.attention), 100, "", attNote)}${row("結束", P.cohesion, Math.round(P.cohesion), 100)}${row("求心力", P.gravity ?? 55, Math.round(P.gravity ?? 55), 100)}
      ${row(Sim.state.memberWord(s), P.members, fmt(P.members) + "人", Math.max(10000, P.members * 1.2))}${row("支部", P.branches, P.branches + "/47", 47)}${row("候補者", P.candidateList.length, P.candidateList.length + "人", Sim.campaign.cap(s))}
@@ -198,9 +197,9 @@
   // 開いた行動の、数値がどれだけ動くかの表
   function fxTable(a, rf, cost, monthsOf) {
     const s = S(), P = s.player, me = s.parties.player, W = Sim.state.memberWord(s), rows = (Sim.actions.FX[a.id] || []).map(([l, v]) => [l === "党員" ? W : l, v]);
-    const now = { 支部: `${P.branches}/47`, 候補者: `${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）`, 注目: Math.round(P.attention), 信頼: Math.round(P.trust), 支持率: me.support.toFixed(2) + "%", [W]: fmt(P.members) + "人", 県議: fmt(me.local.prefAssembly) + "人", 借入: money(P.loan) + "円", 資金: money(P.funds) + "円", 結束: Math.round(P.cohesion), 動員力: Math.round(Sim.supporters.mobilization(s)) };
+    const now = { 支部: `${P.branches}/47`, 候補者: `${P.candidateList.length}人（上限${Sim.campaign.cap(s)}）`, 注目: Math.round(P.attention), 信頼: Math.round(P.trust), 支持率: (me.pollSupport ?? me.support).toFixed(2) + "%", [W]: fmt(P.members) + "人", 県議: fmt(me.local.prefAssembly) + "人", 借入: money(P.loan) + "円", 資金: money(P.funds) + "円", 結束: Math.round(P.cohesion), 動員力: Math.round(Sim.supporters.mobilization(s)) };
     for (const b of Sim.supporters.held(s)) now[`${Sim.supporters.defOf(b.id).name}基盤`] = Math.round(b.value);
-    if (a.id === "dissolve") { const cause = Sim.cabinet.causeReason(s); rows[1] = ["大義", cause ? `あり（${cause}）` : "なし（看板政策の発表・主要法案や予算の成立で作れる）"]; if (cause) { rows[2] = ["支持率", "下がらない"]; rows[3] = ["内閣支持率", "下がらない"]; } }
+    if (a.id === "dissolve") { const cause = Sim.cabinet.causeReason(s); rows[1] = ["大義", cause ? `あり（${cause}）` : "なし（看板政策の発表・主要法案や予算の成立で作れる）"]; if (cause) { rows[2] = ["最近の評価", "下がらない"]; rows[3] = ["内閣支持率", "下がらない"]; } }
     if (a.id === "branch") { const cur = Sim.partyFinance.branchTier(s), nx = Sim.partyFinance.branchTier(s, 1); rows[2] = ["毎月の支出", `−${money(nx.cost * (P.branches + 1) - cur.cost * P.branches)}円（${nx.name}：1支部${nx.cost}万円）`]; }
     if (a.id === "branch" || a.id === "tour") { const cur = Sim.partyFinance.branchTier(s); now.支部 = `${P.branches}/47・${cur.name}（党員${fmt(cur.per)}人/支部、1支部${cur.cost}万円/月）`; }
     if (a.id === "fund") { const n = (P.actionHistory.fund || []).filter(t => s.t - t < 3).length; const m = (me.voteForecast ?? me.support) * Data.TUNING.FUNDRAISE_SUPPORT + P.trust * Data.TUNING.FUNDRAISE_TRUST, k = Math.pow(.6, n), fl = Data.TUNING.FUNDRAISE_MIN; rows[0] = ["資金", `+${money(Math.max(fl, m * .7) * k)}〜${money(Math.max(fl, m * 1.3) * k)}円`]; }
@@ -208,7 +207,7 @@
       rows[0] = [`議員の地元の県の地盤（${pv.prefs.length}県）`, `+${pv.ground.toFixed(1)}`];
       rows[1] = ["信頼", `+${pv.trust[0].toFixed(1)}〜${pv.trust[1].toFixed(1)}（議席${pv.seats}）`];
       rows[2] = [W, `+${pv.members[0]}〜${pv.members[1]}人`];
-      rows[3] = ["支持率", `+${pv.support[0].toFixed(2)}〜${pv.support[1].toFixed(2)}`]; }
+      rows[3] = ["最近の評価", `+${pv.support[0].toFixed(2)}〜${pv.support[1].toFixed(2)}`]; }
     const body = rows.map(([l, v]) => `<div class="row"><span>${esc(l)}${now[l] !== undefined ? `<small class="mut">（いま ${now[l]}）</small>` : ""}</span><span class="${v[0] === "+" ? "up" : v[0] === "−" ? "down" : ""}">${esc(v)}</span></div>`).join("");
     const notes = [];
     if (rf < 1) notes.push(`3か月以内に同じ行動をしたため、効果は×${rf}になる（18.2）。`);

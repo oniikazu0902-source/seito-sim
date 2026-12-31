@@ -2,8 +2,7 @@
 // 仕様 10章 賛否が自党に与える影響、10.5 提出したときの評価
 (() => {
   const { clamp } = Sim.util;
-  // 10.5 提出したときの支持率。年代ごとの評価を投票率で重み付けし、
-  // 注目度と合わせて、提出党と連名した党の支持率をその場で動かす。
+  // 10.5 提出したときの評価。年代ごとの評価を投票率で重み付けし、
   // 法案の内容への評価を最近の評価の蓄積に入れ、浮動層の選択に表す。連名では取り分を分け合う（提出党1、連名した党は BILL_COSPONSOR_CREDIT、
   // 全体を参加した党の数の平方根で割る）ので、単独提出がいちばん大きく動く。
   // 予算・補正予算は対象にしない。同じ党には同じ法案で1回だけ効く。
@@ -24,18 +23,20 @@
     for (const id of targets) {
       const party = S.parties[id];
       const want = base * (id === bill.sponsor ? 1 : Data.TUNING.BILL_COSPONSOR_CREDIT);
-      const before = party.support;
-      Sim.supportModel.shock(S, id, want, { review: .5 });
+      const before = party.support, rec = {};
+      Sim.supportModel.shock(S, id, want, { review: .5, record: rec });
       deltas[id] = party.support - before;
-      bill.supportFx[id] = deltas[id]; bill.supportWant[id] = want;
+      bill.supportFx[id] = deltas[id]; bill.supportWant[id] = rec;
     }
     return deltas;
   }
   // 10.5 取り下げたら、提出で動いた評価を戻す（出しては取り下げる稼ぎを防ぐ）
   function revertSubmission(S, bill) {
-    for (const [id, want] of Object.entries(bill.supportWant || {})) {
+    for (const [id, rec] of Object.entries(bill.supportWant || {})) {
       if (!S.parties[id]) continue;
-      Sim.supportModel.shock(S, id, -want, { review: .5 }); // 提出で入れた最近の評価をそのまま取り消す
+      // 提出で動いた分（最近の評価・信頼・認知度・注目）をそのまま戻す
+      if (typeof rec === "number") Sim.supportModel.shock(S, id, -rec, { review: .5 });
+      else Sim.supportModel.unshock(S, id, rec);
     }
     bill.supportFx = {}; bill.supportWant = {};
   }

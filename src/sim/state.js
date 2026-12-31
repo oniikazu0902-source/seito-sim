@@ -182,10 +182,10 @@
   const memberWord = S => isOpen(S) ? "サポーター" : "党員";
   const orgK = (S, key) => isOpen(S) ? Data.TUNING[key] : 1;
   // 5章 党員（サポーター）の受け入れ上限。支持率と地方組織で決まり、近づくほど増えにくい。
-  // 支持率35%・地方組織80でも約42万人で、現実の最大政党の党員数を超える形にはならない
+  // 得票見込み35%・地方組織80でも約42万人で、現実の最大政党の党員数を超える形にはならない
   function memberCapacity(S) {
     const T = Data.TUNING, me = S.parties.player;
-    return Math.round((T.MEMBER_CAP_BASE + me.support * T.MEMBER_CAP_PER_SUPPORT)
+    return Math.round((T.MEMBER_CAP_BASE + (me.voteForecast ?? me.support) * T.MEMBER_CAP_PER_SUPPORT)
       * (1 + (me.local.localPower || 0) / 200) * orgK(S, "OPEN_GROWTH"));
   }
   // 上限に対する空きの割合（0〜1）。行動・選挙・毎月の入党に掛ける

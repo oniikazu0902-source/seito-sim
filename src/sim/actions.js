@@ -15,7 +15,7 @@
     let wsum = 0, vsum = 0;
     for (const seg of S.segments) { const c = Sim.votes.directionEval(seg.v, lever, dir); wsum += seg.w * seg.turnout; vsum += seg.w * seg.turnout * c; }
     const segAvg = wsum ? vsum / wsum : 0;
-    return { segAvg, support: Math.max(0, segAvg) * .9,
+    return { segAvg, support: segAvg * .9,
       bases: Sim.supporters.held(S).map(b => ({ id: b.id, name: Sim.supporters.defOf(b.id).name, delta: 4 * Sim.votes.directionEval(Sim.supporters.defOf(b.id).v, lever, dir) })) };
   }
 
@@ -243,7 +243,7 @@
     quickAge: [["若年ネット基盤", "+8前後（持つ場合）"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"],],
     quickCampaign: [["注目", "+10"], ["認知度・最近の評価", "+（浮動層の選択に表れる）"],],
     quickEVote: [["信頼", "+4"], ["投票率", "+0.5pt"]],
-    fund: [["資金", "+（支持率×780＋信頼×24）万円×0.7〜1.3"]],
+    fund: [["資金", "+（得票見込み×780＋信頼×24）万円×0.7〜1.3"]],
     transparency: [["信頼", "+10（2回目以降+2）"], ["注目", "+5"]],
     survey: [["選挙の見込みの幅", "±20%→±8%（3か月）"]],
     thinkTank: [["政調会長の政策の能力", "+1"], ["法案を作る費用", "×0.7"], ["毎月の支出", "−300万円"]],
@@ -275,9 +275,6 @@
     return n === 0 ? 1 : n === 1 ? Data.TUNING.REPEAT_2ND : Data.TUNING.REPEAT_3RD;
   }
   const byId = id => LIST.find(a => a.id === id);
-  // 5章 行動で支持率が上がるときの倍率。10%までは細らせず、超えた分だけ細らせる。
-  // 画面の表示もこの関数を使う（表示と計算で式を分けると、片方だけ古い値になる）
-  const supportGainFactor = support => clamp(1 - Math.max(0, support - Data.TUNING.SUPPORT_GAIN_FREE) / Data.TUNING.SUPPORT_GAIN_SPAN, Data.TUNING.SUPPORT_GAIN_MIN, 1);
   // 公示段階の選挙協力は行動枠を使わない（28.5）
   const kokujiPact = (S, args) => !!(S.electionTurn && !S.electionTurn.done && S.electionTurn.phase === 0 && args &&
     ((Array.isArray(args.items) && args.items.length && args.items.every(i => i.type === "pact" || i.type === "pactBasic")) || args.type === "pact" || args.type === "pactBasic"));
@@ -295,7 +292,7 @@
     if (cost > 0 && !Sim.partyFinance.canPay(S, cost)) return `資金があと${Sim.util.money(cost - P(S).funds - Math.max(0, Sim.partyFinance.limit(S) - P(S).loan))}円足りない`;
     return null;
   }
-  // 実行。18.2 同じ行動を3か月以内にくり返すと効果が下がる。5章 支持率の伸びの逓減
+  // 実行。18.2 同じ行動を3か月以内にくり返すと効果が下がる
   function execute(S, id, args = {}) {
     const a = byId(id), why = lock(S, a, args); if (why) return { ok: false, reason: why };
     Sim.cache.touch(S);
@@ -336,6 +333,6 @@
     p.members = Math.max(0, Math.round(p.members)); p.branches = clamp(Math.round(p.branches), 0, 47 * Sim.stronghold.PREF_CAP_BRANCH);
     void 0;
   }
-  Sim.actions = { LIST, FX, repeatFactor, supportGainFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth, policyPreview, meetingPreview };
+  Sim.actions = { LIST, FX, repeatFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth, policyPreview, meetingPreview };
   void ym;
 })();
