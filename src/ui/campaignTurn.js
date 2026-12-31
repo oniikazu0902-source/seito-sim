@@ -75,7 +75,8 @@
     const n = Math.min(dOpts.length, a.needs === "districts3" ? 3 : a.needs === "districts2" ? 2 : 1);
     // 2つ目以降は、接戦に近い順の次の区を初めから選んでおく
     const withSel = [...Array(n)].map((_, i) => csel(`data-f="in-${a.id}-d${i}" aria-label="${esc(a.name)}の選挙区${i + 1}"`, dOpts, dOpts[i]?.[0]));
-    const units = a.id === "fundsAlloc" ? csel(`data-f="in-${a.id}-u" aria-label="金額"`, [[1, "1,000万円"], [2, "2,000万円"], [3, "3,000万円"]], 1) : "";
+    const unit = Sim.campaign.byeOnlyTurn(S()) ? Sim.campaign.byeCampaign(S()).funds.unitCost : 1000;
+    const units = a.id === "fundsAlloc" ? csel(`data-f="in-${a.id}-u" aria-label="金額"`, [1, 2, 3].map(u => [u, money(unit * u) + "円"]), 1) : "";
     return `<div class="info">${withSel.join(" ")} ${units}</div>`;
   }
   function args(id) {

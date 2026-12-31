@@ -250,13 +250,18 @@
     { id: "leave", cat: "gov", name: "連立を離脱する", desc: "連立から抜ける。", cost: () => 0,
       avail: S => !juniorPartner(S) ? "連立相手のときだけ" : null, run: S => { Sim.cabinet.leaveCoalition(S, "player"); } },
     // 選挙戦（28.6）
-    { id: "leaderTour", cat: "campaign", name: "党首の遊説", desc: "選んだ3つの選挙区で、自党の候補の得票が+4%。補欠選挙の区も選べる。", cost: () => 1000, needs: "districts3",
-      avail: S => Sim.electionTurn.lockAction(S, "leaderTour"), run: (S, a) => { const ids = campaignDistrictIds(S, a.districts, 3); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, ids, 4); } },
-    { id: "endorse", cat: "campaign", name: "応援演説", desc: "人気70以上の議員を2つの選挙区に送る。得票が+2%。補欠選挙の区も選べる。", cost: () => 300, needs: "districts2",
+    // 28.6 補欠選挙だけのときは、区数に応じて費用と効きを小さくする（Sim.campaign.byeCampaign）
+    { id: "leaderTour", cat: "campaign", name: "党首の遊説", desc: "選んだ3つの選挙区で、自党の候補の得票が+4%。補欠選挙だけのときは区数に応じて費用と効きが小さくなる。", cost: S => Sim.campaign.byeOnlyTurn(S) ? Sim.campaign.byeCampaign(S).leader.cost : 1000, needs: "districts3",
+      avail: S => Sim.electionTurn.lockAction(S, "leaderTour"), run: (S, a) => { const ids = campaignDistrictIds(S, a.districts, 3); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, ids, Sim.campaign.byeOnlyTurn(S) ? Sim.campaign.byeCampaign(S).leader.effect : 4); } },
+    { id: "endorse", cat: "campaign", name: "応援演説", desc: "人気70以上の議員を2つの選挙区に送る。得票が+2%。補欠選挙だけのときは区数に応じて費用と効きが小さくなる。", cost: S => Sim.campaign.byeOnlyTurn(S) ? Sim.campaign.byeCampaign(S).endorse.cost : 300, needs: "districts2",
       avail: S => Sim.electionTurn.lockAction(S, "endorse") || (!P(S).legislators.some(m => m.popularity >= 70) ? "人気70以上の議員がいない" : null),
-      run: (S, a) => { const ids = campaignDistrictIds(S, a.districts, 2); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, ids, 2); } },
-    { id: "fundsAlloc", cat: "campaign", name: "資金の重点配分", desc: "選んだ選挙区の得票が1,000万円につき+1%（上限+3%）。補欠選挙の区も選べる。", cost: (S, a) => 1000 * (a?.units || 1), needs: "district1",
-      avail: S => Sim.electionTurn.lockAction(S, "fundsAlloc"), run: (S, a) => { const ids = campaignDistrictIds(S, [a.district], 1); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, ids, a.units || 1, 3, { officer: false }); } },
+      run: (S, a) => { const ids = campaignDistrictIds(S, a.districts, 2); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; } Sim.campaign.boost(S, ids, Sim.campaign.byeOnlyTurn(S) ? Sim.campaign.byeCampaign(S).endorse.effect : 2); } },
+    { id: "fundsAlloc", cat: "campaign", name: "資金の重点配分", desc: "選んだ選挙区の得票が1,000万円につき+1%（上限+3%）。補欠選挙だけのときは250万円につき+0.5%（上限+1.5%）。", cost: (S, a) => (Sim.campaign.byeOnlyTurn(S) ? Sim.campaign.byeCampaign(S).funds.unitCost : 1000) * (a?.units || 1), needs: "district1",
+      avail: S => Sim.electionTurn.lockAction(S, "fundsAlloc"), run: (S, a) => { const ids = campaignDistrictIds(S, [a.district], 1); if (!ids.length) { S.log.push({ type: "fail", reason: "選挙区を選んでいない" }); return; }
+        const bye = Sim.campaign.byeOnlyTurn(S), f = Sim.campaign.byeCampaign(S).funds, cap = bye ? f.cap : 3, unit = bye ? f.unitEffect : 1;
+        const used = P(S).campaignFundsBoost = P(S).campaignFundsBoost || {}, id = ids[0];
+        const pct = Math.min(unit * (a.units || 1), Math.max(0, cap - (used[id] || 0)));
+        if (pct > 0) { Sim.campaign.boost(S, ids, pct, 99, { officer: false }); used[id] = (used[id] || 0) + pct; } } },
     { id: "prAppeal", cat: "campaign", name: "政策を訴える（選挙戦）", desc: "比例の得票が全ブロックで+2%。選挙ごとに1回。", cost: () => 10000,
       avail: S => Sim.electionTurn.lockAction(S, "prAppeal") || ((P(S).campaignBoost?.pr || 0) > 0 ? "この選挙ではもう行った" : null), run: S => { Sim.campaign.boost(S, ["pr"], 2, 99, { officer: false }); } },
   ];
@@ -310,9 +315,9 @@
     reshuffle: [["内閣支持率", "+3（12か月ぶりなら）"]],
     demand: [["政策・予算・ポスト", "+（受けたとき）"]],
     leave: [["与党", "−"]],
-    leaderTour: [["選んだ3選挙区の得票", "+4%"]],
-    endorse: [["選んだ2選挙区の得票", "+2%"]],
-    fundsAlloc: [["選んだ選挙区の得票", "+1%/1,000万円（上限+3%）"]],
+    leaderTour: [["選んだ選挙区の得票", "+4%（補欠選挙だけなら区数で割る）"]],
+    endorse: [["選んだ選挙区の得票", "+2%（補欠選挙だけなら区数で割る）"]],
+    fundsAlloc: [["選んだ選挙区の得票", "+1%/1,000万円（補欠選挙だけなら+0.5%/250万円）"]],
     prAppeal: [["比例の得票", "+2%"]],
   };
   // 18.2 3か月以内のくり返しで効果が下がる倍率（なければ1）。

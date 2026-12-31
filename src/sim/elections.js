@@ -1037,7 +1037,7 @@
     // 28.6 選挙戦の行動の上乗せは bonus に入る（応援演説・党首の遊説・資金の重点配分）
     if (candidate) {
       const partners = pacts.filter(pc => pc.theyDrop.includes(d.id) && !pc.runner?.[d.id]).map(pc => pc.party);
-      cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d, "lower"), bonus: Sim.campaign.bonus(S, d.id),
+      cands.push({ party: "player", name: candidate.name, personId: candidate.id, quality: Sim.campaign.quality(S, candidate, d, "lower"), bonus: Sim.campaign.bonus(S, d.id, { bye: true }),
         partners, transfers: partners.map(party => ({ party, rate: .3 + (S.player.ties[party] || 0) / 100 })) }); // 4.8 基盤の動員力も bonus に含まれる（選挙区で最大+8%）
     }
     // 選挙協力：自党が降りた区は相手へ、共闘で降りた党は立てる党へ票が移る
@@ -1081,7 +1081,7 @@
     S.schedule.byeVacancies = byeVacancies(S).filter(v => !done.has(v.district));
     S.schedule.nextBye = S.schedule.byeVacancies.length ? Math.min(...S.schedule.byeVacancies.map(v => v.byeAt ?? nextByeAt(S))) : null;
     for (const id of done) if (S.player.byeCandidates) delete S.player.byeCandidates[id];
-    S.player.campaignBoost = {}; S.player.mobilizedFor = null; // 補欠選挙が同月の最後。選挙戦の上乗せは次の選挙へ持ち越さない
+    S.player.campaignBoost = {}; S.player.campaignFundsBoost = {}; S.player.mobilizedFor = null; // 補欠選挙が同月の最後。選挙戦の上乗せは次の選挙へ持ち越さない
     if (!S.schedule.byeVacancies.length) S.player.byeCandidateId = null;
     Sim.people.syncCount(S);
     const wins = results.filter(r => r.won).length;

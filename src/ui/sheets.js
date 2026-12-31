@@ -43,7 +43,7 @@
       const n = a.needs === "districts3" ? 3 : a.needs === "districts2" ? 2 : 1;
       const list = campaignDistricts();
       const opts = list.map(d => [d.id, `${d.id}（${d.label}）`]);
-      return `<div class="info">${[...Array(n)].map((_, i) => sel(`in-d${i}`, opts, opts[i]?.[0])).join(" ")}${a.id === "fundsAlloc" ? sel("in-units", [[1, "1,000万円"], [2, "2,000万円"], [3, "3,000万円"]], 1) : ""}</div>`;
+      return `<div class="info">${[...Array(n)].map((_, i) => sel(`in-d${i}`, opts, opts[i]?.[0])).join(" ")}${a.id === "fundsAlloc" ? sel("in-units", [1, 2, 3].map(u => [u, `${(Sim.campaign.byeOnlyTurn(s) ? Sim.campaign.byeCampaign(s).funds.unitCost : 1000) * u}万円`]), 1) : ""}</div>`;
     }
     return "";
   }

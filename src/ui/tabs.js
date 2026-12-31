@@ -474,9 +474,12 @@
   }
   // 28.10 広報費を選ぶ
   function adPicker(s) {
-    const cur = Sim.campaign.adBudget(s), eff = a => (Sim.campaign.adEffect(a) * 100).toFixed(1);
-    const opts = Data.TUNING.AD_BUDGETS.map(a => [a, `${a ? money(a) + "円" : "かけない"}（得票+${eff(a)}%）`]);
-    return `<label class="ad-pick">広報費 ${csel('data-in="adBudget" aria-label="広報費"', opts, cur)}</label><span class="note">選挙区と比例の得票の比が上がる。額が大きいほど伸びは小さい。公示のときに払う。</span>`;
+    const cur = Sim.campaign.adBudget(s), bye = Sim.campaign.byeOnlyTurn(s), bc = Sim.campaign.byeCampaign(s);
+    const eff = a => ((bye ? Sim.campaign.byeAdEffect(s, a) : Sim.campaign.adEffect(a)) * 100).toFixed(1);
+    const opts = Data.TUNING.AD_BUDGETS.map(a => [a, `${a ? money(bye ? Sim.campaign.byeAdCost(s, a) : a) + "円" : "かけない"}（得票+${eff(a)}%）`]);
+    const note = bye ? `補欠選挙${bc.districts}区の規模で払う（全国選挙の額を区数で割る）。得票の比が上がる。公示のときに払う。`
+      : "選挙区と比例の得票の比が上がる。額が大きいほど伸びは小さい。公示のときに払う。";
+    return `<label class="ad-pick">広報費 ${csel('data-in="adBudget" aria-label="広報費"', opts, cur)}</label><span class="note">${note}</span>`;
   }
   // 擁立状況の行で、自党の候補を立てる・外す
   function slateOp(s, house, d, list, free) {

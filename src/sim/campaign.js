@@ -100,8 +100,27 @@
     if (c.placedAt !== undefined && S.schedule.dissolvedAt !== undefined && c.placedAt >= S.schedule.dissolvedAt) q -= .03; // 28.3 準備不足
     return q * Sim.stronghold.koenkaiMult(S, c, d); // 28.2 後援会
   }
-  // 選挙区ごとの上乗せ（28.6、22.6、11.7、26.4）
-  function bonus(S, did) {
+  // 28.6、28.10 補欠選挙の規模。区数が少ないときは、全国選挙と同じ費用と効きにしない。
+  // 広報費は10区で全国と同じ額、1区では10分の1。効きは費用ほどは細らせず、倍率の平方根を掛ける。
+  // 党首の遊説・応援演説は、実際に回れる区数（最大3区・2区）で費用を割り、効きも平方根で細らせる。
+  function byeDistrictCount(S) {
+    const all = S.schedule.byeVacancies || [], due = all.filter(v => (v.byeAt ?? S.t) <= S.t);
+    return Math.max(1, (due.length ? due : all).length);
+  }
+  const byeOnlyTurn = S => !!(S.electionTurn?.kinds?.length === 1 && S.electionTurn.kinds[0] === "bye");
+  function byeCampaign(S) {
+    const T = Data.TUNING, n = byeDistrictCount(S), adScale = Math.min(1, n / T.BYE_AD_FULL_DISTRICTS);
+    const leaderDistricts = Math.min(3, n), endorseDistricts = Math.min(2, n);
+    return { districts: n, adScale, adEffectFactor: Math.sqrt(adScale),
+      leader: { districts: leaderDistricts, cost: Math.round(1000 * leaderDistricts / 3), effect: 4 * Math.sqrt(leaderDistricts / 3) },
+      endorse: { districts: endorseDistricts, cost: Math.round(300 * endorseDistricts / 2), effect: 2 * Math.sqrt(endorseDistricts / 2) },
+      funds: { unitCost: T.BYE_FUNDS_UNIT, unitEffect: T.BYE_FUNDS_EFFECT, cap: T.BYE_FUNDS_CAP } };
+  }
+  const byeAdCost = (S, amount = adBudget(S)) => Math.round(amount * byeCampaign(S).adScale);
+  const byeAdEffect = (S, amount = adBudget(S)) => adEffect(amount) * byeCampaign(S).adEffectFactor;
+  // 選挙区ごとの上乗せ（28.6、22.6、11.7、26.4）。補欠選挙の区では、全国選挙と同月でない限り
+  // 区数で割った広報費の効きを使う
+  function bonus(S, did, opts = {}) {
     const b = P(S).campaignBoost || {};
     let x = (b[did] || 0) / 100;
     const ties = Object.values(P(S).ties); if (ties.length) x += .03 * Math.max(...ties) / 100;
@@ -110,7 +129,8 @@
     // 地方組織は組織の届き方として支持率に入っている。選挙区でも重ねて足さない。
     // ここに残すのは、投票へ行く人を増やす基盤の動員だけ（5章）
     x += Sim.supporters.districtBonus(S); // 4.8 基盤の動員（選挙区で最大+8%）
-    return x + adBonus(S);
+    const nationalTurn = S.electionTurn?.kinds?.some(k => k === "lower" || k === "upper");
+    return x + (opts.bye && !nationalTurn ? byeAdEffect(S) : adBonus(S));
   }
   // 28.10 広報費：選んだ額で、選挙区と比例の得票の比が上がる（額が大きいほど伸びは小さい）
   const adBudget = S => P(S).adBudget ?? Data.TUNING.AD_DEFAULT;
@@ -267,7 +287,8 @@
       if (U.prSeats > 0 && U.system !== "appointed") pr = new Set(upperPrList(S).map(c => c.id)).size;
     }
     // 衆参同日の選挙では、広報費は衆院の側で1回だけ払う
-    const ad = (kind === "upper" && S.electionTurn?.kinds?.includes("lower")) || (kind === "bye" && (S.electionTurn?.kinds?.includes("lower") || S.electionTurn?.kinds?.includes("upper"))) ? 0 : adBudget(S);
+    const ad = (kind === "upper" && S.electionTurn?.kinds?.includes("lower")) || (kind === "bye" && (S.electionTurn?.kinds?.includes("lower") || S.electionTurn?.kinds?.includes("upper"))) ? 0
+      : kind === "bye" ? byeAdCost(S) : adBudget(S); // 28.10 補欠選挙の広報費は区数で割る
     const deposits = smd * (T.DEPOSIT_SMD + T.KOUNIN) + pr * T.DEPOSIT_PR + dual * (T.DEPOSIT_PR / 2);
     return { cost: deposits + ad, deposits, ad, smd, pr, dual };
   }
@@ -287,7 +308,7 @@
   }
   function clearBoostAfter(S, house) {
     if (moreElectionsThisMonth(S, house)) return;
-    P(S).campaignBoost = {}; P(S).mobilizedFor = null;
+    P(S).campaignBoost = {}; P(S).campaignFundsBoost = {}; P(S).mobilizedFor = null;
   }
   // 当落を議員と候補者に反映する
   function afterLower(S, res) {
@@ -782,7 +803,7 @@
     }
     const ec = electionCost(S, kind), cost = ec.cost, funds = P(S).funds;
     const yen = n => Sim.util.money(n) + "円"; // 23章 1億円以上は億で出す
-    const breakdown = kind === "bye" ? `補欠選挙の自党候補${ec.smd}人の供託金と公認料に広報費を足した額` : kind === "lower" ? `選挙区${ec.smd}人・比例単独${ec.pr}人・重複${ec.dual}人の供託金と公認料に広報費を足した額` : `選挙区${ec.smd}人・比例${ec.pr}人の供託金と公認料に広報費を足した額`;
+    const breakdown = kind === "bye" ? `補欠選挙の自党候補${ec.smd}人の供託金と公認料に、区数で割った広報費${yen(ec.ad)}を足した額` : kind === "lower" ? `選挙区${ec.smd}人・比例単独${ec.pr}人・重複${ec.dual}人の供託金と公認料に広報費を足した額` : `選挙区${ec.smd}人・比例${ec.pr}人の供託金と公認料に広報費を足した額`;
     add(funds >= cost ? "ok" : "bad", funds >= cost ? `選挙費用の見込みは${yen(cost)}（${breakdown}）。資金${yen(funds)}で足りる` : `選挙費用の見込みは${yen(cost)}（${breakdown}）。資金${yen(Math.max(0, funds))}では足りず、足りない分は借入になる`);
     if (S.ap > 0) add("warn", `行動枠が${S.ap}つ残っている。選挙戦の行動（党首の全国遊説など）に使える`, "desk");
     return { kind, seats, cost, items };
@@ -803,5 +824,5 @@
       } else b[id] = (b[id] || 0) + pct * k; // 同じ区を重ねて選んでも上乗せは1回分
     }
   }
-  Sim.campaign = { pactDistricts, suggestPact, incumbentPact, jointDistricts, suggestJoint, incumbentJoint, makeJoint, blockOfDistrict, isUpperPrIncumbent, isUpperDistrictIncumbent, locksOf, canPlaceDistrict, canPlaceUpperDistrict, canPlaceUpper, upperDistrictHome, lowerDistrictHome, isLowerIncumbentIn, canPr, canUpperPr, setLock, readiness, electionCost, adBudget, adEffect, setAdBudget, prListView, isAutoPr, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prParamBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap, isUpperPrSeat, isUpperDistrictSeat };
+  Sim.campaign = { pactDistricts, suggestPact, incumbentPact, jointDistricts, suggestJoint, incumbentJoint, makeJoint, blockOfDistrict, isUpperPrIncumbent, isUpperDistrictIncumbent, locksOf, canPlaceDistrict, canPlaceUpperDistrict, canPlaceUpper, upperDistrictHome, lowerDistrictHome, isLowerIncumbentIn, canPr, canUpperPr, setLock, readiness, electionCost, adBudget, adEffect, setAdBudget, byeDistrictCount, byeOnlyTurn, byeCampaign, byeAdCost, byeAdEffect, prListView, isAutoPr, removePr, addPr, unplace, initCandidates, addCandidate, quality, bonus, prBonus, prParamBonus, prPopularityBonus, lowerPrBonus, upperPrBonus, upperPrList, lowerPlacement, upperPlacement, prWinners, upperPrWinners, payDeposits, afterLower, afterUpper, makePact, activePacts, place, placeUpper, setUpperPr, setPr, autoPlace, autoPlaceUpper, assignMax, boost, personById, cap, isUpperPrSeat, isUpperDistrictSeat };
 })();
