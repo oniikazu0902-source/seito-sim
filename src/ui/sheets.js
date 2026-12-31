@@ -383,7 +383,7 @@
     const allOpts = optsFor(); // 候補の一覧は役職ごとに作り直さない
     const rows = posts.map(k => `<tr><td>${esc(Sim.cabinet.POSTS[k].name)}<br><small class="mut">${esc(Sim.cabinet.POSTS[k].levers.map(l => Data.levers[l].name).join("・") || "—")}</small></td><td>${sel("cab-" + k, allOpts, val(f.plan[k]))}</td></tr>`).join("");
     const why = Sim.cabinet.checkCabinet(s, f.plan);
-    const body = `${g.pm === "player" ? enumRow("連立相手のポスト", g.coalition.filter(x => x !== "player").map(x => `${esc(sn(s, x))} ${g.posts[x] || 0}`)) : `<p class="note">自党のポストは${g.posts.player || 0}つ。</p>`}<p class="note">閣僚の過半数は国会議員（憲法68条）。党役員は閣僚を兼ねられない。得意分野が役職に合うと政策の能力+2。</p>
+    const body = `${g.pm === "player" ? enumRow("連立相手のポスト", g.coalition.filter(x => x !== "player").map(x => `${esc(sn(s, x))} ${g.posts[x] || 0}`)) : `<p class="note">自党のポストは${g.posts.player || 0}つ。</p>`}<p class="note">閣僚の過半数は国会議員（憲法68条）。党役員は閣僚を兼ねられない。得意分野が役職に合うと政策の能力+2。首班でなくても、所管の政策の効果・所管の閣法の審議と判定値・官房長官と地方創生担当大臣の効果は効く。大臣に就くと、その党の認知度・信頼・最近の評価が動く。</p>
      <table class="ptable"><tbody>${rows}</tbody></table>
      <div class="go-row"><button class="btn" data-act="cabAuto">おまかせ</button><button class="btn" data-act="cabCheck">起用する人を身体検査（1人50万円）</button></div>`;
     return shell("組閣", body, `<button class="btn primary" data-act="cabGo" ${why ? "disabled" : ""}>この顔ぶれで決める</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true, false);

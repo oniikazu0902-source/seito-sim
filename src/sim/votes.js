@@ -88,6 +88,9 @@
       const cur = S.levers[c.lever].value, nv = newValue(S, c);
       s += Math.abs(nv - f.target) < Math.abs(cur - f.target) ? 1 : Math.abs(nv - f.target) > Math.abs(cur - f.target) ? -1 : 0;
     }
+    // 所管の閣法への他党の判定値に、担当大臣の政策の能力で (policy − 5) × 0.01（26.5）
+    const bm = Sim.cabinet.billMinister(S, bill);
+    if (bm && r.id !== bm.party) s += (bm.policy - 5) * .01;
     if (!ignoreLocks) { if (bill.locked?.[r.id] === "yes") s += 1; if (bill.locked?.[r.id] === "no") s -= 1; }
     s += Math.min(.09, .03 * (bill.cosponsors || []).length);
     return s;

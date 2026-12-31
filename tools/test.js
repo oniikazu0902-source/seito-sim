@@ -1150,6 +1150,42 @@ ok("組閣の候補のプール（26.5）：他党が首相のときは自党議
   assert.strictEqual(Sim.cabinet.checkCabinet(T, { region: { party: "ldp", profileId: noms[0].id }, rec: { party: "ldp", profileId: noms[1].id } }), null, "連立相手のポストには相手の候補を入れられる");
   assert.ok(Sim.cabinet.checkCabinet(T, { region: { party: "ldp", profileId: noms[0].id }, rec: { party: "ldp", profileId: noms[0].id } }), "同じ候補を2つの役職には入れられない");
 });
+ok("大臣ポストの効果（26.5）：首班でなくても効き、就任で認知度・信頼・最近の評価が動く", () => {
+  const S = Sim.state.newGame("center", { seed: 1 });
+  Sim.cabinet.newGovernment(S, "ldp", ["ldp", "player"], [], { ldp: 16, player: 2 }, []);
+  const att0 = S.player.attention, trust0 = S.player.trust, recent0 = S.parties.player.recentEval || 0;
+  const free = S.player.legislators.filter(m => !Object.values(S.player.officers).includes(m.id));
+  const plan = { mhlw: { party: "player", memberId: free[0].id }, region: { party: "player", memberId: free[1].id } };
+  for (const x of Object.values(plan)) { const m = S.player.legislators.find(z => z.id === x.memberId); m.policy = 9; }
+  assert.strictEqual(Sim.cabinet.setCabinet(S, plan).ok, true);
+  // 他党の大臣も全員記録される
+  assert.strictEqual(Object.keys(S.government.cabinet).length, 19, "首相と閣僚18人が記録される");
+  assert.ok(Sim.cabinet.minister(S, "cs"), "官房長官が記録される");
+  assert.ok(Sim.cabinet.minister(S, "region"), "地方創生担当大臣が記録される");
+  // 就任で認知度・信頼・最近の評価が動く（支持率は直接増やさない）
+  assert.ok(S.player.attention > att0, "認知度（注目）が上がる");
+  assert.ok(S.player.trust > trust0, "政策の能力が高い人を起用すると信頼が上がる");
+  assert.ok((S.parties.player.recentEval || 0) > recent0, "最近の評価が上がる");
+  // 所管の閣法：担当大臣の政策の能力で審議が短くなり、他党の判定値に入る
+  const post = Object.keys(plan).find(k => Sim.cabinet.POSTS[k].levers.length);
+  const lever = Sim.cabinet.POSTS[post].levers[0];
+  const bill = Sim.bills.makeLeverBill(S, "ldp", [{ lever, steps: 1 }], "cabinet");
+  const bm = Sim.cabinet.billMinister(S, bill);
+  assert.ok(bm && bm.party === "player" && bm.policy >= 8, "自党の大臣が所管の担当になる");
+  Sim.bills.start(S, bill, "lower");
+  assert.strictEqual(bill.voteAt, S.t + 1, "委員会審議が1か月短い");
+  const r = S.parties.reiwa;
+  const withFx = Sim.votes.score(S, r, bill);
+  const saved = S.government.cabinet[post]; delete S.government.cabinet[post];
+  assert.ok(Math.abs(withFx - Sim.votes.score(S, r, bill) - (bm.policy - 5) * .01) < 1e-9, "他党の判定値に (policy−5)×0.01 が入る");
+  S.government.cabinet[post] = saved;
+  // 画面に出す効果の行がある
+  assert.ok(Sim.cabinet.effectLines(S).some(x => x.includes("内閣官房長官")), "官房長官の効果が出る");
+  assert.ok(Sim.cabinet.effectLines(S).some(x => x.includes("所管の政策の効果")), "自党の大臣の所管の効果が出る");
+  const fs = require("fs"), path = require("path");
+  const tabs = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "tabs.js"), "utf8");
+  assert.ok(tabs.includes("大臣ポストの効果") && tabs.includes("Sim.cabinet.effectLines"), "国会タブに大臣ポストの効果が出る");
+});
 ok("組閣で固まらない（23章、26.5）：内閣改造の下書き、候補の遅延描画、おまかせの重複なし", () => {
   const fs = require("fs"), path = require("path");
   const read = p => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
@@ -2596,7 +2632,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.1.0"'), "バージョン表示はv4.1.0");
+  assert.ok(index.includes('"v4.2.0"'), "バージョン表示はv4.2.0");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2662,7 +2698,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.1.0"'), "バージョン表示はv4.1.0");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.2.0"'), "バージョン表示はv4.2.0");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];

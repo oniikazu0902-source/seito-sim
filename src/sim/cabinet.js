@@ -41,6 +41,7 @@
     S.government = g;
     for (const id of Sim.state.alive(S)) S.parties[id].ruling = g.coalition.includes(id);
     if (g.coalition.includes("player")) S.cabinetDraft = draftCabinet(S);
+    else { g.cabinet = { pm: { party: pm, leader: true } }; fillCabinet(S, g.cabinet); }
     S.log.push({ type: "government", pm, coalition: [...g.coalition], outside: [...g.outside] });
     return g;
   }
@@ -248,8 +249,9 @@
   function setCabinet(S, plan) {
     const why = checkCabinet(S, plan); if (why) return { ok: false, reason: why };
     const g = S.government, d = S.cabinetDraft, prev = g.cabinet || {};
-    const cab = g.pm === "player" ? { pm: { party: "player", leader: true } } : { ...(g.cabinet || {}) };
-    let changedEarly = 0;
+    const cab = g.pm === "player" ? { pm: { party: "player", leader: true } }
+      : { pm: { party: g.pm, leader: true }, ...Object.fromEntries(Object.entries(g.cabinet || {}).filter(([, x]) => x.party !== "player")) };
+    let changedEarly = 0; const newly = [];
     for (const [post, x] of Object.entries(plan)) {
       if (post === "pm") continue;
       const entry = { party: x.party };
@@ -259,8 +261,12 @@
       entry.since = prev[post] && (prev[post].memberId === entry.memberId && prev[post].profile?.id === entry.profile?.id) ? prev[post].since : S.t;
       cab[post] = entry;
       const m = entry.memberId && S.player.legislators.find(z => z.id === entry.memberId);
-      if (m) { m.post = "cab:" + post; m.postSince = entry.since; if (entry.since === S.t) { m.loyalty = clamp(m.loyalty + 10, 0, 100); if (Sim.people.heavies(S).includes(m)) S.player.cohesion += 3; } }
+      if (m) { m.post = "cab:" + post; m.postSince = entry.since; if (entry.since === S.t) { m.loyalty = clamp(m.loyalty + 10, 0, 100); if (Sim.people.heavies(S).includes(m)) S.player.cohesion += 3; newly.push(m); } }
     }
+    // 首班でない連立でも、他党の大臣を全員記録する。所管・官房長官・地方創生・閣法の効果は
+    // 担当大臣の党が首班かどうかによらず効く（26.5）
+    fillCabinet(S, cab);
+    appointmentEffect(S, "player", newly);
     // 連立相手が強く望む役職を外した（26.5）
     for (const id of g.coalition) if (id !== "player") {
       const want = Object.entries(POSTS).filter(([, v]) => v.levers.some(l => S.parties[id].flagship.some(f => f.lever === l))).map(([k]) => k);
@@ -330,6 +336,84 @@
       }
     }
     return plan;
+  }
+  // 26.5 大臣ポストを取る効果。支持率そのものは直接増やさず、認知度・信頼・最近の評価を動かす。
+  // 人数が多いほど効きは薄まる（平方根）。信頼と最近の評価は起用した人の政策の能力で符号が変わる
+  function appointmentEffect(S, partyId, people) {
+    if (!people.length || !S.parties[partyId]) return;
+    const n = people.length, avg = sum(people.map(p => p.policy ?? 5)) / n, root = Math.sqrt(n);
+    const aware = Math.min(6, 1.5 * root), trust = (avg - 5) * .4, recent = .03 * root + (avg - 5) * .02;
+    const p = S.parties[partyId];
+    if (partyId === "player") {
+      S.player.attention = clamp(S.player.attention + aware, 0, 100);
+      S.player.trust = clamp(S.player.trust + trust, 0, 100);
+    } else {
+      if (p.awareness !== undefined) p.awareness = clamp(p.awareness + aware, 5, 97);
+      if (p.trustVal !== undefined) p.trustVal = clamp(p.trustVal + trust, 5, 95);
+    }
+    p.recentEval = clamp((p.recentEval || 0) + recent, -1.2, 1.2);
+  }
+  // 26.5 他党の大臣を、割り当てられたポストの数だけ記録する。自党のポストはプレイヤーが選ぶので埋めない。
+  // 看板政策を所管する役職を先に取り、首相の党は官房長官・財務・外務を先に取る
+  function fillCabinet(S, cab) {
+    const g = S.government; if (!g) return cab;
+    const counts = {};
+    for (const [post, x] of Object.entries(cab)) if (post !== "pm") counts[x.party] = (counts[x.party] || 0) + 1;
+    const order = [g.pm, ...g.coalition.filter(id => id !== g.pm)];
+    for (const id of order) {
+      if (id === "player" || !S.parties[id]) continue;
+      let want = (g.posts[id] || 0) - (counts[id] || 0);
+      if (want <= 0) continue;
+      const flagship = NONPM.filter(k => POSTS[k].levers.some(l => S.parties[id].flagship.some(f => f.lever === l)));
+      const key = id === g.pm ? ["cs", "mof", "mofa"] : [];
+      const newly = [];
+      for (const post of [...new Set([...key, ...flagship, ...NONPM])]) {
+        if (want <= 0) break;
+        if (cab[post]) continue;
+        const profile = partnerProfile(S, id);
+        cab[post] = { party: id, profile, since: S.t };
+        newly.push(profile); want--;
+      }
+      appointmentEffect(S, id, newly);
+    }
+    return cab;
+  }
+  // 既存の保存データで他党の大臣が記録されていない内閣を、読み込んだときに埋める
+  function ensureCabinet(S) {
+    const g = S.government; if (!g || S.cabinetDraft) return;
+    if (!g.cabinet) { if (g.coalition.includes("player")) return; g.cabinet = { pm: { party: g.pm, leader: true } }; }
+    fillCabinet(S, g.cabinet);
+  }
+  const effectivePolicy = (person, post) => Math.min(10, (person?.policy ?? 5) + (POSTS[post]?.spec && person?.specialty === POSTS[post].spec ? 2 : 0));
+  // 所管の閣法の担当大臣。法案が動かす水準を所管する役職の中で、政策の能力が一番高い人
+  function billMinister(S, bill) {
+    if (!bill || bill.kind !== "cabinet") return null;
+    let best = null;
+    for (const c of bill.changes || []) {
+      const post = Object.keys(POSTS).find(p => POSTS[p].levers.includes(c.lever));
+      const person = post && minister(S, post);
+      if (!person) continue;
+      const policy = effectivePolicy(person, post);
+      if (!best || policy > best.policy) best = { post, person, party: S.government.cabinet[post].party, policy };
+    }
+    return best;
+  }
+  // 画面に出す大臣ポストの効果（26.5）。自党の大臣と、誰が持っても効く役職を出す
+  function effectLines(S) {
+    const g = S.government, cab = g?.cabinet; if (!cab) return [];
+    const lines = [];
+    for (const post of NONPM) {
+      const x = cab[post]; if (!x) continue;
+      const m = minister(S, post); if (!m) continue;
+      const mine = x.party === "player";
+      if (post === "cs") lines.push(`内閣官房長官（${m.name}）：内閣支持率に毎月 ${(m.debate - 5) * .2 >= 0 ? "+" : ""}${((m.debate - 5) * .2).toFixed(1)}`);
+      else if (post === "region") lines.push(`地方創生担当大臣（${m.name}）：${mine ? "自党" : S.parties[x.party]?.short || ""}の市町村長が増えやすくなる`);
+      else if (mine && POSTS[post].levers.length) {
+        const pol = effectivePolicy(m, post);
+        lines.push(`${POSTS[post].name}（${m.name}）：所管の政策の効果 ×${(.9 + pol * .02).toFixed(2)}、所管の閣法の判定値 ${(pol - 5) * .01 >= 0 ? "+" : ""}${((pol - 5) * .01).toFixed(2)}${pol >= 8 ? "、委員会審議が1か月短い" : ""}`);
+      } else if (mine) lines.push(`${POSTS[post].name}（${m.name}）：就任で認知度・信頼・最近の評価が動く`);
+    }
+    return lines;
   }
   function removeMinister(S, memberId) {
     const g = S.government; if (!g.cabinet) return;
@@ -477,11 +561,11 @@
     const ind = S.indicators;
     const mood = Sim.indicators.mood(S);
     let dA = mood * 10 + Sim.rng.range(S, -1, 1) - (g.scandalDrag || 0) * 1.5;
-    const cs = minister(S, "cs"); if (cs && g.pm === "player") dA += (cs.debate - 5) * .2;
+    const cs = minister(S, "cs"); if (cs) dA += (cs.debate - 5) * .2; // 官房長官の党によらず効く（26.5）
     g.approval = clamp(g.approval + dA + (40 - g.approval) * .02, 0, 100);
     if (g.scandalDrag) { if (Sim.rng.chance(S, .3)) { g.approval = clamp(g.approval - 5, 0, 100); g.scandalDrag = 0; S.log.push({ type: "forcedResignation" }); } }
     // 26.5 失言
-    if (g.pm === "player" && g.cabinet) for (const [post, x] of Object.entries(g.cabinet)) {
+    if (g.cabinet) for (const [post, x] of Object.entries(g.cabinet)) {
       const m = minister(S, post); if (!m || post === "pm") continue;
       if (Sim.rng.chance(S, (10 - m.debate) * .004)) { g.approval = clamp(g.approval - 3, 0, 100); m.popularity = clamp(m.popularity - 10, 0, 100); S.log.push({ type: "gaffe", name: m.name, post: POSTS[post].name }); break; }
     }
@@ -541,5 +625,5 @@
     if (b.kind === "cabinet") for (const id of g.coalition) if (id !== g.pm && id !== "player" && b.firstTally?.parties[id]?.att === "no") g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 5 * (b.salience ?? .5) * 10 / 5, 0, 100);
     if (!passed && (b.salience ?? .5) >= .5) markCause(S, "主要法案の否決");
   }
-  Sim.cabinet = { POSTS, NONPM, newGovernment, oppositionFirst, utility, proposePosts, openTalks, aiPlan, aiOffer, evalCounter, counter, acceptOffer, propose, evaluatePlan, endRound, form, draftCabinet, checkCabinet, setCabinet, autoCabinet, removeMinister, minister, ministerFor, reshuffle, desire, monthlyDissolution, respondWind, dissolve, hasCause, causeReason, markCause, noConfidence, resolveNoConfidence, respondNoConfidence, monthlyCoalition, leaveCoalition, partnerRequests, respondPartnerRequest, demand, onBillDone, majority, coalitionSeats };
+  Sim.cabinet = { POSTS, NONPM, newGovernment, oppositionFirst, utility, proposePosts, openTalks, aiPlan, aiOffer, evalCounter, counter, acceptOffer, propose, evaluatePlan, endRound, form, draftCabinet, checkCabinet, setCabinet, autoCabinet, removeMinister, minister, ministerFor, reshuffle, desire, monthlyDissolution, respondWind, dissolve, hasCause, causeReason, markCause, noConfidence, resolveNoConfidence, respondNoConfidence, monthlyCoalition, leaveCoalition, partnerRequests, respondPartnerRequest, demand, onBillDone, majority, coalitionSeats, fillCabinet, ensureCabinet, effectivePolicy, billMinister, effectLines, appointmentEffect };
 })();

@@ -422,11 +422,13 @@
   // 22.5 市長選（全体の1/48が毎月改選）
   function mayorsMonthly(S) {
     const ids = Sim.state.alive(S), lp = sum(ids.map(id => S.parties[id].local.localPower)) || 1;
-    const region = S.government.pm === "player" ? Sim.cabinet.minister(S, "region") : null;
+    // 地方創生担当大臣の党によらず、その党の市町村長が増えやすくなる（26.5）
+    const region = Sim.cabinet.minister(S, "region");
+    const regionParty = S.government.cabinet?.region?.party;
     for (const id of ids) {
       const p = S.parties[id], target = Data.LOCAL_TOTAL.mayors * .6 * p.local.localPower / lp;
       p.local.mayors = Math.max(0, p.local.mayors + (target - p.local.mayors) / 48);
-      if (id === "player" && region) p.local.mayors += (region.coord / 50) * .1;
+      if (id === regionParty && region) p.local.mayors += (region.coord / 50) * .1;
     }
   }
   // 22.4 統一地方選

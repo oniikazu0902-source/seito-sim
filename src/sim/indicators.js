@@ -16,8 +16,9 @@
     S.fxCount[key] = n + Math.abs(steps);
     const k = Math.pow(.7, n) * Math.min(Math.abs(steps), 1 + (Math.abs(steps) - 1) * .7) * Math.sign(steps);
     let mult = 1;
-    const m = S.government?.pm === "player" ? Sim.cabinet.ministerFor(S, lever) : null;
-    if (m) { const post = Object.keys(Sim.cabinet.POSTS).find(p => Sim.cabinet.POSTS[p].levers.includes(lever)); const pol = m.policy + (m.specialty === Sim.cabinet.POSTS[post].spec ? 2 : 0); mult = .9 + Math.min(10, pol) * .02; }
+    // 所管の大臣の党が首班かどうかによらず効く（26.5）
+    const m = Sim.cabinet.ministerFor(S, lever);
+    if (m) { const post = Object.keys(Sim.cabinet.POSTS).find(p => Sim.cabinet.POSTS[p].levers.includes(lever)); mult = .9 + Sim.cabinet.effectivePolicy(m, post) * .02; }
     for (const fx of d.fx) addFx(S, fx.ind, fx.amount * k * mult, fx.lag, 12, fx.fade ?? null);
   }
   function monthly(S) {

@@ -128,7 +128,10 @@
   }
   function start(S, bill, house) {
     Sim.systems.stampAllocation(S, bill); // 12.2 配分方式は、後から審議を始めた方を優先する
-    bill.firstHouse = house; bill.stage = "committee"; bill.voteAt = S.t + (bill.kind === "amendment" ? 3 : bill.kind === "supplementary" ? 1 : 2);
+    bill.firstHouse = house; bill.stage = "committee";
+    // 所管の閣法は、担当大臣の政策の能力が8以上なら委員会審議が1か月短い（26.5。首班かどうかによらない）
+    const bm = Sim.cabinet.billMinister(S, bill);
+    bill.voteAt = S.t + (bill.kind === "amendment" ? 3 : bill.kind === "supplementary" || (bm && bm.policy >= 8) ? 1 : 2);
     if (bill.sponsor === "player" || bill.cosponsors.includes("player")) bill.playerVote = "yes";
     if (!S.bills.includes(bill)) S.bills.push(bill);
     const supportFx = Sim.stance.applySubmission(S, bill); // 10.5 提出した時点で支持率が動く

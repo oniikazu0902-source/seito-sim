@@ -202,6 +202,7 @@
     ensureOwnColor(st); // 自党の色が他党と近い保存データもずらす
     Sim.local.normalizeGovernors(st); // 22.9 知事の持ち方をそろえる（配列のままの保存データも読める）
     Sim.local.syncGovernorCounts(st);
+    Sim.cabinet.ensureCabinet(st); // 26.5 他党の大臣が記録されていない内閣を埋める
     return { version: SCHEMA, state: st };
   }
   const deserialize = json => migrate(typeof json === "string" ? JSON.parse(json) : json).state;

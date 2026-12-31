@@ -166,7 +166,8 @@
       ${enumRow("与党", g.coalition.map(id => `${esc(sn(s, id))}${id !== g.pm && id !== "player" ? `（満足度${Math.round(g.satisfaction[id] ?? 60)}）` : ""}`))}
       ${g.outside.length ? enumRow("閣外協力", g.outside.map(id => esc(sn(s, id)))) : ""}
       ${g.agreements.length ? enumRow("政策合意", g.agreements.map(a => `${esc(Data.levers[a.lever].name)}を${leverText(a.lever, a.target)}に（${a.done ? "実現" : a.failed ? "期限切れ" : `期限 ${Sim.util.dateText(a.due)}`}）`)) : ""}
-      ${s.government.cabinet ? enumRow("閣僚", Object.entries(s.government.cabinet).filter(([k]) => k !== "pm").map(([k, x]) => { const m = Sim.cabinet.minister(s, k); return `<b>${Sim.cabinet.POSTS[k].name}</b> ${esc(m?.name || "")}${x.party !== "player" ? `（${x.party === "civilian" ? "民間" : esc(sn(s, x.party))}）` : ""}`; })) : ""}</div>
+      ${s.government.cabinet ? enumRow("閣僚", Object.entries(s.government.cabinet).filter(([k]) => k !== "pm").map(([k, x]) => { const m = Sim.cabinet.minister(s, k); return `<b>${Sim.cabinet.POSTS[k].name}</b> ${esc(m?.name || "")}${x.party !== "player" ? `（${x.party === "civilian" ? "民間" : esc(sn(s, x.party))}）` : ""}`; })) : ""}
+      ${enumRow("大臣ポストの効果", Sim.cabinet.effectLines(s).map(esc))}</div>
      <div class="sec"><div class="sec-h"><h2>衆院</h2><span class="meta">${Sim.state.lowerQuota(s)}議席・過半数${Sim.cabinet.majority(s)}</span></div>${dietHemicycle(s, "lower")}</div>
      <div class="sec"><div class="sec-h"><h2>参院</h2><span class="meta">${uq}議席・与党${rulingUp}${rulingUp < Sim.state.half(uq) ? "（ねじれ）" : ""}${s.upperSystem.transitionUntil && s.upperSystem.transitionUntil > s.t ? `・移行中（${Sim.util.dateText(s.upperSystem.transitionUntil)}に完了）` : ""}</span></div>
       ${dietHemicycle(s, "upper")}</div>
