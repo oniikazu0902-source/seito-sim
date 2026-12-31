@@ -12,14 +12,17 @@
   const seats = p => p.lower + p.upperA + p.upperB;
 
   function ensurePartyFields(S, p) {
-    if (p.trustVal === undefined) p.trustVal = p.id === "player" ? S.player.trust : clamp(42 + (p.organized ? 10 : 0) + seats(p) / 12, 30, 68);
-    if (p.awareness === undefined) p.awareness = clamp(18 + Math.sqrt(seats(p)) * 5 + p.support * 1.2, 8, 97);
+    // 無所属・その他は政党ではなく寄せ集めなので、党としての認知度・信頼・組織・基盤を持たない。
+    // 持たせると中道の位置と地方議員の数で浮動層を集め、基礎評価が消えたあとに膨らむ
+    if (p.trustVal === undefined) p.trustVal = p.id === "player" ? S.player.trust : p.independent ? 38 : clamp(42 + (p.organized ? 10 : 0) + seats(p) / 12, 30, 68);
+    if (p.awareness === undefined) p.awareness = p.independent ? 12 : clamp(18 + Math.sqrt(seats(p)) * 5 + p.support * 1.2, 8, 97);
     if (!Array.isArray(p.recentEval)) p.recentEval = S.segments.map(() => clamp(+p.recentEval || 0, -1.2, 1.2));
     if (!Array.isArray(p.manifesto)) p.manifesto = [...(p.id === "player" && S.player.manifesto ? S.player.manifesto : p.axes)];
     if (!Array.isArray(p.anchorAxes)) p.anchorAxes = [...p.manifesto];
     if (p.manifestoAt === undefined) p.manifestoAt = p.id === "player" ? S.player.manifestoAt : null;
     if (!Array.isArray(p.manifestoHistory)) p.manifestoHistory = [];
-    if (!Array.isArray(p.bases)) p.bases = p.id === "player" ? (S.player.bases || []) : Sim.supporters.basesForAxes(p.axes);
+    if (!Array.isArray(p.bases)) p.bases = p.id === "player" ? (S.player.bases || []) : p.independent ? [] : Sim.supporters.basesForAxes(p.axes);
+    if (p.independent) p.bases = [];
     if (p.id === "player") { if (S.player.manifesto && S.player.manifesto !== p.manifesto && p.manifestoAt === null) p.manifesto = S.player.manifesto; else S.player.manifesto = p.manifesto; p.bases = S.player.bases || p.bases; }
     if (p.calib === undefined) p.calib = 0;
     if (p.calib0 === undefined) p.calib0 = p.calib; // 基礎評価は決めた期間で直線的に消す（monthly）
@@ -30,6 +33,7 @@
   // 地方議員・支部・基盤をそれぞれ重ねて足さない。党員は人の分として小さい上限で数える
   function orgReach(S, p, seg) {
     ensurePartyFields(S, p);
+    if (p.independent) return 0; // 寄せ集めの地方議員は政党の組織ではない
     let v = clamp((p.local?.localPower || 0) / 100, 0, 1) * .75;
     const bonus = seg ? Sim.supporters.segmentBonus(S, seg, p.id)
       : sum(S.segments.map(g => g.w * Sim.supporters.segmentBonus(S, g, p.id)));
@@ -346,7 +350,7 @@
     M.rivalNotes = [];
     for (const id of ids) {
       const p = S.parties[id]; ensurePartyFields(S, p);
-      const baseAware = clamp(18 + Math.sqrt(seats(p)) * 5 + p.support * 1.2, 8, 97);
+      const baseAware = p.independent ? 12 : clamp(18 + Math.sqrt(seats(p)) * 5 + p.support * 1.2, 8, 97);
       if (id !== "player") {
         const dAware = (baseAware - p.awareness) * .06 + Sim.rng.range(S, -.6, .9);
         p.awareness = clamp(p.awareness + dAware, 5, 97);

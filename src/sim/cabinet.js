@@ -133,6 +133,7 @@
     let cost = sum((c.agreements || []).filter(a => a.by === "player").map(a => Math.max(0, -Sim.votes.policyEval(S, pm, agreementBill(S, a))) * .5));
     cost += Math.max(0, (c.posts?.player || 0) - fair) * .08;
     cost += (c.wantPosts || []).filter(k => ["cs", "mof", "mofa"].includes(k)).length * .10;
+    cost += Math.max(0, c.wantCommitteeChairs || 0) * .06;
     const V = .6 * need + .2 * F + .2 * (S.player.ties[c.pm] || 0) / 100 - cost + (c.threat ? .2 * need : 0) + Sim.state.rules(S).coalitionBias;
     return { accept: V >= Data.TUNING.COUNTER_ACCEPT, V, need };
   }
@@ -148,7 +149,7 @@
     if (ev.accept) { form(S, full); return { ok: true, ev }; }
     // 中間の案
     const mid = Math.round(((t.offer.posts.player || 0) + (full.posts.player || 0)) / 2);
-    t.offer = { ...t.offer, posts: { ...t.offer.posts, player: mid }, agreements: [...t.offer.agreements, ...(c.addAgreements || []).slice(0, 1).map(a => ({ ...a, by: "player" }))], wantPosts: (c.wantPosts || []).slice(0, Math.max(0, mid - 1)) };
+    t.offer = { ...t.offer, posts: { ...t.offer.posts, player: mid }, agreements: [...t.offer.agreements, ...(c.addAgreements || []).slice(0, 1).map(a => ({ ...a, by: "player" }))], wantPosts: (c.wantPosts || []).slice(0, Math.max(0, mid - 1)), wantCommitteeChairs: Math.max(0, (c.wantCommitteeChairs || 0) - 1) };
     return { ok: false, ev };
   }
   function acceptOffer(S) { const t = S.talks; if (!t?.offer) return false; form(S, t.offer); return true; }
@@ -194,6 +195,8 @@
         plan.posts[plan.pm] = Math.max(1, 18 - plan.members.filter(id => id !== plan.pm).reduce((a, id) => a + (plan.posts[id] || 0), 0)); } }
     newGovernment(S, plan.pm, plan.members.filter(x => !(plan.outside || []).includes(x)), plan.outside || [], plan.posts, plan.agreements);
     if (plan.wantPosts) S.government.wantPosts = plan.wantPosts;
+    S.government.committeeChairDemand = plan.wantCommitteeChairs || 0;
+    if (S.committees) Sim.committees.ensure(S, { force: true, forceChairs: true });
     S.talks = null;
     S.schedule.lastLowerSupport = S.parties[plan.pm].support;
     if (S.government.coalition.includes("player")) S.player.cohesion = clamp(S.player.cohesion + 10, 0, 100);
@@ -622,12 +625,14 @@
     const c = { pm: g.pm, members: g.coalition, posts: { ...g.posts }, agreements: [], wantPosts: [], threat: !!d.threat };
     if (d.kind === "policy") c.agreements = [{ lever: d.lever, target: d.target, by: "player" }];
     if (d.kind === "post") c.posts.player = (g.posts.player || 0) + 1;
+    if (d.kind === "committee") c.wantCommitteeChairs = 1;
     if (d.kind === "budget") c.agreements = [];
     const ev = evalCounter(S, c);
     S.log.push({ type: "demand", kind: d.kind, accepted: ev.accept });
     if (ev.accept) {
       if (d.kind === "policy") { const cur = S.levers[d.lever].value, step = Data.levers[d.lever].step; const steps = Math.max(-3, Math.min(3, Math.round((d.target - cur) / step))); if (steps) { const b = Sim.bills.makeLeverBill(S, g.pm, [{ lever: d.lever, steps }], "cabinet"); Sim.bills.submit(S, b); } g.agreements.push({ lever: d.lever, target: d.target, due: S.t + 12, by: "player", start: cur }); }
       if (d.kind === "post") { g.posts.player = (g.posts.player || 0) + 1; g.posts[g.pm] = Math.max(1, (g.posts[g.pm] || 1) - 1); S.cabinetDraft = draftCabinet(S); }
+      if (d.kind === "committee") { g.committeeChairDemand = (g.committeeChairDemand || 0) + 1; Sim.committees.ensure(S, { force: true, forceChairs: true }); }
       if (d.kind === "budget") (S.player.budgetPromises = S.player.budgetPromises || []).push({ cat: d.cat, pct: d.pct || 2, from: g.pm });
       if (d.kind === "fire") removeMinister(S, null);
       if (d.kind === "dissolve") g.playerWind = d.value;

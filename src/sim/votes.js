@@ -68,6 +68,7 @@
         const before = part.partiesBefore?.[r.id] || 0, after = part.partiesAfter?.[r.id] || 0;
         s += clamp((after - before) / Math.max(12, before), -.5, .5) * .4;
       }
+      if (Sim.committees.isSystemKey(bill.systemKey)) s += clamp(Sim.committees.postDelta(S, bill.systemKey, r.id), -1, 1) * .45;
       if (sys.baseBias && r.base >= .7) s += sys.baseBias;
       if (sys.special && sys.special[r.id]) s += sys.special[r.id];
       // 7.3 R：定数を減らす法案で、議席が提出要件の2倍未満の党

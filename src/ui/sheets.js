@@ -137,10 +137,11 @@
     // 成立した場合の選挙の見込みを、いまの制度の見込みと並べて出す（選ぶたびに計算し直す）
     const pv = Sim.systems.preview(s, f.key), house = Data.systemBills[f.key].house;
     const sg = n => (n > 0 ? "+" : "") + n;
-    const fcText = !pv.applied ? "後から決めた配分方式を優先するため、この法案が成立しても方式は変わらない。"
+    const commText = Sim.committees.isSystemKey(f.key) ? `自党の委員長・理事ポストの増減の見込み ${Sim.committees.postDelta(s, f.key, "player") >= 0 ? "+" : ""}${Sim.committees.postDelta(s, f.key, "player").toFixed(2)}。委員会が増えると委員長と理事のポストが増え、減ると所管がまとまる。` : "";
+    const fcText = commText || (!pv.applied ? "後から決めた配分方式を優先するため、この法案が成立しても方式は変わらない。"
       : house === "upper" ? `参院選の自党の見込み ${pv.upper.before}議席 → ${pv.upper.after}議席（${sg(pv.upper.after - pv.upper.before)}）。`
       : house === "lower" ? `衆院選の自党の見込み ${pv.lower.before.player}議席（選挙区${pv.lower.before.smd}・比例${pv.lower.before.pr}）→ ${pv.lower.after.player}議席（選挙区${pv.lower.after.smd}・比例${pv.lower.after.pr}、${sg(pv.lower.after.player - pv.lower.before.player)}）。与党（自党を除く）${pv.lower.before.ruling}→${pv.lower.after.ruling}、野党第一党の陣営 ${pv.lower.before.opp}→${pv.lower.after.opp}。`
-      : "選挙の議席の見込みは変わらない（国会のルールの変更）。";
+      : "選挙の議席の見込みは変わらない（国会のルールの変更）。");
     const shapeText = pv.lower.shapeAfter && house === "lower" ? `区割りは${pv.lower.shapeBefore.districts}区・${pv.lower.shapeBefore.min}〜${pv.lower.shapeBefore.max}人区 → ${pv.lower.shapeAfter.districts}区・${pv.lower.shapeAfter.min}〜${pv.lower.shapeAfter.max}人区、比例の層は${pv.lower.shapeAfter.prSeats ? pv.lower.shapeAfter.prSeats + "議席" : "なし"}。` : "";
     const body = `${gtabs}<div class="optlist">${list}</div><div class="info"><b class="k">成立した場合の見込み</b>${esc(fcText + shapeText)}</div><div class="info"><b class="k">票読み（衆院）</b>賛成${lo.yes}・反対${lo.no}・保留${lo.abstain}。制度観（0に近いほど比例重視）と議席の取り方で賛否が決まる（4.3）。</div>
      <table class="ptable"><thead><tr><th>党</th><th>衆</th><th>制度観</th><th>判定値</th><th>連名</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -339,10 +340,10 @@
     let offer = "";
     if (t.offer) {
       const o = t.offer;
-      f.posts = f.posts ?? (o.posts.player || 0); f.want = f.want || []; f.addLever = f.addLever || ""; f.addTarget = f.addTarget ?? ""; f.drop = f.drop || "";
+      f.posts = f.posts ?? (o.posts.player || 0); f.want = f.want || []; f.addLever = f.addLever || ""; f.addTarget = f.addTarget ?? ""; f.drop = f.drop || ""; f.wantCommitteeChairs = f.wantCommitteeChairs ?? (o.wantCommitteeChairs || 0);
       const fair = s.parties.player.lower / Math.max(1, Sim.cabinet.coalitionSeats(s, o.members)) * 18;
-      const counter = { posts: +f.posts, wantPosts: f.want, addAgreements: f.addLever ? [{ lever: f.addLever, target: +f.addTarget || Sim.votes.snap(f.addLever, Sim.votes.ideal(s.parties.player.axes, f.addLever, s.parties.player.flagship)) }] : [], dropAgreement: f.drop ? +f.drop : 0, outside: !!f.outside };
-      const full = { ...o, posts: { ...o.posts, player: counter.outside ? 0 : counter.posts }, agreements: [...o.agreements, ...counter.addAgreements.map(a => ({ ...a, by: "player" }))], wantPosts: counter.wantPosts, outside: counter.outside ? ["player"] : [] };
+      const counter = { posts: +f.posts, wantPosts: f.want, wantCommitteeChairs: +f.wantCommitteeChairs || 0, addAgreements: f.addLever ? [{ lever: f.addLever, target: +f.addTarget || Sim.votes.snap(f.addLever, Sim.votes.ideal(s.parties.player.axes, f.addLever, s.parties.player.flagship)) }] : [], dropAgreement: f.drop ? +f.drop : 0, outside: !!f.outside };
+      const full = { ...o, posts: { ...o.posts, player: counter.outside ? 0 : counter.posts }, agreements: [...o.agreements, ...counter.addAgreements.map(a => ({ ...a, by: "player" }))], wantPosts: counter.wantPosts, wantCommitteeChairs: counter.wantCommitteeChairs, outside: counter.outside ? ["player"] : [] };
       const ev = Sim.cabinet.evalCounter(s, full);
       offer = `<div class="decide urgent"><b>${esc(UI.text.pn(s, o.pm))}からの条件</b>
         <p>首相は${esc(sn(s, o.pm))}。自党のポスト ${o.posts.player || 0}。</p>${enumRow(`連立（衆院${Sim.cabinet.coalitionSeats(s, o.members)}議席）`, o.members.map(id => esc(sn(s, id))))}${enumRow("政策合意", o.agreements.map(a => `${esc(Data.levers[a.lever].name)}を${leverText(a.lever, a.target)}に`))}
@@ -350,6 +351,7 @@
         <div class="go-row"><button class="btn primary" data-act="talksAccept">この条件で受ける</button></div>
         <div class="fields"><div class="field"><label>求めるポストの数</label>${sel("posts", [...Array(Math.max(2, Math.ceil(fair * 2)) + 1)].map((_, i) => [i, i]), f.posts)}</div>
          <div class="field"><label>求める役職</label>${sel("want", Sim.cabinet.NONPM.map(k => [k, Sim.cabinet.POSTS[k].name]), f.want, "multiple")}</div>
+         <div class="field"><label>求める委員長ポストの数（衆参それぞれ）</label>${sel("wantCommitteeChairs", [0,1,2,3,4,5].map(i => [i, i]), f.wantCommitteeChairs)}</div>
          <div class="field"><label>加える政策合意</label>${sel("addLever", [["", "なし"], ...leverOpts()], f.addLever)}</div>
          <div class="field"><label>相手の合意を外す</label>${sel("drop", [["", "外さない"], ...o.agreements.map((a, i) => [i + 1, Data.levers[a.lever].name])], f.drop)}</div>
          <div class="field"><label><input type="checkbox" data-f="outside" ${f.outside ? "checked" : ""}> 閣外協力にする</label></div></div>
@@ -400,7 +402,7 @@
     const rows = Object.entries(Sim.people.OFFICERS).map(([k, o]) => { const cur = f.plan[k]; const m = L.find(x => x.id === cur); return `<tr><td>${o.name}<br><small class="mut">${o.uses.map(u => ({ coord: "調整", campaign: "選挙", policy: "政策", popularity: "人気" })[u]).join("・")}</small></td><td>${sel("off-" + k, [["", "空席"], ...(k === "uc" ? L.filter(x => x.house === "upper") : L).map(x => [x.id, `${x.name}（${x.house === "upper" ? "参" : "衆"}${x.terms}回・人気${x.popularity}）`, `${esc(x.name)}（${x.house === "upper" ? "参" : "衆"}${x.terms}回・政${abilityFace(x, "policy")}・調${abilityFace(x, "coord")}・選${abilityFace(x, "campaign")}・人気${x.popularity}${Sim.people.heavies(s).includes(x) ? "・実力者" : ""}）`])], cur || "")}</td><td>${m ? effectText(k, m) : "—"}</td></tr>`; }).join("");
     const changed = Object.keys(Sim.people.OFFICERS).some(k => (f.plan[k] || null) !== (s.player.officers[k] || null));
     const why = Sim.actions.lock(s, Sim.actions.byId("officers"));
-    const heavyOut = Sim.people.heavies(s).filter(m => !m.post && !Object.values(f.plan).includes(m.id));
+    const heavyOut = Sim.people.heavies(s).filter(m => !m.post && !m.committeeRole && !Object.values(f.plan).includes(m.id));
     const body = `<p>結束 ${Math.round(s.player.cohesion)}。</p>${heavyOut.length ? enumRow("役職のない実力者（1人につき毎月−0.5）", heavyOut.map(m => esc(m.name))) : ""}<table class="ptable"><tbody>${rows}</tbody></table>
      ${enumRow("能力の顔", [`${abilityFaceValue(10)}とても高い`, `${abilityFaceValue(8)}高い`, `${abilityFaceValue(6)}ふつう`, `${abilityFaceValue(4)}低い`, `${abilityFaceValue(2)}とても低い`, "確かに分かっていない人は1段階ずれていることがある"])}`;
     return shell("党役員人事", body, `<button class="btn primary" data-act="offGo" ${!changed || why ? "disabled" : ""}>決める（枠を使わない）</button>${why ? `<span class="why">${esc(why)}</span>` : ""}`, true);
@@ -441,8 +443,9 @@
     f.cat = f.cat || "child";
     const c = { pm: g.pm, members: g.coalition, posts: { ...g.posts }, agreements: f.kind === "policy" ? [{ lever: f.lever, target: +f.target, by: "player" }] : [], wantPosts: [], threat: !!f.threat };
     if (f.kind === "post") c.posts.player = (g.posts.player || 0) + 1;
+    if (f.kind === "committee") c.wantCommitteeChairs = 1;
     const ev = Sim.cabinet.evalCounter(s, c);
-    const body = `<div class="fields"><div class="field"><label>要求</label>${sel("kind", [["policy", "政策（閣法を出させる）"], ["budget", "予算（次の予算で分野を+2%）"], ["post", "ポストを1つ増やす（次の改造で）"], ["dissolve", "解散に反対を伝える"]], f.kind)}</div>
+    const body = `<div class="fields"><div class="field"><label>要求</label>${sel("kind", [["policy", "政策（閣法を出させる）"], ["budget", "予算（次の予算で分野を+2%）"], ["post", "ポストを1つ増やす（次の改造で）"], ["committee", "委員長ポストを増やす"], ["dissolve", "解散に反対を伝える"]], f.kind)}</div>
       ${f.kind === "policy" ? `<div class="field"><label>水準と目標</label>${sel("lever", leverOpts(), f.lever)}<input type="number" step="${Data.levers[f.lever].step}" value="${f.target}" data-f="target"></div>`
         : f.kind === "budget" ? `<div class="field"><label>分野</label>${sel("cat", Object.entries(Data.budgetCategories).map(([k, x]) => [k, x.name]), f.cat)}</div>`
         : `<div class="field field-slot" aria-hidden="true"><label>水準と目標</label><span class="csel"><span class="csel-btn">　</span></span></div>`}
@@ -546,7 +549,7 @@
     talksAccept() { const s = S(); const n = s.log.length; Sim.cabinet.acceptOffer(s); done(UI.text.lines(s, s.log.slice(n)), "連立交渉"); if (s.cabinetDraft) { V.sheet = { kind: "cabinet" }; UI.c.draw(); } },
     talksCounter() {
       const s = S(), f = F(), o = s.talks.offer, n = s.log.length;
-      const r = Sim.cabinet.counter(s, { posts: +f.posts, wantPosts: f.want || [], addAgreements: f.addLever ? [{ lever: f.addLever, target: +f.addTarget || Sim.votes.snap(f.addLever, Sim.votes.ideal(s.parties.player.axes, f.addLever, s.parties.player.flagship)) }] : [], dropAgreement: f.drop ? +f.drop : 0, outside: !!f.outside });
+      const r = Sim.cabinet.counter(s, { posts: +f.posts, wantPosts: f.want || [], wantCommitteeChairs: +f.wantCommitteeChairs || 0, addAgreements: f.addLever ? [{ lever: f.addLever, target: +f.addTarget || Sim.votes.snap(f.addLever, Sim.votes.ideal(s.parties.player.axes, f.addLever, s.parties.player.flagship)) }] : [], dropAgreement: f.drop ? +f.drop : 0, outside: !!f.outside });
       if (r.ok) { done(UI.text.lines(s, s.log.slice(n)), "連立交渉"); if (s.cabinetDraft) { V.sheet = { kind: "cabinet" }; UI.c.draw(); } return; }
       V.sheet.f = {}; V.dispatch = { tag: "連立交渉", lines: [`${UI.text.pn(s, o.pm)}は条件を受けず、中間の案を示した。`] }; UI.c.bump(); UI.c.draw();
     },

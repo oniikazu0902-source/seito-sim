@@ -63,6 +63,16 @@ Data.systemBills = {
   closedList:      b("拘束名簿式比例代表制", 50, 55, 35, .2, "lower", "比例名簿の順位を、政党が決めた順位のままにする"),
   freeList:        b("自由名簿式比例代表制", 40, 40, 75, -.5, "lower", "比例で他党の名簿の候補者にも投票でき、個人票の多い順に当選する"),
   submitRelax:     b("提出要件の緩和", 50, 50, 50, -.6, "rules", "提出要件を半分にする（衆院10人、参院5人）"),
+  commLowerAddDigital: b("衆院デジタル・行政改革委員会の新設", 45, 45, 70, -.3, "rules", "衆院に常任委員会を1つ増やす。委員長1・理事が増え、デジタル行政の法案はこの委員会で審議する"),
+  commUpperAddDigital: b("参院デジタル・行政改革委員会の新設", 45, 45, 70, -.3, "rules", "参院に常任委員会を1つ増やす。委員長1・理事が増え、デジタル行政の法案はこの委員会で審議する"),
+  commLowerSplitChild: b("衆院子ども政策委員会の新設", 35, 40, 65, -.3, "rules", "厚生労働委員会から子育てを分けて常任委員会を増やす。委員長と理事のポストが増える"),
+  commUpperSplitSecurity: b("参院安全保障委員会の新設", 55, 65, 45, .2, "rules", "外交防衛委員会から安全保障を分けて常任委員会を増やす。委員長と理事のポストが増える"),
+  commLowerMergeEnv: b("衆院の環境委員会を経済産業委員会へ統合", 60, 60, 40, .3, "rules", "常任委員会を1つ減らす。委員長と理事のポストが減り、所管が経済産業・環境委員会にまとまる"),
+  commUpperMergeAudit: b("参院の行政監視委員会を決算委員会へ統合", 60, 60, 40, .3, "rules", "常任委員会を1つ減らす。委員長と理事のポストが減り、所管が決算・行政監視委員会にまとまる"),
+  commLowerAbolishDiscipline: b("衆院懲罰委員会の廃止", 50, 55, 45, .2, "rules", "懲罰委員会を廃止し、所管を議院運営委員会へ移す。委員長と理事のポストが減る"),
+  commUpperAbolishDiscipline: b("参院懲罰委員会の廃止", 50, 55, 45, .2, "rules", "懲罰委員会を廃止し、所管を議院運営委員会へ移す。委員長と理事のポストが減る"),
+  commLowerRestore: b("衆院の常任委員会を17に戻す", 50, 50, 55, -.1, "rules", "衆院の常任委員会を初期の17へ戻す"),
+  commUpperRestore: b("参院の常任委員会を17に戻す", 50, 50, 55, -.1, "rules", "参院の常任委員会を初期の17へ戻す"),
   submitStrict:    b("提出要件の厳格化", 50, 50, 50, .6, "rules", "提出要件を元に戻す（衆院20人、参院10人）"),
   // 19.4 参院
   upperGoku:       b("参院の合区解消", 50, 50, 50, .3, "upper", "鳥取・島根、徳島・高知の合区をやめる"),
@@ -114,6 +124,7 @@ Data.systemBillGenres = [
   { id: "upperQuota", name: "参院の定数", note: "議席の数と、一票の格差", keys: ["upperQuotaDown", "upperFix"] },
   { id: "upperSelect", name: "参院の選び方（改憲が要る）", note: "選挙によらずに議員を選ぶ。憲法43条の改正が要る", keys: ["upperIndirect", "upperStateGov", "upperAppointed"] },
   { id: "rules", name: "国会のルール", note: "法案の提出要件", keys: ["submitRelax", "submitStrict"] },
+  { id: "committees", name: "委員会の新設・廃止・改編", note: "国会法の改正。委員会が増えると委員長と理事のポストが増え、減ると所管がまとまって審議の負担が集中する", keys: ["commLowerAddDigital", "commUpperAddDigital", "commLowerSplitChild", "commUpperSplitSecurity", "commLowerMergeEnv", "commUpperMergeAudit", "commLowerAbolishDiscipline", "commUpperAbolishDiscipline", "commLowerRestore", "commUpperRestore"] },
 ];
 
 // 12.2 比例の配分方式。kind "div" は除数方式（d(n) は n 議席目を持つ党の次の除数）、"lr" は最大剰余法

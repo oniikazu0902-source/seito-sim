@@ -109,7 +109,7 @@
     for (const id of S.order) { const p = S.parties[id];
       p.manifesto = id === "player" ? S.player.manifesto : [...p.axes];
       p.anchorAxes = [...p.manifesto]; p.manifestoHistory = []; p.manifestoAt = null;
-      p.bases = id === "player" ? S.player.bases : Sim.supporters.basesForAxes(p.axes);
+      p.bases = id === "player" ? S.player.bases : p.independent ? [] : Sim.supporters.basesForAxes(p.axes);
       p.recentEval = S.segments.map(() => 0); }
     for (const id of S.order) for (const f of S.parties[id].flagship) S.stats.flagshipStart[id + ":" + f.lever] = S.levers[f.lever].value;
     // 選挙区の現職を、初期の支持率で計算した結果で置く（12.4）
@@ -124,6 +124,7 @@
     Sim.supportModel.init(S); // 4.7、5章 支持なし40%を含め、固定層・浮動層の分布から支持率を求める
     S.player.history = [me.support];
     S.schedule.lastLowerSupport = S.parties[sc.pm].support;
+    S.committees = Sim.committees.initial(); Sim.committees.ensure(S, { force: true, forceChairs: true, quiet: true }); // 26.8 常任委員会と委員長・理事
     S.fiscal.health = Sim.budget.health(S.fiscal);
     S.firstSnapshot = Sim.review.snapshot(S);
     S.log.unshift({ type: "founded", mode, from: S.foundedFrom || null });
@@ -154,8 +155,11 @@
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
   // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
-  const SCHEMA = 13;
+  const SCHEMA = 14;
   const MIGRATIONS = {
+    13: st => { st.committees = Sim.committees.initial(); Sim.committees.ensure(st, { force: true, forceChairs: true, quiet: true });
+      for (const b of st.bills || []) if (b.stage === "committee" || b.stage === "second") Sim.committees.refer(st, b, b.stage === "second" ? (b.firstHouse === "upper" ? "lower" : "upper") : (b.firstHouse || "lower"));
+      st.version = 14; return st; },
     // 公約と支持層の反応：全党に公約・拠り所・基盤、年代×党の最近の評価へ移す
     12: st => {
       for (const p of Object.values(st.parties)) {
@@ -165,7 +169,7 @@
         if (!Array.isArray(p.anchorAxes)) p.anchorAxes = [...p.manifesto];
         if (!Array.isArray(p.manifestoHistory)) p.manifestoHistory = [];
         if (p.manifestoAt === undefined) p.manifestoAt = p.id === "player" ? st.player.manifestoAt : null;
-        if (!Array.isArray(p.bases)) p.bases = p.id === "player" ? (st.player.bases || []) : Sim.supporters.basesForAxes(p.axes);
+        if (!Array.isArray(p.bases)) p.bases = p.id === "player" ? (st.player.bases || []) : p.independent ? [] : Sim.supporters.basesForAxes(p.axes);
         if (Array.isArray(p.recentEval)) p.recentEval = st.segments.map((g, i) => clamp(+p.recentEval[i] || 0, -1.2, 1.2));
         else { const scalar = +p.recentEval || 0;
           p.recentEval = st.segments.map(g => clamp(scalar + (p.id === "player" ? ((st.player.segBonus?.[g.name] || 0) / 15) * .35 : 0), -1.2, 1.2)); }
@@ -233,6 +237,7 @@
     st.constitution.proposeLog = st.constitution.proposeLog || {}; st.systemBillLog = st.systemBillLog || {};
     for (const p of Object.values(st.parties)) { p.manifesto = p.manifesto || [...p.axes]; p.anchorAxes = p.anchorAxes || [...p.manifesto];
       p.bases = p.bases || []; p.recentEval = Array.isArray(p.recentEval) ? p.recentEval : st.segments.map(() => 0); }
+    Sim.committees.ensure(st, { noReallocate: true }); // 26.8 読み込みでは配分し直さない（再現性を保つ）
     return { version: SCHEMA, state: st };
   }
   const deserialize = json => migrate(typeof json === "string" ? JSON.parse(json) : json).state;
