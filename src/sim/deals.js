@@ -25,9 +25,35 @@
     S.log.push({ type: "pactBasic", party: id, house, incumbent: !!incumbent });
     return rec;
   }
-  // 選挙協力の土台：路線・好感度に加え、協力関係（30が下限で、それより深いほど効く）・信用・国会対策委員長
+  // 12.4、28.5 共闘の機運：与党側（連立与党と閣外協力）が強いほど、野党は寄せ合わないと
+  // 勝てないため、選挙協力と候補者統一が受け入れられやすくなる。強さは衆院議席率と
+  // 支持率の割合（支持なしを除く全党の中で与党側が占める割合）で測る。
+  // 路線の距離で決まる条件（一致度の下限など）は機運では緩めない
+  function kyoto(S) {
+    const T = Data.TUNING;
+    const gov = [...(S.government?.coalition || []), ...(S.government?.outside || [])]
+      .filter((id, i, a) => a.indexOf(id) === i && S.parties[id]?.alive !== false);
+    const alive = Object.values(S.parties).filter(p => p.alive !== false);
+    const seatTotal = alive.reduce((a, p) => a + (p.lower || 0), 0) || 1;
+    const supTotal = alive.reduce((a, p) => a + Math.max(0, p.support || 0), 0) || 1;
+    const seatShare = gov.reduce((a, id) => a + (S.parties[id].lower || 0), 0) / seatTotal;
+    const support = gov.reduce((a, id) => a + Math.max(0, S.parties[id].support || 0), 0);
+    const supportShare = support / supTotal;
+    const strength = .6 * seatShare + .4 * supportShare;
+    const momentum = clamp((strength - T.KYOTO_BASE) / T.KYOTO_SPAN, 0, 1);
+    return { gov, seatShare, support, supportShare, strength, momentum,
+      pactBonus: momentum * T.KYOTO_PACT_MAX,
+      tiesNeed: 30 - Math.round(momentum * T.KYOTO_TIES_RELAX),
+      label: momentum >= .75 ? "かなり高い" : momentum >= .4 ? "高い" : momentum > 0 ? "少し高まっている" : "高まっていない" };
+  }
+  // 野党どうしの選挙協力にだけ効く上乗せ（与党側どうしの協力は機運では受けやすくならない）
+  const kyotoBonus = (S, id) => (blocOf(S, "player") === "opp" && blocOf(S, id) === "opp") ? kyoto(S).pactBonus : 0;
+  const kyotoTiesNeed = (S, id) => (blocOf(S, "player") === "opp" && blocOf(S, id) === "opp") ? kyoto(S).tiesNeed : 30;
+  const kyotoReason = S => { const k = kyoto(S); return k.pactBonus > .005
+    ? `共闘の機運（与党側の衆院議席率${Math.round(k.seatShare * 100)}%・支持率の割合${Math.round(k.supportShare * 100)}%）で判定値+${k.pactBonus.toFixed(2)}` : null; };
+  // 選挙協力の土台：路線・好感度に加え、協力関係（30が下限で、それより深いほど効く）・信用・国会対策委員長・共闘の機運
   const pactBase = (S, id, r) => (Sim.util.A2(r.axes, S.parties.player.axes) - .6) + F(S, r) * .3 + dealBias(S)
-    + .10 * Math.max(0, tiesOf(S, id) - 30) / 70 + .10 * (r.trustInUs - .5) + dacBonus(S);
+    + .10 * Math.max(0, tiesOf(S, id) - 30) / 70 + .10 * (r.trustInUs - .5) + dacBonus(S) + kyotoBonus(S, id);
 
   // 11.4 imp
   function importance(S, r, bill) {
@@ -65,16 +91,18 @@
       case "pactBasic": {
         // ①基本合意：区の損得はまだ決めない。協力そのものへの合意なので、最終合意より低い線で受ける
         if (!sameBloc(S, id)) return { accept: false, score: -1, need, reasons: [blocReason] };
-        if (tiesOf(S, id) < 30) return { accept: false, score: -1, reasons: ["協力関係が30未満"] };
+        if (tiesOf(S, id) < kyotoTiesNeed(S, id)) return { accept: false, score: -1, reasons: [`協力関係が${kyotoTiesNeed(S, id)}未満`] };
         sc = pactBase(S, id, r); need = -.05;
         reasons.push("路線の近さ・好感度・協力関係（区の損得はまだ決めない）");
+        if (kyotoReason(S) && kyotoBonus(S, id) > 0) reasons.push(kyotoReason(S));
         if (offer.incumbent) { sc += .05; reasons.push("現職不可侵を前提にする"); }
         break;
       }
       case "pact": {
         if (!sameBloc(S, id)) return { accept: false, score: -1, need, reasons: [blocReason] };
-        if (tiesOf(S, id) < 30) return { accept: false, score: -1, reasons: ["協力関係が30未満"] };
+        if (tiesOf(S, id) < kyotoTiesNeed(S, id)) return { accept: false, score: -1, reasons: [`協力関係が${kyotoTiesNeed(S, id)}未満`] };
         sc = pactBase(S, id, r); reasons.push("路線の近さ・好感度・協力関係");
+        if (kyotoReason(S) && kyotoBonus(S, id) > 0) reasons.push(kyotoReason(S));
         // ①基本合意が済んでいれば、②区の調整はその続きとして受けてもらいやすい
         if (pactBasic(S, id, offer.house)) { sc += .20; reasons.push("基本合意が済んでいる"); }
         // 28.5 選んだ区の中身：相手の損得を議席の期待値で見積もる。
@@ -221,7 +249,7 @@
     const lowerAt = S.schedule.pendingElection === "lower" ? S.t + 1 : S.schedule.lowerElection;
     const houses = [["lower", lowerAt], ["upper", Sim.schedule.nextUpper(S)]].filter(([, at]) => at && at - S.t >= 1 && at - S.t <= 12).sort((a, b) => a[1] - b[1]);
     for (const [house] of houses) {
-      const parties = Sim.state.rivals(S).filter(id => sameBloc(S, id) && tiesOf(S, id) >= 30 && !S.parties[id].independent && !Sim.campaign.activePacts(S, false, house).some(pc => pc.party === id))
+      const parties = Sim.state.rivals(S).filter(id => sameBloc(S, id) && tiesOf(S, id) >= kyotoTiesNeed(S, id) && !S.parties[id].independent && !Sim.campaign.activePacts(S, false, house).some(pc => pc.party === id))
         .sort((a, b) => tiesOf(S, b) - tiesOf(S, a));
       for (const id of parties) {
         const sg = Sim.campaign.suggestPact(S, id, house === "upper" ? 3 : 5, house);
@@ -340,5 +368,5 @@
     Sim.state.addTies(S, d.with, -30);
     S.log.push({ type: "dealBrokenByUs", party: d.with });
   }
-  Sim.deals = { evaluate, chanceText, negotiate, blocOf, sameBloc, pactBasic, offer, pactRequest, respond, monthly, onBillDone, breakByUs, makeDeal, importance };
+  Sim.deals = { evaluate, chanceText, negotiate, blocOf, sameBloc, pactBasic, offer, pactRequest, respond, monthly, onBillDone, breakByUs, makeDeal, importance, kyoto };
 })();

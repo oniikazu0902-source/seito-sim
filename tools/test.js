@@ -2681,7 +2681,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.6.1"'), "バージョン表示はv4.6.1");
+  assert.ok(index.includes('"v4.7.0"'), "バージョン表示はv4.7.0");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2747,7 +2747,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.6.1"'), "バージョン表示はv4.6.1");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.7.0"'), "バージョン表示はv4.7.0");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -3525,4 +3525,37 @@ ok("国会の会期（3.2）：通常・臨時・特別・閉会中、延長、�
   old.version = 14; delete old.state.diet; old.state.version = 14;
   const loaded = Sim.state.deserialize(JSON.stringify(old));
   assert.strictEqual(loaded.version, 15); assert.ok(loaded.diet);
+});
+ok("共闘の機運（12.4、28.5）：与党が強いほど選挙協力と候補者統一が受け入れられやすい", () => {
+  const fs = require("fs"), path = require("path");
+  const setup = govLower => {
+    const S = Sim.state.newGame("center", { seed: 3, difficulty: "easy", mode: "zero" });
+    Sim.supportModel.override(S, "ldp", 16); Sim.supportModel.override(S, "komeito", 8); Sim.supportModel.override(S, "cdp", 14);
+    Sim.supportModel.override(S, "dpfp", 9); Sim.supportModel.override(S, "ishin", 8); Sim.supportModel.override(S, "jcp", 6);
+    Sim.supportModel.override(S, "reiwa", 6); Sim.supportModel.override(S, "sanseito", 5);
+    const gov = [...S.government.coalition, ...(S.government.outside || [])];
+    for (const id of Object.keys(S.parties)) S.parties[id].lower = gov.includes(id) ? govLower : 5;
+    Sim.cache.touch(S); return S;
+  };
+  const weak = setup(10), strong = setup(220);
+  const kw = Sim.deals.kyoto(weak), ks = Sim.deals.kyoto(strong);
+  assert.ok(ks.seatShare > kw.seatShare && ks.momentum > kw.momentum && ks.momentum > .5, `与党の議席が多いほど機運が高い（${kw.momentum} -> ${ks.momentum}）`);
+  assert.ok(ks.pactBonus > 0 && ks.tiesNeed < 30, "判定値の上乗せと協力関係の下限の緩和がある");
+  const opp = Sim.state.rivals(strong).find(id => Sim.deals.blocOf(strong, id) === "opp");
+  for (const S of [weak, strong]) S.player.ties[opp] = 60;
+  const ew = Sim.deals.evaluate(weak, opp, { type: "pactBasic", house: "lower" });
+  const es = Sim.deals.evaluate(strong, opp, { type: "pactBasic", house: "lower" });
+  assert.ok(es.score > ew.score, `機運で判定値が上がる（${ew.score} -> ${es.score}）`);
+  assert.ok(es.reasons.some(r => r.includes("共闘の機運")), "判定の理由に共闘の機運が出る");
+  strong.player.ties[opp] = 25;
+  assert.ok(!Sim.deals.evaluate(strong, opp, { type: "pactBasic", house: "lower" }).reasons.some(r => r.includes("協力関係が")), "下限が下がって判定に入る");
+  const dropsOf = S => Sim.elections.computeLower(S, { dry: true }).districts.flatMap(d => d.unifiedDrops || []).length;
+  assert.ok(dropsOf(strong) >= dropsOf(weak), `一本化が減らない（${dropsOf(weak)} -> ${dropsOf(strong)}）`);
+  const r = Sim.elections.computeLower(strong, { dry: true });
+  for (const x of r.districts.flatMap(d => d.unifiedDrops || []))
+    assert.ok(Sim.util.A2(strong.parties[x.party].axes, strong.parties[x.to].axes) >= Data.TUNING.UNIFY_A2, "一致度の下限はそのまま");
+  const sheets = fs.readFileSync(path.join(__dirname, "..", "src", "ui", "sheets.js"), "utf8");
+  assert.ok(sheets.includes("共闘の機運") && sheets.includes("Sim.deals.kyoto"), "交渉画面に機運の大きさと理由が出る");
+  const spec = fs.readFileSync(path.join(__dirname, "..", "docs", "spec.md"), "utf8");
+  assert.ok(spec.includes("共闘の機運"), "仕様書に決まりがある");
 });
