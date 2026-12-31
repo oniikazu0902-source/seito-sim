@@ -96,7 +96,7 @@
 
   // 7.6 提出。連名を集め、要件を満たす院から審議する。invite: 自党が誘う党（最大3）
   function submit(S, bill, invite = []) {
-    const dietWhy = Sim.diet.submitReason(S); // 3.2 閉会中・特別国会では出せない
+    const dietWhy = Sim.diet.submitReason(S); // 3.2 閉会中は法案を提出できない。特別国会でも出せない
     if (dietWhy) return { ok: false, reason: dietWhy };
     bill.cosponsors = bill.cosponsors || []; bill.locked = bill.locked || {};
     // 自党の誘い
