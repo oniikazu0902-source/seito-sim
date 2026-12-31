@@ -12,7 +12,7 @@
     return `<header class="bar"><div class="bar-in">
      <div class="bar-id"><span class="seal" aria-hidden="true">${esc([...me.short][0] || "党")}</span><div><b>${esc(me.name)}</b><small>${P.leader === "党首" ? "党首" : "党首 " + esc(P.leader)}${s.government.pm === "player" ? "・首相" : s.government.coalition.includes("player") ? "・与党" : ""}</small></div></div>
      <div class="bar-date"><b>${Sim.util.dateText(s.t)}</b><small>${esc(next)}</small></div>
-     <dl class="bar-nums">${num("funds", "資金", money(P.funds), "円")}${num("support", "支持率", me.support.toFixed(1), "%")}${num("lower", "衆院", me.lower, "", true)}${num("upper", "参院", me.upperA + me.upperB, "", true)}</dl>${themeToggle()}</div></header>`;
+     <dl class="bar-nums">${num("funds", "資金", money(P.funds), "円")}${num("support", "支持率", (me.pollSupport ?? me.support).toFixed(1), "%")}${num("lower", "衆院", me.lower, "", true)}${num("upper", "参院", me.upperA + me.upperB, "", true)}</dl>${themeToggle()}</div></header>`;
   }
   // 年表：今の月から36か月
   function timeline() {
@@ -76,7 +76,7 @@
     const pp = Sim.campaign.prParamBonus(s), pc = x => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(1)}%`;
     const churn = (Data.TUNING.MEMBER_CHURN + Math.max(0, 50 - P.trust) * Data.TUNING.MEMBER_CHURN_LOW_TRUST) * Sim.state.orgK(s, "OPEN_GROWTH") * 100;
     const trustNote = enumChips([`ゆっくり動く評判`, `比例の得票 ${pc(pp.trust)}`, `個人寄付 ${money(Sim.partyFinance.monthlyIncome(s).donations)}円/月`, `他党の好感度 ${(P.trust - 50) * .25 >= 0 ? "+" : "−"}${Math.abs((P.trust - 50) * .25).toFixed(0)}`, `${Sim.state.memberWord(s)}の離れる割合 月${churn.toFixed(2)}%`]);
-    const attNote = enumChips([`速く冷める話題`, `選挙の月の比例の得票 ${pc(pp.attention)}`, `支持率の均衡 ${(P.attention - 20) * Data.TUNING.ATTENTION_EQ_K >= 0 ? "+" : "−"}${Math.abs((P.attention - 20) * Data.TUNING.ATTENTION_EQ_K).toFixed(2)}pt`, `放っておくと月−${(Data.TUNING.ATTENTION_DECAY_BASE + P.attention * Data.TUNING.ATTENTION_DECAY_RATE).toFixed(1)}`]);
+    const attNote = enumChips([`速く冷める話題`, `選挙の月の比例の得票 ${pc(pp.attention)}`, `認知度 ${Math.round(Math.min(97, 18 + P.attention * .45))}`, `放っておくと月−${(Data.TUNING.ATTENTION_DECAY_BASE + P.attention * Data.TUNING.ATTENTION_DECAY_RATE).toFixed(1)}`]);
     return `<section class="card"><div class="sec-h" style="border-top:0;padding-top:0;margin-bottom:2px"><h3>党の数字</h3><span class="meta">毎月の支出 ${money(cost)}円</span></div>
      <div class="vitals">${row("信頼", P.trust, Math.round(P.trust), 100, "me", trustNote)}${row("注目", P.attention, Math.round(P.attention), 100, "", attNote)}${row("結束", P.cohesion, Math.round(P.cohesion), 100)}${row("求心力", P.gravity ?? 55, Math.round(P.gravity ?? 55), 100)}
      ${row(Sim.state.memberWord(s), P.members, fmt(P.members) + "人", Math.max(10000, P.members * 1.2))}${row("支部", P.branches, P.branches + "/47", 47)}${row("候補者", P.candidateList.length, P.candidateList.length + "人", Sim.campaign.cap(s))}
@@ -203,7 +203,7 @@
     if (a.id === "dissolve") { const cause = Sim.cabinet.causeReason(s); rows[1] = ["大義", cause ? `あり（${cause}）` : "なし（看板政策の発表・主要法案や予算の成立で作れる）"]; if (cause) { rows[2] = ["支持率", "下がらない"]; rows[3] = ["内閣支持率", "下がらない"]; } }
     if (a.id === "branch") { const cur = Sim.partyFinance.branchTier(s), nx = Sim.partyFinance.branchTier(s, 1); rows[2] = ["毎月の支出", `−${money(nx.cost * (P.branches + 1) - cur.cost * P.branches)}円（${nx.name}：1支部${nx.cost}万円）`]; }
     if (a.id === "branch" || a.id === "tour") { const cur = Sim.partyFinance.branchTier(s); now.支部 = `${P.branches}/47・${cur.name}（党員${fmt(cur.per)}人/支部、1支部${cur.cost}万円/月）`; }
-    if (a.id === "fund") { const n = (P.actionHistory.fund || []).filter(t => s.t - t < 3).length; const m = me.support * Data.TUNING.FUNDRAISE_SUPPORT + P.trust * Data.TUNING.FUNDRAISE_TRUST, k = Math.pow(.6, n), fl = Data.TUNING.FUNDRAISE_MIN; rows[0] = ["資金", `+${money(Math.max(fl, m * .7) * k)}〜${money(Math.max(fl, m * 1.3) * k)}円`]; }
+    if (a.id === "fund") { const n = (P.actionHistory.fund || []).filter(t => s.t - t < 3).length; const m = (me.voteForecast ?? me.support) * Data.TUNING.FUNDRAISE_SUPPORT + P.trust * Data.TUNING.FUNDRAISE_TRUST, k = Math.pow(.6, n), fl = Data.TUNING.FUNDRAISE_MIN; rows[0] = ["資金", `+${money(Math.max(fl, m * .7) * k)}〜${money(Math.max(fl, m * 1.3) * k)}円`]; }
     if (a.id === "reportMeeting") { const pv = Sim.actions.meetingPreview(s);
       rows[0] = [`議員の地元の県の地盤（${pv.prefs.length}県）`, `+${pv.ground.toFixed(1)}`];
       rows[1] = ["信頼", `+${pv.trust[0].toFixed(1)}〜${pv.trust[1].toFixed(1)}（議席${pv.seats}）`];
@@ -212,7 +212,7 @@
     const body = rows.map(([l, v]) => `<div class="row"><span>${esc(l)}${now[l] !== undefined ? `<small class="mut">（いま ${now[l]}）</small>` : ""}</span><span class="${v[0] === "+" ? "up" : v[0] === "−" ? "down" : ""}">${esc(v)}</span></div>`).join("");
     const notes = [];
     if (rf < 1) notes.push(`3か月以内に同じ行動をしたため、効果は×${rf}になる（18.2）。`);
-    if (/支持率/.test(rows.map(r => r[0]).join())) { const gf = Sim.actions.supportGainFactor(me.support); notes.push(gf >= 1 ? `支持率の伸びは、支持率${Data.TUNING.SUPPORT_GAIN_FREE}%までは小さくならない（いま ×${gf.toFixed(2)}）。` : `支持率の伸びは、支持率${Data.TUNING.SUPPORT_GAIN_FREE}%を超えた分だけ小さくなる（いま ×${gf.toFixed(2)}）。`); }
+    if (/認知度・最近の評価/.test(rows.map(r => r[0]).join())) notes.push("支持率は直接は動かない。認知度と最近の評価が上がり、浮動層が選び直すときに表れる。");
     if (cost && monthsOf >= .1) notes.push(`費用は毎月の支出の${monthsOf.toFixed(1)}か月分。`);
     return `<div class="info"><b class="k">動く数値</b>${body}${notes.map(t => `<div class="mut" style="font-size:12px;margin-top:3px">${esc(t)}</div>`).join("")}</div>`;
   }

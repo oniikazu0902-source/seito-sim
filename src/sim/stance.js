@@ -1,15 +1,15 @@
 "use strict";
-// 仕様 10章 賛否が自党に与える影響、10.5 提出したときの支持率
+// 仕様 10章 賛否が自党に与える影響、10.5 提出したときの評価
 (() => {
   const { clamp } = Sim.util;
   // 10.5 提出したときの支持率。年代ごとの評価を投票率で重み付けし、
   // 注目度と合わせて、提出党と連名した党の支持率をその場で動かす。
-  // 連名では取り分を分け合う（提出党1、連名した党は BILL_COSPONSOR_CREDIT、
+  // 法案の内容への評価を最近の評価の蓄積に入れ、浮動層の選択に表す。連名では取り分を分け合う（提出党1、連名した党は BILL_COSPONSOR_CREDIT、
   // 全体を参加した党の数の平方根で割る）ので、単独提出がいちばん大きく動く。
   // 予算・補正予算は対象にしない。同じ党には同じ法案で1回だけ効く。
   function applySubmission(S, bill, ids) {
     if (["budget", "supplementary"].includes(bill.kind)) return {};
-    bill.supportFx = bill.supportFx || {};
+    bill.supportFx = bill.supportFx || {}; bill.supportWant = bill.supportWant || {};
     const parties = [bill.sponsor, ...(bill.cosponsors || [])].filter((id, i, a) => id && a.indexOf(id) === i);
     const targets = (ids || parties).filter(id => parties.includes(id) && S.parties[id] && !(id in bill.supportFx));
     if (!targets.length) return {};
@@ -25,19 +25,19 @@
       const party = S.parties[id];
       const want = base * (id === bill.sponsor ? 1 : Data.TUNING.BILL_COSPONSOR_CREDIT);
       const before = party.support;
-      party.support = clamp(before + want, id === "player" ? .2 : .1, 60);
+      Sim.supportModel.shock(S, id, want, { review: .5 });
       deltas[id] = party.support - before;
-      bill.supportFx[id] = deltas[id];
+      bill.supportFx[id] = deltas[id]; bill.supportWant[id] = want;
     }
     return deltas;
   }
-  // 10.5 取り下げたら、提出で動いた支持率を戻す（出しては取り下げる稼ぎを防ぐ）
+  // 10.5 取り下げたら、提出で動いた評価を戻す（出しては取り下げる稼ぎを防ぐ）
   function revertSubmission(S, bill) {
-    for (const [id, d] of Object.entries(bill.supportFx || {})) {
-      const party = S.parties[id]; if (!party) continue;
-      party.support = clamp(party.support - d, id === "player" ? .2 : .1, 60);
+    for (const [id, want] of Object.entries(bill.supportWant || {})) {
+      if (!S.parties[id]) continue;
+      Sim.supportModel.shock(S, id, -want, { review: .5 }); // 提出で入れた最近の評価をそのまま取り消す
     }
-    bill.supportFx = {};
+    bill.supportFx = {}; bill.supportWant = {};
   }
   function applyVote(S, bill) {
     if (bill.effectsDone) return; bill.effectsDone = true;

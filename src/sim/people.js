@@ -186,7 +186,7 @@
     me.lower -= lo; me.upperA -= ua; me.upperB -= ub;
     pl.legislators = pl.legislators.filter(m => !leaving.includes(m));
     let dest;
-    if (n >= 5) dest = Sim.realign.newParty(S, axes, { lower: lo, upperA: ua, upperB: ub, support: me.support * n / Math.max(1, n + pl.legislators.length) * .8 });
+    if (n >= 5) dest = Sim.realign.newParty(S, axes, { lower: lo, upperA: ua, upperB: ub, support: me.support * n / Math.max(1, n + pl.legislators.length) * .8, from: "player", frac: n / Math.max(1, n + pl.legislators.length) * .8 });
     else { dest = Sim.state.rivals(S).sort((a, b) => Sim.util.A2(S.parties[b].axes, axes) - Sim.util.A2(S.parties[a].axes, axes))[0]; const d = S.parties[dest]; d.lower += lo; d.upperA += ua; d.upperB += ub; }
     for (const [k, id] of Object.entries(pl.officers)) if (leaving.some(m => m.id === id)) delete pl.officers[k];
     S.log.push({ type: "partySplit", n, dest });
@@ -200,7 +200,7 @@
       const p = (isMinister ? m.risk * .03 : m.post ? m.risk * .02 : m.risk * .005) * half;
       if (!Sim.rng.chance(S, p)) continue;
       if (isMinister || m.post) Sim.deals.offer(S, { type: "scandal", from: "player", personId: m.id, role: isMinister ? "minister" : "officer", dueAt: S.t + 1 });
-      else { S.parties.player.support = Math.max(.2, S.parties.player.support - .3); Sim.deals.offer(S, { type: "scandal", from: "player", personId: m.id, role: "member", dueAt: S.t + 1 }); }
+      else { Sim.supportModel.shock(S, "player", -.3); Sim.deals.offer(S, { type: "scandal", from: "player", personId: m.id, role: "member", dueAt: S.t + 1 }); }
       break;
     }
     // 連立相手の閣僚
@@ -278,7 +278,7 @@
     const pl = P(S), gov = S.government, me = S.parties.player, m = pl.legislators.find(x => x.id === o.personId);
     const action = scandalActionOf(o, accept);
     const trust = d => { pl.trust = clamp(pl.trust + d, 0, 100); };
-    const support = d => { me.support = Math.max(.2, me.support + d); };
+    const support = d => { Sim.supportModel.shock(S, "player", d); };
     if (action === "investigate") {
       // 調査のあいだ批判は続く。結果は翌月の monthly で出す
       trust(-1);
@@ -320,7 +320,7 @@
         pl.trust = clamp(pl.trust + 2, 0, 100);
         S.log.push({ type: "scandalCleared", role: x.role, name: m?.name || x.name || null });
       } else {
-        pl.trust = clamp(pl.trust - 3, 0, 100); S.parties.player.support = Math.max(.2, S.parties.player.support - .3);
+        pl.trust = clamp(pl.trust - 3, 0, 100); Sim.supportModel.shock(S, "player", -.3);
         S.log.push({ type: "scandalConfirmed", role: x.role, name: m?.name || x.name || null });
         Sim.deals.offer(S, { type: "scandal", from: x.from, personId: x.personId, post: x.post, role: x.role, investigated: true, dueAt: S.t + 1 });
       }

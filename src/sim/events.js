@@ -15,8 +15,8 @@
     once("health", f.health < 30, () => { bump(S, "vatStd", .2); bump(S, "socialIns", .2); S.log.push({ type: "issue", key: "health" }); });
     // 17.2 偶発的な事件
     const roll = Sim.rng.next(S);
-    if (roll < .01) { S.log.push({ type: "disaster" }); for (const id of S.government.coalition) S.parties[id].support += .5; supp(S, 5, "災害"); }
-    else if (roll < .03) { const ids = Sim.state.rivals(S); const id = Sim.rng.pick(S, ids); S.parties[id].support = Math.max(.2, S.parties[id].support - 1.5); bump(S, "donation", .3); S.log.push({ type: "scandalOther", party: id }); }
+    if (roll < .01) { S.log.push({ type: "disaster" }); for (const id of S.government.coalition) Sim.supportModel.shock(S, id, .5); supp(S, 5, "災害"); }
+    else if (roll < .03) { const ids = Sim.state.rivals(S); const id = Sim.rng.pick(S, ids); Sim.supportModel.shock(S, id, -1.5); bump(S, "donation", .3); S.log.push({ type: "scandalOther", party: id }); }
     else if (roll < .04) { bump(S, "defense", .3); bump(S, "spyLaw", .3); bump(S, "landReg", .3); S.log.push({ type: "crisis" }); }
     else if (roll < .045) { Sim.indicators.addFx(S, "growth", -1.5, 0, 3, 12); S.log.push({ type: "recession" }); supp(S, 8, "景気対策"); }
     for (const l of Object.values(S.levers)) l.salience = clamp(l.salience - .02, .1, 1);

@@ -6,31 +6,18 @@
   const smdRatio = S => S.lowerSystem.smdSeats / Sim.state.lowerQuota(S);
   const ruling = (S, id) => S.government.coalition.includes(id);
 
-  // 4.7
+  // 4.7 他党の支持率も有権者の選択で決まる（support.js）。基準値へ戻る力は廃止した。
+  // ここでは政党要件を満たせない状態の記録と、解党の判定だけを行う。
+  // 解党は支持率の低さではなく、固定層の小ささ・議席・政党要件で判定する。
   function rivalSupport(S) {
-    const ids = Sim.state.rivals(S), m = ym(S.t).m;
-    for (const id of ids) {
+    for (const id of Sim.state.rivals(S)) {
       const p = S.parties[id];
-      if (m === 1 && p.organized) p.anchor *= .98;
-      // 4.7 30%超えのような高い基準は長く保てない。上限を超えた分は年ごとに目減りする
-      if (m === 1 && p.anchor > T().ANCHOR_LONG_RUN) p.anchor = T().ANCHOR_LONG_RUN + (p.anchor - T().ANCHOR_LONG_RUN) * T().ANCHOR_EXCESS_KEEP_YEAR;
       const req = Sim.partyFinance.meetsRequirement(S, p);
-      if (!req && !p.independent) { p.anchor *= .99; p.reqFail++; } else p.reqFail = 0;
-      p.support += T().RIVAL_REVERSION * (p.anchor - p.support) + p.vol * Sim.rng.range(S, -.15, .15);
-      p.support = Math.max(.1, p.support);
+      if (!req && !p.independent) p.reqFail++; else p.reqFail = 0;
     }
-    // 戦略投票
-    const ratio = smdRatio(S);
-    for (const id of ids) {
-      const p = S.parties[id]; if (p.support >= 3 || p.independent) continue;
-      const to = ids.filter(x => x !== id && S.parties[x].support >= 2 * p.support).sort((a, b) => A2(p.axes, S.parties[b].axes) - A2(p.axes, S.parties[a].axes))[0];
-      if (!to) continue;
-      const d = T().STRATEGIC_VOTE * ratio * p.support; p.support -= d; S.parties[to].support += d;
-    }
-    // 解党
-    for (const id of ids) {
-      const p = S.parties[id];
-      const T = Data.TUNING; if (p.independent || p.reqFail < T.DISSOLVE_MONTHS || p.support >= T.DISSOLVE_SUPPORT || Sim.state.mpCount(p) > T.DISSOLVE_MAX_MPS) continue;
+    for (const id of Sim.state.rivals(S)) {
+      const p = S.parties[id], T = Data.TUNING;
+      if (p.independent || p.reqFail < T.DISSOLVE_MONTHS || (p.fixedSupport ?? p.support) >= T.DISSOLVE_SUPPORT || Sim.state.mpCount(p) > T.DISSOLVE_MAX_MPS) continue;
       dissolveParty(S, id);
     }
   }
@@ -39,13 +26,15 @@
     let to = Sim.state.rivals(S).filter(x => x !== id && !S.parties[x].independent).sort((a, b) => A2(p.axes, S.parties[b].axes) - A2(p.axes, S.parties[a].axes))[0] || "ind";
     if (to !== "ind" && A2(p.axes, S.parties[to].axes) < .65) to = "ind";
     const q = S.parties[to];
-    q.lower += p.lower; q.upperA += p.upperA; q.upperB += p.upperB; q.support += p.support * .7;
+    q.lower += p.lower; q.upperA += p.upperA; q.upperB += p.upperB;
     Sim.local.addLocal(q, p); // 県ごとの内訳も移す（22.2）
     kill(S, id, to);
     S.log.push({ type: "dissolvedParty", party: p.name, to });
   }
   function kill(S, id, to) {
-    const p = S.parties[id]; p.alive = false; p.lower = 0; p.upperA = 0; p.upperB = 0; p.support = 0;
+    const p = S.parties[id];
+    Sim.supportModel.remove(S, id, to && S.parties[to]?.alive ? to : null); // 固定層の大半は移り、浮動層は選び直す
+    p.alive = false; p.lower = 0; p.upperA = 0; p.upperB = 0; p.support = 0;
     const g = S.government;
     if (g.coalition.includes(id)) { g.coalition = g.coalition.filter(x => x !== id); if (to && !g.coalition.includes(to) && S.parties[to].alive) g.coalition.push(to); if (g.pm === id) g.pm = to; }
     for (const b of S.bills) { if (b.sponsor === id) b.sponsor = to; b.cosponsors = b.cosponsors.map(x => x === id ? to : x); }
@@ -67,7 +56,7 @@
     const name = Math.max(wa, wb) / Math.min(wa, wb) < 1.5 ? pickName(S) : big.name;
     a.axes = a.axes.map((x, i) => (x * wa + b.axes[i] * wb) / w);
     a.base = (a.base * wa + b.base * wb) / w; a.stance = a.base;
-    a.support = (a.support + b.support) * .9; a.anchor = (a.anchor + b.anchor) * .9;
+    
     a.lower += b.lower; a.upperA += b.upperA; a.upperB += b.upperB;
     a.favDelta = (a.favDelta * wa + b.favDelta * wb) / w; a.trustInUs = (a.trustInUs * wa + b.trustInUs * wb) / w;
     Sim.local.addLocal(a, b);
@@ -83,10 +72,11 @@
     const id = "new" + (++S.seq.party);
     const def = { name: o.name || pickName(S), short: "", color: ["#00897b", "#6d4c41", "#827717", "#546e7a", "#5e35b1"][S.seq.party % 5], axes, base: .30, vol: 1.5, spread: 8, faultAxis: 0, flagship: [] };
     def.short = def.name.slice(0, 3);
-    const p = { ...JSON.parse(JSON.stringify(Object.assign({}, def))), id, support: o.support ?? .5, anchor: o.support ?? .5, vol: 1.5, lastPrShare: 0, lower: o.lower || 0, lowerSmd: 0, upperA: o.upperA || 0, upperB: o.upperB || 0, base: .3, stance: .3, smdShare: .3, upperSmdShare: .5, upperStance: .3, favDelta: 0, trustInUs: .7, local: Sim.local.makeLocal(0, 0, 0, 0), spread: 8, faultAxis: 0, bloc: null, blocSince: null, smdCandidates: Math.round((o.support ?? .5) * 15), reqFail: 0, organized: false, independent: false, alive: true, flagship: [] };
+    const p = { ...JSON.parse(JSON.stringify(Object.assign({}, def))), id, support: o.support ?? .5, vol: 1.5, lastPrShare: 0, lower: o.lower || 0, lowerSmd: 0, upperA: o.upperA || 0, upperB: o.upperB || 0, base: .3, stance: .3, smdShare: .3, upperSmdShare: .5, upperStance: .3, favDelta: 0, trustInUs: .7, local: Sim.local.makeLocal(0, 0, 0, 0), spread: 8, faultAxis: 0, bloc: null, blocSince: null, smdCandidates: Math.round((o.support ?? .5) * 15), reqFail: 0, organized: false, independent: false, alive: true, flagship: [] };
     const gaps = Object.keys(Data.levers).map(l => ({ lever: l, ideal: Sim.votes.idealPlain(axes, l), cur: S.levers[l].value })).sort((x, y) => Math.abs(y.ideal - y.cur) / (Data.levers[y.lever].max - Data.levers[y.lever].min) - Math.abs(x.ideal - x.cur) / (Data.levers[x.lever].max - Data.levers[x.lever].min));
     p.flagship = gaps.slice(0, 2).map(g => ({ lever: g.lever, dir: Math.sign(g.ideal - g.cur) || 1, target: Sim.votes.snap(g.lever, g.ideal) }));
     S.parties[id] = p; S.order.push(id);
+    Sim.supportModel.register(S, id, o.from, o.frac);
     Sim.state.ensureOwnColor(S); // 23章 新党の色が自党と近いときは自党の色をずらす
     return id;
   }
@@ -101,8 +91,8 @@
       const k = Sim.rng.range(S, .1, .3), fa = p.faultAxis, dir = p.axes[fa] >= 50 ? 1 : -1;
       const axes = [...p.axes]; axes[fa] = clamp(axes[fa] + dir * p.spread, 0, 100);
       const lo = Math.round(p.lower * k), ua = Math.round(p.upperA * k), ub = Math.round(p.upperB * k);
-      const nid = newParty(S, axes, { lower: lo, upperA: ua, upperB: ub, support: p.support * k * .8 });
-      p.lower -= lo; p.upperA -= ua; p.upperB -= ub; p.support -= p.support * k * .8; p.anchor = p.support;
+      const nid = newParty(S, axes, { lower: lo, upperA: ua, upperB: ub, support: p.support * k * .8, from: id, frac: k * .8 });
+      p.lower -= lo; p.upperA -= ua; p.upperB -= ub;
       p.axes[fa] = clamp(p.axes[fa] - dir * p.spread * k, 0, 100);
       S.parties[nid].base = p.base; S.parties[nid].spread = p.spread / 2; p.spread /= 2;
       S.log.push({ type: "split", party: p.name, newParty: S.parties[nid].name });
@@ -118,9 +108,9 @@
       const empty = 1 - Math.max(...ids.map(id => A2(g.v, S.parties[id].axes)));
       if (empty <= .25 || g.w < .15 || !Sim.rng.chance(S, T().NEW_PARTY_RATE)) continue;
       const axes = g.v.map(v => clamp(v + Sim.rng.range(S, -10, 10), 0, 100));
-      let sup = 0;
-      for (const id of Sim.state.rivals(S)) { const p = S.parties[id]; if (A2(p.axes, axes) >= .7) { const d = Math.min(p.support * .1, 1.5 - sup); p.support -= d; sup += d; } }
-      const nid = newParty(S, axes, { support: Math.max(.3, sup) });
+      const nid = newParty(S, axes, { support: .3 });
+      // 近い党の浮動層の一部が新党へ移る
+      for (const id of Sim.state.rivals(S)) { if (id !== nid && A2(S.parties[id].axes, axes) >= .7) Sim.supportModel.transfer(S, id, nid, .04); }
       if (Sim.rng.chance(S, .3)) { const from = Sim.state.rivals(S).filter(x => x !== nid).sort((a, b) => A2(S.parties[b].axes, axes) - A2(S.parties[a].axes, axes))[0]; const n = Math.min(S.parties[from].lower, Sim.rng.int(S, 2, 5)); S.parties[from].lower -= n; S.parties[nid].lower += n; }
       S.log.push({ type: "newParty", party: S.parties[nid].name });
       return true;
@@ -177,7 +167,7 @@
   function playerBloc(S, id) { const p = S.parties[id], me = S.parties.player; p.bloc = "player"; me.bloc = id; p.blocSince = me.blocSince = S.t; S.log.push({ type: "bloc", a: me.name, b: p.name }); }
   function playerMerge(S, id) {
     const p = S.parties[id], me = S.parties.player;
-    me.lower += p.lower; me.upperA += p.upperA; me.upperB += p.upperB; me.support += p.support * .9;
+    me.lower += p.lower; me.upperA += p.upperA; me.upperB += p.upperB;
     Sim.local.addLocal(me, p);
     const before = S.player.legislators.length;
     Sim.people.syncCount(S);

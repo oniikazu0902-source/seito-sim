@@ -69,6 +69,7 @@
     issue: (S, e) => ({ tfr: "出生率の低下が発表され、子育て政策が争点になった。", inflation: "物価高が続き、消費税とガソリン税が争点になった。", wage: "実質賃金のマイナスが1年続き、賃上げが争点になった。", rate: "長期金利が2.5%を超えた。歳出を増やす法案に慎重な声が強まった。", health: "財政の健全度が下がり、財政再建が争点になった。" })[e.key],
     disaster: () => "大規模な災害が起きた。補正予算が求められている。",
     scandalOther: (S, e) => `${pn(S, e.party)}で政治とカネの不祥事が報じられた。`,
+    rivalSupportNote: (S, e) => `${pn(S, e.party)}は${Math.abs(e.trust) >= .75 ? `信頼が${e.trust > 0 ? "上が" : "下が"}り` : ""}${Math.abs(e.trust) >= .75 && Math.abs(e.awareness) > 1.6 ? "、" : ""}${Math.abs(e.awareness) > 1.6 ? `認知度が${e.awareness > 0 ? "上が" : "下が"}った` : ""}。`,
     crisis: () => "外交・安全保障の危機が報じられた。防衛と防諜が争点になった。",
     recession: () => "世界的な景気後退が始まった。",
     governorNational: (S, e) => ({ // 22.9 知事の国政進出

@@ -503,7 +503,7 @@
       for (const x of ex.list) S.player.prefBase[x] = clamp((S.player.prefBase[x] || 0) + gain, 0, 100);
       Sim.cache.touch(S);
     }
-    me.support += .3;
+    Sim.supportModel.shock(S, "player", .3);
     S.electionLog.push({ kind: "local", t: S.t, pref, muni, before, plan, parties: Object.fromEntries(Sim.state.alive(S).map(id => [id, { pref: S.parties[id].local.prefAssembly, muni: S.parties[id].local.muniAssembly }])) }); Sim.elections.trimElectionLog(S);
     S.log.push({ type: "election", kind: "local", pref, muni, before, focus: ex.list });
   }

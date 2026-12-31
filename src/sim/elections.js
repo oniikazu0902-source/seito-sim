@@ -114,7 +114,7 @@
   // 選挙区ごとの地盤のばらつき（決定的。0.65〜1.35）
   const base = (p, d) => 1 - Data.TUNING.LOCAL_VARIANCE / 2 + Data.TUNING.LOCAL_VARIANCE * hash(`${d.id}:${p.id}`);
   const smdFactor = id => (Data.regional[id] && Data.regional[id].smd) || 1;
-  const strength = (S, p, d) => Math.max(.01, p.support) * regional(p.id, d) * localMult(p) * base(p, d) * smdFactor(p.id) * (p.id === "player" ? Sim.stronghold.mult(S, d) : 1); // 22.7 自党の地盤
+  const strength = (S, p, d) => Math.max(.01, p.voteForecast ?? p.support) * regional(p.id, d) * localMult(p) * base(p, d) * smdFactor(p.id) * (p.id === "player" ? Sim.stronghold.mult(S, d) : 1); // 22.7 自党の地盤
 
   // 12.4 各党が候補者を立てる選挙区（他党）。同じ連立・統一会派の党は同じ選挙区に立てない
   // 比較第一党（衆院の議席が最も多い党）と野党第一党（与党を除いて最も多い党）。自党は含めない
@@ -147,7 +147,7 @@
       // 候補者の総数。比較第一党・野党第一党はほぼ全区に立て、複数人区では複数立てる
       let budget = big.includes(id) ? Math.max(districts.length, Math.round(L.smdSeats * .95))
         : Math.min(L.smdSeats, Math.max(Math.round(p.smdCandidates * scale * (S.schedule.wind > 0 ? 1.05 : 1)),
-            districts.some(d => d.seats > 1) ? Math.round(districts.length * Math.min(1, p.support / 14) * (L.districtRule === "pr" || ["limited","complete","partyBlock"].includes(L.ballot) ? 2.2 : 1)) : 0));
+            districts.some(d => d.seats > 1) ? Math.round(districts.length * Math.min(1, (p.voteForecast ?? p.support) / 14) * (L.districtRule === "pr" || ["limited","complete","partyBlock"].includes(L.ballot) ? 2.2 : 1)) : 0));
       const al = allies(id);
       const ranked = districts.map(d => ({ d, s: strength(S, p, d) })).sort((a, b) => b.s - a.s);
       out[id] = new Map();
@@ -570,13 +570,13 @@
     const blockBonus = {}; for (const bk of Object.keys(blocks)) blockBonus[bk] = Sim.campaign.lowerPrBonus(S, bk, res.districts);
     const natBonus = sum(Object.entries(blocks).map(([bk, [, seats]]) => blockBonus[bk] * seats)) / Math.max(1, sum(Object.values(blocks).map(([, seats]) => seats)));
     // 阻止条項は全国の得票で判定する（乱数を除いた見込みの得票）
-    const natVotes = id => { const p = S.parties[id]; return sum(Data.districts.map(d => d.voters * Math.max(.01, p.support) * Math.sqrt(regional(id, d)))) * (id === "player" ? 1 + natBonus : 1); };
+    const natVotes = id => { const p = S.parties[id]; return sum(Data.districts.map(d => d.voters * Math.max(.01, p.voteForecast ?? p.support) * Math.sqrt(regional(id, d)))) * (id === "player" ? 1 + natBonus : 1); };
     const passes = applyThreshold(S, ids, natVotes);
     for (const [bk, [bname, seats]] of Object.entries(blocks)) {
       const ds = bk === "nation" ? Data.districts : Data.districts.filter(d => d.block === bk);
       const votes = ids.map(id => {
         const p = S.parties[id];
-        return sum(ds.map(d => d.voters * turnout * Math.max(.01, p.support) * Math.sqrt(regional(id, d)) * (id === "player" ? Sim.stronghold.prMult(S, d) : 1))) * (noise ? Sim.rng.range(S, .95, 1.05) : 1) * (id === "player" ? 1 + blockBonus[bk] : 1);
+        return sum(ds.map(d => d.voters * turnout * Math.max(.01, p.voteForecast ?? p.support) * Math.sqrt(regional(id, d)) * (id === "player" ? Sim.stronghold.prMult(S, d) : 1))) * (noise ? Sim.rng.range(S, .95, 1.05) : 1) * (id === "player" ? 1 + blockBonus[bk] : 1);
       });
       const tv = sum(votes) || 1;
       const allVotes = sum(ds.map(d => d.voters * turnout));
@@ -626,11 +626,12 @@
       p.lower = r.smd + r.pr; p.lowerSmd = r.smd;
       const share = totalPr > 1 ? r.votesPr / totalPr * 100 : r.votesSmd / Math.max(1, sum(Object.values(res.parties).map(x => x.votesSmd))) * 100; // 比例の別枠がない制度では選挙区の得票率を使う
       if (id !== "player") {
-        p.lastPrShare = share; p.anchor = .7 * p.anchor + .3 * share;
+        p.lastPrShare = share;
         p.smdShare = p.lower ? r.smd / p.lower : p.smdShare;
         p.stance = clamp(.7 * p.base + .3 * p.smdShare, p.base - .15, p.base + .15);
       } else p.lastPrShare = share;
     }
+    Sim.supportModel.afterElection(S, Object.fromEntries(Sim.state.alive(S).map(id => [id, res.parties[id].votesPr / totalPr * 100])));
     for (const d of res.districts) { const w = d.candidates.find(c => c.won); if (w) S.districtState[d.id] = { incumbent: w.party, name: w.name }; }
     Sim.campaign.afterLower(S, res);
     S.player.cohesion = clamp(S.player.cohesion + (S.parties.player.lower > before.player ? 8 : S.parties.player.lower < before.player ? -10 : 0), 0, 100);
@@ -806,7 +807,7 @@
     // 比例（全国）
     if (U.prSeats > 0 && U.system !== "appointed") {
       const pids = ids.filter(id => !S.parties[id].independent);
-      const votes = pids.map(id => Math.max(.01, S.parties[id].support) * (noise ? Sim.rng.range(S, .95, 1.05) : 1) * (id === "player" ? (1 + Sim.campaign.upperPrBonus(S)) * Sim.stronghold.upperPrMult(S) : 1)); // 28.4 名簿の人気、19.2 地盤の半分、5章 パラメータの効き
+      const votes = pids.map(id => Math.max(.01, S.parties[id].voteForecast ?? S.parties[id].support) * (noise ? Sim.rng.range(S, .95, 1.05) : 1) * (id === "player" ? (1 + Sim.campaign.upperPrBonus(S)) * Sim.stronghold.upperPrMult(S) : 1)); // 28.4 名簿の人気、19.2 地盤の半分、5章 パラメータの効き
       const tv = sum(votes), all = 1.03e8 * Sim.indicators.turnoutRate(S);
       const v2 = votes.map(v => Math.round(all * v / tv));
       // 自党は名簿の人数までしか取れない。足りない分は配分の続きで他党に回る
@@ -835,10 +836,10 @@
     for (const id of Sim.state.alive(S)) {
       const p = S.parties[id], r = res.parties[id];
       p[key] = r.smd + r.pr;
-      if (id !== "player" && r.votesPr) { p.anchor = .7 * p.anchor + .3 * (r.votesPr / totalPr * 100); }
       const up = p.upperA + p.upperB;
       if (up) { p.upperSmdShare = clamp(((p.upperSmdShare || .5) * (up - r.smd - r.pr) + r.smd) / up, 0, 1); p.upperStance = clamp(.7 * p.base + .3 * p.upperSmdShare, p.base - .15, p.base + .15); }
     }
+    Sim.supportModel.afterElection(S, Object.fromEntries(Sim.state.alive(S).map(id => [id, (res.parties[id].votesPr || 0) / totalPr * 100])));
     Sim.campaign.afterUpper(S, res, cohort);
     // 19.4 任命制：任命のたびに与党の信頼と内閣支持率が下がる
     if (S.upperSystem.system === "appointed") { S.government.approval = clamp(S.government.approval - 5, 0, 100); if (S.government.coalition.includes("player")) S.player.trust = clamp(S.player.trust - 3, 0, 100); }
@@ -922,7 +923,7 @@
         candidate.house = "lower"; candidate.seatType = "smd"; candidate.district = d.id; candidate.terms = (candidate.terms || 0) + 1; candidate.loyalty = 60;
         S.player.candidateList = S.player.candidateList.filter(c => c.id !== candidate.id);
         S.player.legislators.push(candidate);
-        S.parties.player.support += 1.1; S.player.members += Math.round(3300 * Sim.state.memberRoom(S)); // 5章 受け入れ上限に近いほど増えにくい
+        Sim.supportModel.shock(S, "player", 1.1); S.player.members += Math.round(3300 * Sim.state.memberRoom(S)); // 5章 受け入れ上限に近いほど増えにくい
       }
       results.push({ district: d.id, pref: d.pref, incumbent, winner: winner.party, won, candidate: candidate?.name || null });
       districtResults.push(r);

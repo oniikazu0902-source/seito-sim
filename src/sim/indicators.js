@@ -42,10 +42,7 @@
     const i = S.indicators;
     return .04 * (i.growth - 1.0) + .06 * i.realWage - .05 * Math.max(0, i.inflation - 2.0) - .03 * (i.unemployment - 2.5) - .03 * Math.max(0, i.longRate - 2.5);
   }
-  function applyMood(S) {
-    const m = mood(S), g = S.government;
-    for (const id of g.coalition) S.parties[id].support = Math.max(.2, S.parties[id].support + m);
-    const opp = Sim.cabinet.oppositionFirst(S); if (opp) S.parties[opp].support = Math.max(.2, S.parties[opp].support - m / 2);
-  }
+  // 15.3 景気は政権への評価として浮動層の選択に入る（support.js）。支持率へ直接足さない
+  function applyMood(S) { void S; }
   Sim.indicators = { turnoutRate, addFx, scheduleFx, monthly, mood, applyMood };
 })();

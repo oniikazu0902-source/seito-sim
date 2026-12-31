@@ -72,12 +72,12 @@
       S.log.push({ type: "verdict", house: p.house, verdict: v, gap: gp });
       if (v === "合憲") continue;
       c.correction = { house: p.house, by: p.house === "lower" ? S.schedule.lowerElection : Sim.schedule.nextUpper(S), gapAt: gp };
-      if (v === "違憲") { for (const id of g.coalition) S.parties[id].support = Math.max(.2, S.parties[id].support - 1.5); g.approval = clamp(g.approval - 10, 0, 100); }
+      if (v === "違憲") { for (const id of g.coalition) Sim.supportModel.shock(S, id, -1.5); g.approval = clamp(g.approval - 10, 0, 100); }
       if (g.pm !== "player") { const key = p.house === "lower" ? "adams" : "upperFix"; if (!Sim.systems.lockReason(S, key)) { const b = Sim.bills.makeSystemBill(S, g.pm, key); b.kind = "system"; Sim.bills.submit(S, b); } }
     }
     if (c.correction && S.t >= c.correction.by) {
       const gp = gap(S, c.correction.house), base = c.correction.house === "lower" ? 2 : 3;
-      if (gp > base) { for (const id of g.coalition) S.parties[id].support = Math.max(.2, S.parties[id].support - .5); g.approval = clamp(g.approval - 5, 0, 100); S.log.push({ type: "correctionLate" }); }
+      if (gp > base) { for (const id of g.coalition) Sim.supportModel.shock(S, id, -.5); g.approval = clamp(g.approval - 5, 0, 100); S.log.push({ type: "correctionLate" }); }
       c.correction = null;
     }
   }

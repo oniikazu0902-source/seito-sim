@@ -50,7 +50,7 @@
   function monthlyCost(S) {
     const p = P(S), t = T();
     return {
-      hq: t.HQ_BASE + mps(S) * t.HQ_PER_MP + S.parties.player.support * t.HQ_PER_SUPPORT * (meetsRequirement(S, S.parties.player) ? 1 : t.HQ_SUPPORT_NO_SUBSIDY),
+      hq: t.HQ_BASE + mps(S) * t.HQ_PER_MP + (S.parties.player.voteForecast ?? S.parties.player.support) * t.HQ_PER_SUPPORT * (meetsRequirement(S, S.parties.player) ? 1 : t.HQ_SUPPORT_NO_SUBSIDY),
       branches: p.branches * branchTier(S).cost * Sim.state.orgK(S, "OPEN_BRANCH_COST"),
       candidates: p.candidateList.length * t.CANDIDATE_UPKEEP,
       thinkTank: p.thinkTank ? 300 : 0,
@@ -62,7 +62,7 @@
     const p = P(S), me = S.parties.player, m = ym(S.t).m;
     const out = {
       dues: Sim.state.isOpen(S) ? 0 : p.members * .4 / 12,
-      donations: (T().DONATION_BASE + me.support * T().DONATION_PER_SUPPORT) * p.trust / 50 * Sim.state.orgK(S, "OPEN_DONATION"),
+      donations: (T().DONATION_BASE + (me.voteForecast ?? me.support) * T().DONATION_PER_SUPPORT) * p.trust / 50 * Sim.state.orgK(S, "OPEN_DONATION"),
       governor: Sim.local.governorEffects(S).donations, // 22.8 知事のいる県の後援会・団体からの寄付
       corporate: 0,
       subsidy: [4, 7, 10, 12].includes(m) ? subsidyYear(S) / 4 : 0,

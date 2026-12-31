@@ -397,7 +397,7 @@
       const snap = S.schedule.trialBalloonAt === null || S.t - S.schedule.trialBalloonAt > 3;
       if (snap) { S.schedule.snap = true; for (const id of g.coalition) if (id !== "player") { Sim.state.shiftFav(S.parties[id], -10); g.satisfaction[id] = clamp((g.satisfaction[id] ?? 60) - 15, 0, 100); } }
       // 大義がなくても解散はできる（首相の専権）。批判で少し下がるだけである（13.2）
-      if (!hasCause(S)) { S.parties.player.support = Math.max(.2, S.parties.player.support - .3); g.approval = clamp(g.approval - 3, 0, 100); S.log.push({ type: "noCause" }); }
+      if (!hasCause(S)) { Sim.supportModel.shock(S, "player", -.3); g.approval = clamp(g.approval - 3, 0, 100); S.log.push({ type: "noCause" }); }
     }
     S.schedule.pendingElection = "lower"; S.schedule.dissolvedAt = S.t; S.schedule.wind = 0; S.schedule.windMonths = 0; g.playerWind = null;
     S.log.push({ type: "dissolved", by });

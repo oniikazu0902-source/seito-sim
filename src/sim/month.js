@@ -26,41 +26,8 @@
       return g.w * g.turnout * fit * (1 + .25 * (st - 50) / 50 * g.sns);
     })) / tot;
   }
-  // 5章 支持率の均衡。組織（支部・地方組織・基盤）が結党時より育った分も均衡を押し上げる。
-  // 発信で一時的に上げた支持率だけでは均衡は上がらないため、組織を育てないと元に戻る。
-  function equilibrium(S) {
-    const base = Sim.state.rules(S).supportBase;
-    const held = Sim.supporters.held(S);
-    const avgBase = held.length ? sum(held.map(b => b.value)) / held.length : 0;
-    const org = Math.min(3,
-      Math.max(0, P(S).branches - 3) * .03 +
-      Math.max(0, (me(S).local.localPower || 0) - 10) * .02 +
-      Math.max(0, avgBase - 40) * .01);
-    const parts = {
-      base,
-      fit: (segmentFit(S) - .45) * 18,
-      trust: (P(S).trust - 50) * .03,
-      attention: (P(S).attention - 20) * Data.TUNING.ATTENTION_EQ_K, // 5章 注目は速く冷める話題。均衡への効きは信頼の半分で、選挙の月の比例に効く
-      org,
-    };
-    const eq = clamp(parts.base + parts.fit + parts.trust + parts.attention + parts.org, .5, 18);
-    // 毎月の自然な動き（乱数と議席0の自然減を除く）。下向きは上向きより緩やかにする
-    const gap = eq - me(S).support;
-    const drift = gap * (gap >= 0 ? Data.TUNING.PLAYER_SUPPORT_REVERSION : Data.TUNING.PLAYER_SUPPORT_REVERSION_DOWN);
-    return { eq, parts, drift };
-  }
-  function playerSupport(S) {
-    const { eq, drift } = equilibrium(S);
-    const p = me(S), before = p.support;
-    p.support += drift + Sim.rng.range(S, -.04, .04);
-    if (Sim.state.mpCount(p) === 0) p.support -= Sim.state.rules(S).zeroSeatDecay;
-    p.support = clamp(p.support, .2, 60);
-    const d = p.support - before;
-    if (d > 0) { // 他党から、路線の近さで重み付けして引く
-      const ids = Sim.state.rivals(S), w = ids.map(id => Math.max(.25, 1 - Sim.util.vecDist(p.axes, S.parties[id].axes) / 2.2 / 120)), tw = sum(w);
-      ids.forEach((id, i) => { S.parties[id].support = Math.max(.1, S.parties[id].support - d * w[i] / tw); });
-    }
-  }
+  // 5章 支持率は有権者の選択の結果（support.js）。均衡へ寄せる形は廃止した
+  function supportInfo(S) { Sim.supportModel.ensure(S); return Sim.supportModel.recompute(S), S.supportModel; }
   // 3章 月末の処理。順番を変えるときや手順を足すときは、この表を直す
   const STEPS = [
     { id: "start", spec: "3章", run: S => { S.log = []; S.events = []; S.logAfterElection = null; S.t++; Sim.cache.touch(S); } },
@@ -87,7 +54,7 @@
     } },
     { id: "partyFinance", spec: "29章", run: S => Sim.partyFinance.monthly(S) },
     { id: "stronghold", spec: "22.7", run: S => Sim.stronghold.monthly(S) },
-    { id: "playerSupport", spec: "5章", run: S => playerSupport(S) },
+    { id: "support", spec: "4.7, 5章", run: S => Sim.supportModel.monthly(S) },
     { id: "bills", spec: "7.6, 9章", run: S => Sim.bills.advance(S) },
     { id: "indicators", spec: "15章", run: S => Sim.indicators.monthly(S) },
     { id: "budget", spec: "8章", run: S => Sim.budget.monthly(S) },
@@ -155,5 +122,5 @@
   function resume(S) { const et = S.electionTurn; if (!et || !et.done) return false; return run(S, et.stepIdx, {}); }
   // 解散した月も、翌月の選挙の前に選挙戦の行動ができる
   function refreshCampaign(S) { if (S.schedule.pendingElection === "lower" && S.schedule.campaignFor !== "lower") { S.schedule.campaignFor = "lower"; } }
-  Sim.month = { STEPS, end, resume, blocker, pendingVotes, segmentFit, equilibrium, playerSupport, refreshCampaign };
+  Sim.month = { STEPS, end, resume, blocker, pendingVotes, segmentFit, supportInfo, refreshCampaign };
 })();

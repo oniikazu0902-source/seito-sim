@@ -7,7 +7,7 @@
     const loc = Data.localInit[id] || [0, 0, 0, 0];
     return {
       id, name: def.name, short: def.short, color: def.color, axes: [...def.axes],
-      support: init.support, anchor: init.support, vol: def.vol, lastPrShare: init.support,
+      support: init.support, vol: def.vol, lastPrShare: init.support,
       lower: init.lower, lowerSmd: 0, upperA: init.upperA, upperB: init.upperB,
       base: def.base, stance: def.base, smdShare: def.base, upperSmdShare: .6, upperStance: def.base,
       favDelta: 0, trustInUs: .7, flagship: def.flagship.map(f => ({ ...f })),
@@ -115,6 +115,8 @@
     Sim.stronghold.initBranches(S, S.player.branches); // 22.7 初めの支部の都道府県
     // 政権
     S.government = Sim.cabinet.newGovernment(S, sc.pm, sc.coalition.filter(id => S.parties[id]), []);
+    Sim.supportModel.init(S); // 4.7、5章 支持なし40%を含め、固定層・浮動層の分布から支持率を求める
+    S.player.history = [me.support];
     S.schedule.lastLowerSupport = S.parties[sc.pm].support;
     S.fiscal.health = Sim.budget.health(S.fiscal);
     S.firstSnapshot = Sim.review.snapshot(S);
@@ -146,7 +148,7 @@
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
   // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
-  const SCHEMA = 11;
+  const SCHEMA = 12;
   const MIGRATIONS = {
     // 22.7 支部を都道府県ごとに持つ。地盤と重点地域を加える
     6: st => { Sim.stronghold.initBranches(st, st.player.branches || 3); st.version = 7; return st; },
@@ -156,6 +158,10 @@
     8: st => { Sim.local.ensureAll(st); st.version = 9; return st; },
     // 22.9 知事を人として持つ（名前・推薦した党・任期・人気）。前の版は推薦した党のIDの配列
     9: st => { Sim.local.normalizeGovernors(st); Sim.local.syncGovernorCounts(st); st.version = 10; return st; },
+    // 4.7、5章 支持率の作り直し。いまの支持率の比を保ち、支持なし40%を置いて
+    // 固定層・浮動層の分布に直す。基礎評価の補正は12か月で消す
+    11: st => { for (const p of Object.values(st.parties)) delete p.anchor;
+      Sim.supportModel.init(st, { migrated: true }); st.version = 12; return st; },
     // 12.5 選挙制度の部品（区の中で議席を分ける方法・名簿の形・参院の投票方法）を足す
     10: st => { st.lowerSystem.districtRule = st.lowerSystem.districtRule || "sntv"; st.lowerSystem.listType = st.lowerSystem.listType || "closed";
       st.upperSystem.ballot = st.upperSystem.ballot || (st.upperSystem.system === "stv" ? "stv" : "single");

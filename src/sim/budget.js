@@ -40,7 +40,7 @@
     if (f.confidence >= 25) f.spiked = false;
     budgetCycle(S, m);
   }
-  function rulingSupport(S, d) { for (const id of S.government.coalition) S.parties[id].support = Math.max(.2, S.parties[id].support + d); }
+  function rulingSupport(S, d) { for (const id of S.government.coalition) Sim.supportModel.shock(S, id, d); }
 
   // 8.2 予算の流れ
   function aiDraft(S, pmId) {

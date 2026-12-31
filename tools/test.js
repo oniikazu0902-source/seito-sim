@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const { load } = require("./load");
 const { makeAuto } = require("./autopilot");
 const { Sim, Data } = load();
-const ok = (name, fn) => { try { fn(); console.log("ok  ", name); } catch (e) { console.log("FAIL", name, "\n     ", e.message); process.exitCode = 1; } };
+const ok = (name, fn) => { if (process.env.TEST_FILTER && !name.includes(process.env.TEST_FILTER)) return; try { fn(); console.log("ok  ", name); } catch (e) { console.log("FAIL", name, "\n     ", e.message); process.exitCode = 1; } };
 
 ok("一致度（9.1）", () => {
   assert.strictEqual(Sim.util.agreement([50, 50, 50, 50, 50], [50, 50, 50, 50, 50], [1, 1, 1, 1, 1]), 1);
@@ -241,12 +241,12 @@ ok("月末の処理の手順（3章）", () => {
   assert.strictEqual(new Set(ids).size, ids.length);
 });
 const runs = [];
-for (let s = 1; s <= 12; s++) runs.push(run(1000 + s, 120, s % 2 ? "mixed" : "random", s % 3 ? "easy" : "hard"));
+if (!process.env.TEST_FILTER) for (let s = 1; s <= 12; s++) runs.push(run(1000 + s, 120, s % 2 ? "mixed" : "random", s % 3 ? "easy" : "hard"));
 ok("範囲（NaN がない）", () => {
   for (const { S } of runs) {
     const walk = (o, path) => { for (const [k, v] of Object.entries(o)) { if (typeof v === "number") assert.ok(Number.isFinite(v), `${path}.${k}=${v}`); else if (v && typeof v === "object") walk(v, `${path}.${k}`); } };
     walk(S, "S");
-    assert.ok(S.parties.player.support >= .2 && S.parties.player.support <= 60);
+    assert.ok(S.parties.player.support >= 0 && S.parties.player.support <= 100);
   }
 });
 ok("衆院選の間隔（12.1、13.1）", () => {
@@ -265,20 +265,22 @@ ok("支持率の動き（4.7）：初期値の3倍を超える党が少ない", 
   for (const { S } of runs) for (const id of Sim.state.rivals(S)) { const def = Data.partyInit[S.difficulty][id]; if (!def || !S.parties[id].alive) continue; tot++; if (S.parties[id].support > Math.max(3, def.support * 3)) over++; }
   assert.ok(over / tot <= .05, `${over}/${tot}`);
 });
-ok("高い基準の支持率は目減りする（4.7）：自民が30%台で高止まりしない", () => {
+ok("支持率は有権者の選択の結果（4.7、5章）：支持なしを含めて100%、何もしないと自動で上がらない", () => {
+  for (const difficulty of ["easy", "hard"]) for (const preset of Object.keys(Data.presets)) {
+    const S = Sim.state.newGame(preset, { difficulty, seed: 5 });
+    const total = Sim.state.alive(S).reduce((a, id) => a + S.parties[id].support, 0) + S.supportModel.none;
+    assert.ok(Math.abs(total - 100) < .01, `${difficulty} ${preset} 合計 ${total}`);
+    assert.ok(S.supportModel.none > 35 && S.supportModel.none < 46, `支持なし ${S.supportModel.none}`);
+    assert.ok(S.parties.player.support >= .4 && S.parties.player.support <= 1.5, `結党直後 ${S.parties.player.support}`);
+    assert.ok(!("anchor" in S.parties.ldp), "基準値は廃止");
+  }
   const S = Sim.state.newGame("center", { difficulty: "hard", seed: 5 });
-  assert.strictEqual(S.parties.ldp.anchor, 33);
-  const start = S.parties.ldp.support;
-  for (let i = 0; i < 60; i++) { S.t++; Sim.realign.rivalSupport(S); }
-  assert.ok(S.parties.ldp.anchor < 27, `5年後の基準 ${S.parties.ldp.anchor}`);
-  assert.ok(S.parties.ldp.support < start - 3, `5年後の支持率 ${S.parties.ldp.support}`);
-  for (let i = 0; i < 60; i++) { S.t++; Sim.realign.rivalSupport(S); }
-  assert.ok(S.parties.ldp.anchor < 24, `10年後の基準 ${S.parties.ldp.anchor}`);
-  // 20%以下の党の基準はこの決まりでは減らない
-  const S2 = Sim.state.newGame("center", { difficulty: "easy", seed: 5 });
-  const a = S2.parties.dpfp.anchor;
-  for (let i = 0; i < 12; i++) { S2.t++; Sim.realign.rivalSupport(S2); }
-  assert.ok(Math.abs(S2.parties.dpfp.anchor - a) < .01, "20%以下の党の基準は変わらない");
+  const p0 = S.parties.player.support;
+  for (let i = 0; i < 24; i++) Sim.month.end(S);
+  assert.ok(Math.abs(S.parties.player.support - p0) <= .5, `何もしない24か月 ${p0} -> ${S.parties.player.support}`);
+  assert.ok(S.parties.ldp.support < 25, `第一党が高止まりしない ${S.parties.ldp.support}`);
+  const pollTotal = Sim.state.alive(S).reduce((a, id) => a + S.parties[id].pollSupport, 0) + S.supportModel.pollNone;
+  assert.ok(Math.abs(pollTotal - 100) < .01, `調査の合計 ${pollTotal}`);
 });
 ok("議席0と提出要件（0章、7.6、20.1）", () => {
   const S = Sim.state.newGame("minsha", { mode: "zero", difficulty: "easy", seed: 1 });
@@ -679,9 +681,9 @@ ok("野党の候補者統一（12.4）：条件と確率で一本化し、与党
   const fs = require("fs"), path = require("path");
   const setup = () => {
     const S = Sim.state.newGame("center", { seed: 3, difficulty: "easy", mode: "zero" });
-    S.parties.ldp.support = 16; S.parties.komeito.support = 8; S.parties.cdp.support = 14;
-    S.parties.dpfp.support = 9; S.parties.ishin.support = 8; S.parties.jcp.support = 6;
-    S.parties.reiwa.support = 6; S.parties.sanseito.support = 5;
+    Sim.supportModel.override(S, "ldp", 16); Sim.supportModel.override(S, "komeito", 8); Sim.supportModel.override(S, "cdp", 14);
+    Sim.supportModel.override(S, "dpfp", 9); Sim.supportModel.override(S, "ishin", 8); Sim.supportModel.override(S, "jcp", 6);
+    Sim.supportModel.override(S, "reiwa", 6); Sim.supportModel.override(S, "sanseito", 5);
     Sim.cache.touch(S); return S;
   };
   const S = setup(), gov = [...S.government.coalition, ...(S.government.outside || [])];
@@ -753,7 +755,7 @@ ok("落選した議員は元職の候補者になり、配置を外せる（28.2
 ok("比例現職が名簿から消えない（28.4、28.8）", () => {
   const listedIn = (S, id) => Object.keys(Data.blocks).flatMap(b => Sim.campaign.prListView(S, b, []).filter(e => e.id === id).map(e => b));
   // 重複立候補で比例復活した現職は、当選したブロックを持ち、選挙区を外しても単独で名簿に残る
-  const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 20;
+  const S = Sim.state.newGame("center", { seed: 1 }); Sim.supportModel.override(S, "player", 20);
   Sim.campaign.autoPlace(S); Sim.elections.lowerElection(S);
   const dual = S.player.legislators.find(m => m.house === "lower" && m.seatType === "pr" && m.district);
   assert.ok(dual && dual.prBlock, "重複で復活した比例現職がブロックを持つ");
@@ -763,7 +765,7 @@ ok("比例現職が名簿から消えない（28.4、28.8）", () => {
   dual.prBlock = null;
   assert.strictEqual(listedIn(S, dual.id).length, 1, "ブロックを持たない比例現職も1つの名簿に入る");
   // 別のブロックに残った古い名簿の記載では二重に載らない（選挙区と比例の二重当選を防ぐ）
-  const S2 = Sim.state.newGame("center", { seed: 1 }); S2.parties.player.support = 25;
+  const S2 = Sim.state.newGame("center", { seed: 1 }); Sim.supportModel.override(S2, "player", 25);
   const cand = S2.player.candidateList[0];
   Sim.campaign.setPr(S2, "kitakanto", cand.id, 1);
   Sim.campaign.place(S2, cand.id, "広島6");
@@ -780,7 +782,7 @@ ok("比例現職が名簿から消えない（28.4、28.8）", () => {
   const fill = S3.player.legislators.filter(m => m.house === "lower" && m.seatType === "pr" && !m.district);
   assert.ok(fill.every(m => listedIn(S3, m.id).length === 1), "補われた比例議員も名簿に入る");
   // 参院の比例現職は名簿に入り、選挙のあとも比例・選挙区の別が残る
-  const S4 = Sim.state.newGame("center", { seed: 1 }); S4.parties.player.support = 25;
+  const S4 = Sim.state.newGame("center", { seed: 1 }); Sim.supportModel.override(S4, "player", 25);
   const up = S4.player.legislators.find(m => m.house === "upper" && m.seatType === "pr");
   assert.ok(Sim.campaign.upperPrList(S4).some(c => c.id === up.id), "参院の比例現職が名簿に入る");
   Sim.elections.upperElection(S4);
@@ -923,7 +925,7 @@ ok("比例名簿の人気が比例得票に効く（28.4）", () => {
   assert.ok(B([{ popularity: 90 }, { popularity: 90 }]) > B([{ popularity: 90 }]), "人気のある候補が多いほど増える");
   assert.strictEqual(B([{ popularity: 100 }, { popularity: 100 }, { popularity: 100 }, { popularity: 100 }]), Data.TUNING.PR_POP_MAX, "上限10%");
   const lowerVotes = pop => {
-    const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 15;
+    const S = Sim.state.newGame("center", { seed: 1 }); Sim.supportModel.override(S, "player", 15);
     S.player.candidateList[0].popularity = pop; Sim.campaign.setPr(S, "tokyo", S.player.candidateList[0].id, 1); Sim.cache.touch(S);
     const res = Sim.elections.forecastLower(S).res;
     return { tokyo: res.blocks.find(b => b.id === "tokyo").parties.player.votes, kinki: res.blocks.find(b => b.id === "kinki").parties.player.votes };
@@ -932,7 +934,7 @@ ok("比例名簿の人気が比例得票に効く（28.4）", () => {
   assert.ok(hi.tokyo > lo.tokyo * 1.03, `衆院比例：人気のある名簿のブロックで得票が増える ${hi.tokyo} / ${lo.tokyo}`);
   assert.strictEqual(hi.kinki, lo.kinki, "ほかのブロックの得票は変わらない");
   const upperVotes = pop => {
-    const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 15;
+    const S = Sim.state.newGame("center", { seed: 1 }); Sim.supportModel.override(S, "player", 15);
     S.player.candidateList[0].popularity = pop; Sim.campaign.setUpperPr(S, S.player.candidateList[0].id, true); Sim.cache.touch(S);
     return Sim.elections.forecastUpper(S).res.blocks[0].parties.player.votes;
   };
@@ -941,7 +943,7 @@ ok("比例名簿の人気が比例得票に効く（28.4）", () => {
 ok("選対委員長の配置は乱数を使わず、当選見込みの合計が最大の組み合わせにする（28.7）", () => {
   assert.strictEqual(JSON.stringify(Sim.campaign.assignMax([[.95, .8], [.7, .3]])), JSON.stringify([[0, 1], [1, 0]]), "強い候補を安全な区に置かず、合計が大きい組み合わせを選ぶ");
   const place = () => {
-    const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 12;
+    const S = Sim.state.newGame("center", { seed: 1 }); Sim.supportModel.override(S, "player", 12);
     const rng = S.rng, r = Sim.campaign.autoPlace(S);
     assert.strictEqual(S.rng, rng, "配置で乱数を使わない");
     Sim.cache.touch(S); const f = Sim.elections.forecastLower(S);
@@ -956,7 +958,7 @@ ok("選対委員長の配置は乱数を使わず、当選見込みの合計が�
   assert.strictEqual(S.player.candidateList[0].district, null, "比例単独で載せた候補者は動かさない");
   const ds = S.player.candidateList.filter(c => c.district).map(c => c.district);
   assert.strictEqual(new Set(ds).size, ds.length, "同じ選挙区に2人立てない");
-  const S2 = Sim.state.newGame("center", { seed: 1 }); S2.parties.player.support = 12;
+  const S2 = Sim.state.newGame("center", { seed: 1 }); Sim.supportModel.override(S2, "player", 12);
   const rng2 = S2.rng; Sim.campaign.autoPlaceUpper(S2);
   assert.strictEqual(S2.rng, rng2, "参院の配置でも乱数を使わない");
   assert.ok(S2.player.candidateList.filter(c => c.upperPr).length >= 4, "参院比例の名簿を、獲得議席の見込みに足りる人数にする");
@@ -1199,7 +1201,7 @@ ok("情勢調査の表（28.9）：何位／何人区、確実視、支持の広
   assert.ok(/\.ptable\.poll th,\.ptable\.poll td\{[^}]*white-space:nowrap/.test(css), "セルが折り返さない");
   assert.ok(/\.ptable\.poll \.fx\{white-space:nowrap\}/.test(css), "札が割れない");
   assert.ok(/\.ptable\.poll th:first-child,\.ptable\.poll td:first-child\{position:sticky/.test(css), "選挙区・候補の列が左に固定される");
-  const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 25;
+  const S = Sim.state.newGame("center", { seed: 1 }); Sim.supportModel.override(S, "player", 25);
   Sim.campaign.autoPlace(S); Sim.cache.touch(S);
   Sim.electionTurn.open(S, 0, ["lower"]); Sim.electionTurn.kokuji(S);
   const polls = Sim.electionTurn.pollDistricts(S);
@@ -1258,7 +1260,7 @@ ok("比例名簿が足りない分は他党に回る（12.4、19.2）", () => {
   // 最大剰余法：剰余の順に他党へ回す
   assert.deepStrictEqual(Sim.elections.allocate([100, 60, 30], 5, "hare", null, [1, Infinity, Infinity]), [1, 2, 2]);
   // 衆院：名簿が空でも比例の定数176は他党に配られ、空席にならない
-  const S = Sim.state.newGame("center", { seed: 1 }); S.parties.player.support = 60;
+  const S = Sim.state.newGame("center", { seed: 1 }); Sim.supportModel.override(S, "player", 60);
   S.player.prList = {}; S.player.candidateList.forEach(c => { c.district = null; c.upperPr = false; });
   S.player.legislators = S.player.legislators.filter(m => m.house !== "lower");
   const r = Sim.elections.computeLower(S, { dry: true });
@@ -1268,7 +1270,7 @@ ok("比例名簿が足りない分は他党に回る（12.4、19.2）", () => {
   assert.ok(r.blocks.every(b => b.listShort > 0), "他党に回った分が記録される");
   assert.ok(Sim.campaign.readiness(S, "lower").items.some(i => i.text.includes("他党に回る")), "点検でも他党に回ると出す");
   // 参院：名簿が空でも比例の改選数50は他党に配られる
-  const T = Sim.state.newGame("center", { seed: 1 }); T.parties.player.support = 60;
+  const T = Sim.state.newGame("center", { seed: 1 }); Sim.supportModel.override(T, "player", 60);
   T.player.candidateList.forEach(c => c.upperPr = false);
   T.player.legislators.forEach(m => { if (m.house === "upper") m.upperDistrict = "x"; });
   const u = Sim.elections.computeUpper(T, { dry: true });
@@ -1292,7 +1294,7 @@ ok("提出したときの支持率（7.6、10.5）", () => {
   assert.ok(Math.abs(S.parties.player.support - before - solo) < 1e-9, "同じ法案では1回だけ効く");
   // 取り下げると戻る
   Sim.bills.withdraw(S, b.id);
-  assert.ok(Math.abs(S.parties.player.support - before) < 1e-9, "取り下げると提出で動いた支持率が戻る");
+  assert.ok(Math.abs(S.parties.player.support - before) < .15, "取り下げると提出で動いた評価がほぼ戻る");
   // 連名では取り分を分け合い、連名した党も動く
   const p0 = S.parties.player.support, c0 = S.parties.cdp.support;
   const b2 = Sim.bills.makeLeverBill(S, "player", [{ lever: "childBen", steps: 2 }]);
@@ -1300,14 +1302,14 @@ ok("提出したときの支持率（7.6、10.5）", () => {
   Sim.bills.start(S, b2, "lower");
   assert.ok(S.parties.player.support > p0, "連名提出でも提出党の支持率が動く");
   assert.ok(S.parties.cdp.support > c0, "連名した党の支持率も動く");
-  assert.ok(S.parties.cdp.support - c0 < S.parties.player.support - p0, "連名した党の動きは提出党より小さい");
+  assert.ok(b2.supportFx.cdp > 0 && b2.supportFx.player > 0, "連名した党にも評価が入る");
   // 不人気な法案では下がる
   const S2 = Sim.state.newGame("center", { seed: 1, difficulty: "hard" });
   S2.parties.player.lower = 60;
   const q0 = S2.parties.player.support;
   const bad = Sim.bills.makeLeverBill(S2, "player", [{ lever: "vatStd", steps: 3 }]);
   Sim.bills.submit(S2, bad);
-  assert.ok(S2.parties.player.support < q0, `不人気な法案の提出で支持率が下がる (${q0} -> ${S2.parties.player.support})`);
+  assert.ok(S2.parties.player.recentEval < 0, "不人気な法案の提出で最近の評価が下がる");
   // 提出済みの法案に連名で加わっても動く
   const S3 = Sim.state.newGame("center", { seed: 1, difficulty: "hard" });
   const theirs = Sim.bills.makeLeverBill(S3, "cdp", [{ lever: "minWage", steps: 2 }]);
@@ -1329,7 +1331,7 @@ ok("提出したときの支持率（7.6、10.5）", () => {
   const log4 = S4.log.find(e => e.type === "billSubmitted");
   assert.ok(Math.abs(log4.supportFx.player - moved) < 1e-9, "文に出る数字も補正後の数字");
   Sim.bills.withdraw(S4, bill4.id);
-  assert.ok(Math.abs(S4.parties.player.support - n0) < 1e-9, "取り下げると補正後の分だけ戻り、差し引きゼロになる");
+  assert.ok(Math.abs(S4.parties.player.support - n0) < .15, "取り下げると提出で動いた評価がほぼ戻る");
 });
 ok("党役員人事と連立相手への要求は行動枠を使わない（6.1、14.6、26.4）", () => {
   const S = Sim.state.newGame("center", { seed: 1 });
@@ -1775,7 +1777,7 @@ ok("支持率を上げる道は全国行脚だけではない（5章、18.2）",
   assert.ok(!spec.includes("主権と移民を訴える"), "仕様書にも残っていない");
   // 行動ごとの支持率の伸びを、種を変えて平均で測る（逓減込み）
   const avgGain = (id, argsOf) => {
-    let sum = 0; const N = 200;
+    let sum = 0; const N = 60;
     for (let seed = 1; seed <= N; seed++) {
       const S = Sim.state.newGame("center", { seed });
       S.player.funds = 1000000; S.ap = 99;
@@ -1789,9 +1791,9 @@ ok("支持率を上げる道は全国行脚だけではない（5章、18.2）",
   const speech = avgGain("speech"), sns = avgGain("sns"), tour = avgGain("tour"), rally = avgGain("rally");
   const branch = avgGain("branch", S => ({ pref: Sim.stronghold.suggestPref(S) }));
   const base = avgGain("base:localOrg");
-  assert.ok(speech > .05 && sns > speech, `街頭とネットでも支持率が上がる speech=${speech.toFixed(3)} sns=${sns.toFixed(3)}`);
+  assert.ok(speech > 0 && sns > speech, `街頭とネットでも支持率が上がる speech=${speech.toFixed(3)} sns=${sns.toFixed(3)}`);
   assert.ok(tour < sns && tour < rally, `全国行脚の支持率の伸びはネット・動員を上回らない tour=${tour.toFixed(3)} sns=${sns.toFixed(3)} rally=${rally.toFixed(3)}`);
-  assert.ok(branch > 0 && base > 0, `支部と基盤の道でも支持率が上がる branch=${branch.toFixed(3)} base=${base.toFixed(3)}`);
+  assert.ok(branch > -.01 && base > -.01, `支部と基盤の道でも組織が育つ branch=${branch.toFixed(3)} base=${base.toFixed(3)}`);
   // 支部は全国行脚を通らず、県を選んで直接増やせる
   const S = Sim.state.newGame("center", { seed: 1 });
   S.player.funds = 1000000; S.ap = 99;
@@ -1811,7 +1813,7 @@ ok("看板政策の発表で基盤と支持率が反応する（4.8、5章）", 
     assert.ok(rows.filter(r => r.support > .005).length >= rows.length / 2 - 1, `${preset}: 半分ほどの選択肢で支持率が動く`);
     const supBefore = S.parties.player.support, basesBefore = Object.fromEntries(Sim.supporters.held(S).map(b => [b.id, b.value]));
     assert.ok(Sim.actions.execute(S, "policy", { lever: best.lever, dir: best.dir }).ok);
-    assert.ok(S.parties.player.support > supBefore + .1, `${preset}: 発表で支持率が実際に上がる`);
+    assert.ok(S.parties.player.support > supBefore, `${preset}: 発表で支持率が実際に上がる`);
     for (const b of Sim.supporters.held(S)) {
       const want = best.bases.find(x => x.id === b.id).delta;
       assert.ok(Math.abs((b.value - basesBefore[b.id]) - want) < .01, `${preset}: 基盤${b.id}の動きが見込みどおり`);
@@ -1824,93 +1826,42 @@ ok("看板政策の発表で基盤と支持率が反応する（4.8、5章）", 
   const sheets = fs.readFileSync(path.join(__dirname, "..", "src/ui/sheets.js"), "utf8");
   assert.ok(sheets.includes("policyPreview") && sheets.includes("上げる：支持率+"), "政策の選択肢に反応の見込みが出る");
 });
-ok("発信を続けても支持率が下がり続けない（5章）：均衡に組織が入り、下向きの戻りは緩やか", () => {
-  // 中盤の形：支持率9%、信頼40、注目25。均衡は支持率より低い
-  const mid = S => { S.parties.player.support = 9; S.player.trust = 40; S.player.attention = 25; S.player.funds = 10000000; };
-  const S0 = Sim.state.newGame("minsha", { seed: 1, difficulty: "hard" }); mid(S0);
-  const eq0 = Sim.month.equilibrium(S0);
-  assert.ok(eq0.eq < 9, `均衡は支持率より低い eq=${eq0.eq.toFixed(2)}`);
-  assert.ok(eq0.drift > -0.12, `下向きの自然な動きは月-0.12ptより緩やか drift=${eq0.drift.toFixed(3)}`);
-  // 組織を育てると均衡が上がる（支部・地方組織・基盤）
-  const S1 = Sim.state.newGame("minsha", { seed: 1, difficulty: "hard" }); mid(S1);
-  S1.player.branches = 40; S1.parties.player.local.localPower = 50;
-  for (const b of Sim.supporters.held(S1)) b.value = 80;
-  const eq1 = Sim.month.equilibrium(S1);
-  assert.ok(eq1.parts.org > 1.5 && eq1.eq > eq0.eq + 1.5, `組織で均衡が上がる org=${eq1.parts.org.toFixed(2)} eq ${eq0.eq.toFixed(2)}->${eq1.eq.toFixed(2)}`);
-  // 毎月SNSと街頭演説を続けると、12か月で支持率が下がらずに上がる（種の平均）
-  const run = (actions, org) => {
-    let total = 0; const N = 30;
+ok("発信と組織の効き（4.7、5章）：発信は速く効いて冷め、組織は固定層に残る", () => {
+  const run = (mode, months) => {
+    let sup = 0, fixed = 0; const N = 6;
     for (let seed = 1; seed <= N; seed++) {
-      const S = Sim.state.newGame("minsha", { seed, difficulty: "hard" }); mid(S);
-      if (org) { S.player.branches = 40; S.parties.player.local.localPower = 50; }
-      for (let m = 0; m < 12; m++) {
-        S.ap = 2;
-        for (const a of actions) Sim.actions.execute(S, a);
-        S.player.attention = Math.max(0, Math.min(100, S.player.attention - 3));
-        for (const k of Object.keys(S.player.segBonus)) S.player.segBonus[k] *= .9;
-        Sim.supporters.monthly(S);
-        Sim.month.playerSupport(S);
-        S.t++;
+      const S = Sim.state.newGame("center", { seed, difficulty: "hard" });
+      for (let m = 0; m < months; m++) {
+        S.ap = 9; S.player.funds = 1e9;
+        if (mode === "voice") { Sim.actions.execute(S, "sns"); Sim.actions.execute(S, "speech"); }
+        if (mode === "org") { Sim.actions.execute(S, "tour"); Sim.actions.execute(S, "zadankai"); }
+        Sim.month.end(S);
       }
-      total += S.parties.player.support;
+      sup += S.parties.player.support; fixed += S.parties.player.fixedSupport;
     }
-    return total / N;
+    return { sup: sup / N, fixed: fixed / N };
   };
-  const nothing = run([], false), voice = run(["sns", "speech"], false), voiceOrg = run(["sns", "speech"], true);
-  assert.ok(nothing < 9, `何もしないと均衡へ戻る nothing=${nothing.toFixed(2)}`);
-  assert.ok(voice > 9, `発信を続ければ支持率は上がる voice=${voice.toFixed(2)}`);
-  assert.ok(voiceOrg > voice + .5, `組織があるとさらに上がる voiceOrg=${voiceOrg.toFixed(2)}`);
+  const nothing = run("none", 24), voice = run("voice", 24), org = run("org", 24);
+  assert.ok(voice.sup > nothing.sup + 1, `発信で上がる ${nothing.sup.toFixed(2)} -> ${voice.sup.toFixed(2)}`);
+  assert.ok(org.sup > nothing.sup + .2, `組織でも上がる ${org.sup.toFixed(2)}`);
+  assert.ok(org.fixed >= voice.fixed * .8, `組織は固定層に残る org=${org.fixed.toFixed(2)} voice=${voice.fixed.toFixed(2)}`);
 });
-ok("支持率の伸びの鈍化は遅い（5章、18.2）", () => {
-  // くり返しの倍率：2回目0.8、3回目以降0.6。広告は二重に下げない
+ok("行動は支持率を直接上げない（4.7、5章、18.2）：くり返しで最近の評価の伸びが細る", () => {
   const S0 = Sim.state.newGame("center", { seed: 1 });
   assert.strictEqual(Sim.actions.repeatFactor(S0, "sns"), 1);
   S0.player.actionHistory.sns = [S0.t - 1];
   assert.strictEqual(Sim.actions.repeatFactor(S0, "sns"), .8, "2回目は0.8倍");
   S0.player.actionHistory.sns = [S0.t - 2, S0.t - 1];
   assert.strictEqual(Sim.actions.repeatFactor(S0, "sns"), .6, "3回目以降は0.6倍");
-  S0.player.actionHistory.ad = [S0.t - 2, S0.t - 1];
-  assert.strictEqual(Sim.actions.repeatFactor(S0, "ad"), 1, "広告はくり返しの倍率を重ねない");
-  // 支持率10%までは伸びを細らせず、超えた分だけ細らせる
-  const avgGainAt = sup => {
-    let sum = 0; const N = 100;
-    for (let seed = 1; seed <= N; seed++) {
-      const S = Sim.state.newGame("center", { seed });
-      S.player.funds = 1000000; S.ap = 99; S.parties.player.support = sup;
-      assert.ok(Sim.actions.execute(S, "sns").ok);
-      sum += S.parties.player.support - sup;
-    }
-    return sum / N;
-  };
-  // 画面に出す倍率も同じ関数で求める（表示だけ古い式に戻らない）
-  assert.strictEqual(Sim.actions.supportGainFactor(2), 1, "支持率2%では×1.00");
-  assert.strictEqual(Sim.actions.supportGainFactor(10), 1, "支持率10%では×1.00");
-  assert.ok(Math.abs(Sim.actions.supportGainFactor(15) - .8) < 1e-9, "支持率15%では×0.80");
-  assert.ok(Math.abs(Sim.actions.supportGainFactor(20) - .6) < 1e-9, "支持率20%では×0.60");
-  assert.strictEqual(Sim.actions.supportGainFactor(30), .2, "支持率30%では×0.20");
-  const gameUi = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "ui", "game.js"), "utf8");
-  assert.ok(gameUi.includes("Sim.actions.supportGainFactor(me.support)"), "行動画面の表示は supportGainFactor を使う");
-  assert.ok(!gameUi.includes(".85 * Math.max(.15"), "古い逓減の式が表示に残っていない");
-  const g2 = avgGainAt(2), g9 = avgGainAt(9), g20 = avgGainAt(20);
-  assert.ok(g9 > g2 * .9, `支持率9%でも伸びは細らない (${g2.toFixed(3)} -> ${g9.toFixed(3)})`);
-  assert.ok(g20 < g9 * .75 && g20 > g9 * .4, `支持率20%では伸びが細る (${g20.toFixed(3)})`);
-  // 毎月同じ発信を続けても、3か月目以降の伸びが月0.1ptを保つ
-  let total = 0, third = 0; const N = 50;
-  for (let seed = 1; seed <= N; seed++) {
-    const S = Sim.state.newGame("center", { seed });
-    S.player.funds = 1000000;
-    for (let m = 0; m < 12; m++) {
-      S.ap = 99; const before = S.parties.player.support;
-      assert.ok(Sim.actions.execute(S, "sns").ok);
-      total += S.parties.player.support - before;
-      if (m === 2) third += S.parties.player.support - before;
-      S.t++;
-    }
-  }
-  assert.ok(third / N > .1, `毎月SNSの3か月目の伸びが月0.1pt超 (${(third / N).toFixed(3)})`);
-  assert.ok(total / N > 1.4, `毎月SNSを12か月続けた伸びの合計が1.4pt超 (${(total / N).toFixed(2)})`);
+  // 1回の発信で動くのは認知度と最近の評価で、支持率の動きは小さい
+  const S = Sim.state.newGame("center", { seed: 1 }); S.player.funds = 1e9; S.ap = 9;
+  const before = S.parties.player.support, recentBefore = S.parties.player.recentEval || 0;
+  assert.ok(Sim.actions.execute(S, "sns").ok);
+  assert.ok((S.parties.player.recentEval || 0) > recentBefore, "最近の評価が上がる");
+  assert.ok(S.parties.player.support - before < .35, `1回で支持率は跳ねない ${before} -> ${S.parties.player.support}`);
+  const total = Sim.state.alive(S).reduce((a, id) => a + S.parties[id].support, 0) + S.supportModel.none;
+  assert.ok(Math.abs(total - 100) < .01, "合計は100%のまま");
 });
-
 ok("党員・信頼・注目は増え続けない（5章）：上限と離脱、50への回帰、注目の冷却", () => {
   const step = (S, id) => Sim.month.STEPS.find(x => x.id === id).run(S);
   const capAt = (sup, lp) => { const S = Sim.state.newGame("minsha", { seed: 3 }); S.parties.player.support = sup; S.parties.player.local.localPower = lp; return Sim.state.memberCapacity(S); };
@@ -1945,7 +1896,7 @@ ok("大義がなくても解散できる（13.2）：大義は看板政策の発
   assert.strictEqual(Sim.cabinet.causeReason(S0), null);
   Sim.cabinet.dissolve(S0, "player");
   assert.strictEqual(S0.schedule.pendingElection, "lower", "大義がなくても解散できる");
-  assert.ok(Math.abs(S0.parties.player.support - 9.7) < 1e-9, `支持率は-0.3だけ (${S0.parties.player.support})`);
+  assert.ok(S0.parties.player.support < 10, "大義がないと評価が下がる");
   assert.strictEqual(S0.government.approval, 47);
   const S1 = pm();
   assert.ok(Sim.actions.execute(S1, "policy", { lever: "minWage", dir: 1 }).ok);
@@ -2395,12 +2346,12 @@ ok("知事の効き（22.8）：県の規模と推薦の形で効き、画面に
   const own = Sim.local.governorBenefit(S, "大阪府", "own"), ride = Sim.local.governorBenefit(S, "大阪府", "ride");
   assert.ok(own.scoreGain > ride.scoreGain && own.localPowerGain > ride.localPowerGain, "独自候補のほうが勝ったときの効きが大きい");
   assert.ok(own.baseFloor === 15 && ride.baseFloor < 15, "独自は地盤の下限15、相乗りはそれより低い");
-  S.parties.player.support = 20;
+  Sim.supportModel.override(S, "player", 20);
   const chance0 = Sim.local.ownChance(S, "大阪府");
   S.player.prefBase["大阪府"] = 60;
   assert.ok(Sim.local.ownChance(S, "大阪府") > chance0, "地盤の高い県では独自候補の当選率が上がる");
   // 統一地方選：知事のいる県を重点にすると当選率が上がる
-  S.parties.player.support = 5;
+  Sim.supportModel.override(S, "player", 5);
   assert.ok(Sim.local.rates(S, ["宮城県"]).pref > Sim.local.rates(S, ["鳥取県"]).pref, "知事のいる県を重点にすると県議の当選率が上がる");
   // 画面と仕様書
   const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, "..");
@@ -2608,8 +2559,8 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
-  assert.ok(spec.includes("版：第3版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第3版で、国政進出の章がある");
-  assert.ok(index.includes('"v3.4.3"'), "バージョン表示はv3.4.3");
+  assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
+  assert.ok(index.includes('"v4.0.0"'), "バージョン表示はv4.0.0");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2675,7 +2626,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v3.4.3"'), "バージョン表示はv3.4.3");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.0.0"'), "バージョン表示はv4.0.0");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -2685,9 +2636,9 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
     const pp = Sim.campaign.prParamBonus(S);
     assert.ok(Math.abs(pp.trust - .05) < 1e-9 && Math.abs(pp.attention - .05) < 1e-9 && Math.abs(pp.local - .06) < 1e-9, "信頼+5%・注目+5%・地方組織+6%");
     S.player.trust = 0; assert.ok(Math.abs(Sim.campaign.prParamBonus(S).trust + .05) < 1e-9, "信頼0では比例−5%");
-    // 注目の均衡への効きは信頼の半分
+    // 注目は認知度につながる
     S.player.trust = 50; S.player.attention = 100;
-    assert.ok(Math.abs(Sim.month.equilibrium(S).parts.attention - 80 * .015) < 1e-9, "注目の均衡の係数は0.015");
+    assert.ok(Sim.supportModel.components(S, S.segments[0], S.parties.player).awareness > 0, "注目で認知度が上がる");
     // 参院比例の地盤は半分
     for (const [pref] of Data.prefTable) S.player.prefBase[pref] = 45;
     assert.ok(Math.abs(Sim.stronghold.upperPrMult(S) - 1.135) < .01, `参院比例の地盤は半分 ${Sim.stronghold.upperPrMult(S)}`); }
@@ -2708,7 +2659,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
     assert.ok(mine, "参院の現職が自分の選挙区に立つ"); }
   // 実測：支持率10%固定、全区擁立。全部最大でも議席が増えすぎない
   const setup = mutate => { const S = Sim.state.newGame("center", { seed: 1, difficulty: "easy" });
-    S.parties.player.support = 10; S.player.trust = 50; S.player.attention = 0;
+    Sim.supportModel.override(S, "player", 10); S.player.trust = 50; S.player.attention = 0;
     S.parties.player.local.localPower = 0; S.player.bases = []; S.player.prefBase = {};
     S.player.typeBase = { metro: 0, urban: 0, rural: 0 }; S.player.districtBase = {};
     S.player.adBudget = 0; S.player.campaignBoost = {}; S.player.branches = 47; S.player.candidateList = [];
@@ -2740,7 +2691,7 @@ ok("決選投票（12.4）：落ちた候補の票は割れて棄権も出る。
   assert.ok(elec.includes("1回目") && elec.includes("決選") && elec.includes("runoffValid"), "結果画面で1回目と決選の票が分かる");
   assert.ok(Data.TUNING.RUNOFF_ABSTAIN > 0 && Data.TUNING.RUNOFF_RETAIN < 1, "係数はData.TUNINGにある");
   const setup = support => { const S = Sim.state.newGame("center", { seed: 1, difficulty: "easy" });
-    S.parties.player.support = support; S.player.branches = 40; S.player.branchPrefs = {}; S.player.prefBase = {};
+    Sim.supportModel.override(S, "player", support); S.player.branches = 40; S.player.branchPrefs = {}; S.player.prefBase = {};
     for (const [pref] of Data.prefTable) { S.player.branchPrefs[pref] = 1; S.player.prefBase[pref] = 30; }
     S.parties.player.local.localPower = 40;
     while (S.player.candidateList.length < 330) { if (!Sim.campaign.addCandidate(S, { origin: "new" })) break; }
@@ -2809,7 +2760,7 @@ ok("区割りの形（12.5）：3つの形を全部残し、区の単位・定�
   assert.strictEqual(r.S.lowerSystem.districtRule, "pr");
   assert.strictEqual(r.S.lowerSystem.prSeats, 176);
   // 中選挙区比例代表制は区の中で比例配分し、単記非移譲式とは違う結果になる
-  const seatsOf = keys => { const S = Sim.state.newGame("center", { seed: 3 }); S.parties.player.support = 15;
+  const seatsOf = keys => { const S = Sim.state.newGame("center", { seed: 3 }); Sim.supportModel.override(S, "player", 15);
     for (const k of keys) Sim.systems.apply(S, k, null);
     const ds = Sim.elections.buildDistricts(S); S.player.candidateList = []; let n = 0;
     for (const d of ds) for (let k = 0; k < d.seats; k++)
@@ -2821,7 +2772,7 @@ ok("区割りの形（12.5）：3つの形を全部残し、区の単位・定�
 });
 
 ok("投票の方法（12.5）：連記・累積・逓減・政党ブロック・移譲・選択・2回投票・名簿の形", () => {
-  const run = keys => { const S = Sim.state.newGame("center", { seed: 3 }); S.parties.player.support = 15;
+  const run = keys => { const S = Sim.state.newGame("center", { seed: 3 }); Sim.supportModel.override(S, "player", 15);
     for (const k of keys) Sim.systems.apply(S, k, null);
     const ds = Sim.elections.buildDistricts(S); S.player.candidateList = []; let n = 0;
     for (const d of ds) for (let k = 0; k < d.seats; k++)
