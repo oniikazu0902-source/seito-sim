@@ -6,7 +6,8 @@
   const MAX = 2;
   const defs = () => Data.bases;
   const defOf = id => Data.bases.find(b => b.id === id) || null;
-  const held = S => (S.player.bases || []).filter(b => defOf(b.id));
+  const held = (S, id = "player") => ((id === "player" ? S.player.bases : S.parties[id]?.bases) || []).filter(b => defOf(b.id));
+  const basesForAxes = axes => Data.bases.map(d => ({ id: d.id, value: Math.round(clamp(10 + closeness(axes, d.id) * 55, 10, 65)) })).sort((a,b)=>b.value-a.value).slice(0, MAX);
   const has = (S, id) => held(S).some(b => b.id === id);
   const valueOf = (S, id) => held(S).find(b => b.id === id)?.value || 0;
   // 近さ 0〜1（年代ごとの近さ 10.3 と同じ物差し）
@@ -35,8 +36,11 @@
   const prBonus = S => mobRate(S) * Data.TUNING.MOB_PR_MAX;
   const byeBonus = districtBonus; // 補欠選挙も選挙区と同じ効き（二重に足さない）
   // 年代への上乗せ。若年ネットは18〜44歳、高齢・地域は60歳以上など、基盤の segs で決める
-  function segmentBonus(S, segName) {
-    return held(S).reduce((a, b) => a + (defOf(b.id).segs.some(p => segName.startsWith(p)) ? b.value / 100 * .03 : 0), 0);
+  // 基盤と年代の距離で決まる届き方（固定の年代表は使わない。二重に数えないよう上限を付ける）
+  function segmentBonus(S, seg, id = "player") {
+    const v = typeof seg === "string" ? S.segments.find(g => g.name === seg)?.v : seg.v;
+    if (!v) return 0;
+    return clamp(held(S, id).reduce((a, b) => a + b.value / 100 * .09 * clamp(1 - vecDist(defOf(b.id).v, v) / 110, 0, 1), 0), 0, .12);
   }
   // 基盤との関係を amount だけ伸ばす（負も可）。近い基盤ほど伸びやすく、
   // 遠い相手へ近づくと、位置の遠い他の基盤と年代の評価が下がる。
@@ -59,7 +63,7 @@
       }
       for (const seg of S.segments) {
         const c = clamp(1 - vecDist(d.v, seg.v) / 130, 0, 1);
-        S.player.segBonus[seg.name] = clamp((S.player.segBonus[seg.name] || 0) + delta * .12 * (c - .55), -15, 15);
+        Sim.supportModel.addRecent(S, "player", [delta * .004 * (c - .55)], S.segments.indexOf(seg));
       }
     }
     return delta;
@@ -79,5 +83,5 @@
     }
   }
   const gainHeld = (S, id, amount) => has(S, id) ? gain(S, id, amount) : 0;
-  Sim.supporters = { MAX, defs, defOf, held, has, valueOf, closeness, initialValue, initialBases, mobilization, mobRate, districtBonus, prBonus, byeBonus, segmentBonus, gain, gainHeld, approach, monthly };
+  Sim.supporters = { MAX, defs, defOf, held, has, valueOf, closeness, initialValue, initialBases, mobilization, mobRate, districtBonus, prBonus, byeBonus, segmentBonus, basesForAxes, gain, gainHeld, approach, monthly };
 })();

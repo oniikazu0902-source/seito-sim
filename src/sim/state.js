@@ -82,7 +82,7 @@
       trust: preset.trust, attention: 20, bases: Sim.supporters.initialBases(axes, preset, opts.bases),
       members: 2400, funds: sc.funds[mode],
       loan: 0, branches: 3, acceptCorporate: false, thinkTank: false, surveyUntil: null,
-      segBonus: {}, cohesion: 70, gravity: 55, localApplications: [], legislators: [], officers: {}, candidateList: [], placement: {}, prList: {}, pacts: [], pactDrafts: {}, pactBasics: [],
+      cohesion: 70, gravity: 55, localApplications: [], legislators: [], officers: {}, candidateList: [], placement: {}, prList: {}, pacts: [], pactDrafts: {}, pactBasics: [],
       ties: {}, transparency: false, transparencyAt: null, actionHistory: {}, mobilizedFor: null, lastTrainingAt: null, manifestoAt: null, lastCelebrityAt: null,
       adLog: [], localPlan: null, governorPlans: {}, income: {}, expense: {}, financeLog: [], history: [preset.support],
     };
@@ -106,6 +106,11 @@
       return { lever, dir: Math.sign(ideal - cur) || 1, target: Sim.votes.snap(lever, ideal), gap: Math.abs(ideal - cur) / (d.max - d.min) };
     }).sort((a, b) => b.gap - a.gap).slice(0, 2);
     me.flagship = gaps.map(({ lever, dir, target }) => ({ lever, dir, target }));
+    for (const id of S.order) { const p = S.parties[id];
+      p.manifesto = id === "player" ? S.player.manifesto : [...p.axes];
+      p.anchorAxes = [...p.manifesto]; p.manifestoHistory = []; p.manifestoAt = null;
+      p.bases = id === "player" ? S.player.bases : Sim.supporters.basesForAxes(p.axes);
+      p.recentEval = S.segments.map(() => 0); }
     for (const id of S.order) for (const f of S.parties[id].flagship) S.stats.flagshipStart[id + ":" + f.lever] = S.levers[f.lever].value;
     // 選挙区の現職を、初期の支持率で計算した結果で置く（12.4）
     Sim.elections.initDistricts(S);
@@ -148,8 +153,22 @@
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
   // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
-  const SCHEMA = 12;
+  const SCHEMA = 13;
   const MIGRATIONS = {
+    // 公約と支持層の反応：全党に公約・拠り所・基盤、年代×党の最近の評価へ移す
+    12: st => {
+      for (const p of Object.values(st.parties)) {
+        p.manifesto = p.id === "player" ? [...(st.player.manifesto || p.axes)] : [...p.axes];
+        p.anchorAxes = [...p.manifesto]; p.manifestoHistory = [];
+        p.manifestoAt = p.id === "player" ? st.player.manifestoAt : null;
+        p.bases = p.id === "player" ? (st.player.bases || []) : Sim.supporters.basesForAxes(p.axes);
+        const scalar = Array.isArray(p.recentEval) ? 0 : (+p.recentEval || 0);
+        p.recentEval = st.segments.map(g => clamp(scalar + (p.id === "player" ? ((st.player.segBonus?.[g.name] || 0) / 15) * .35 : 0), -1.2, 1.2));
+      }
+      st.player.manifesto = st.parties.player.manifesto; st.player.bases = st.parties.player.bases;
+      delete st.player.segBonus;
+      if (st.supportModel) st.supportModel.migratedAt = st.t;
+      st.version = 13; return st; },
     // 22.7 支部を都道府県ごとに持つ。地盤と重点地域を加える
     6: st => { Sim.stronghold.initBranches(st, st.player.branches || 3); st.version = 7; return st; },
     // 28.2 落選した議員が、議員の印を持ったまま候補者になっていたのを直す

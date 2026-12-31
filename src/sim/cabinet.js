@@ -351,7 +351,7 @@
       if (p.awareness !== undefined) p.awareness = clamp(p.awareness + aware, 5, 97);
       if (p.trustVal !== undefined) p.trustVal = clamp(p.trustVal + trust, 5, 95);
     }
-    p.recentEval = clamp((p.recentEval || 0) + recent, -1.2, 1.2);
+    Sim.supportModel.addRecent(S, partyId, S.segments.map(() => recent));
   }
   // 26.5 他党の大臣を、割り当てられたポストの数だけ記録する。自党のポストはプレイヤーが選ぶので埋めない。
   // 看板政策を所管する役職を先に取り、首相の党は官房長官・財務・外務を先に取る

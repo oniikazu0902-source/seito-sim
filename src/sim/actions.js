@@ -11,12 +11,37 @@
   const nearNational = S => { const n = Sim.schedule.nextElection(S); return n && (n.kind === "lower" || n.kind === "upper") && n.t - S.t <= 3; };
 
   // 4.8 看板政策を発表したときの反応の見込み。画面で選ぶ前に出す（支持率は逓減とくり返しの倍率を掛ける前）
-  function policyPreview(S, lever, dir) {
+  function policyPreview(S, lever, dir, target) {
+    const d = Data.levers[lever];
+    const tgt = target ?? Sim.votes.snap(lever, Sim.votes.idealPlain(me(S).manifesto || me(S).axes, lever));
+    const segDelta = S.segments.map(seg => {
+      const ideal = Sim.votes.idealPlain(seg.v, lever), range = (d.max - d.min) || 1;
+      const gap = Math.abs(tgt - ideal) / range;
+      return clamp(.58 * Sim.votes.directionEval(seg.v, lever, dir) - .20 * Math.min(1, gap) + .14 * Math.max(0, 1 - gap * 2), -.5, .45);
+    });
     let wsum = 0, vsum = 0;
-    for (const seg of S.segments) { const c = Sim.votes.directionEval(seg.v, lever, dir); wsum += seg.w * seg.turnout; vsum += seg.w * seg.turnout * c; }
+    S.segments.forEach((seg, i) => { wsum += seg.w * seg.turnout; vsum += seg.w * seg.turnout * segDelta[i]; });
     const segAvg = wsum ? vsum / wsum : 0;
-    return { segAvg, support: segAvg * .9,
-      bases: Sim.supporters.held(S).map(b => ({ id: b.id, name: Sim.supporters.defOf(b.id).name, delta: 4 * Sim.votes.directionEval(Sim.supporters.defOf(b.id).v, lever, dir) })) };
+    const manifestoIdeal = Sim.votes.idealPlain(me(S).manifesto || me(S).axes, lever);
+    return { segAvg, support: segAvg, segDelta, target: tgt,
+      againstManifesto: Math.sign(tgt - S.levers[lever].value) !== 0 && Math.sign(manifestoIdeal - S.levers[lever].value) !== 0 && Math.sign(tgt - S.levers[lever].value) !== Math.sign(manifestoIdeal - S.levers[lever].value),
+      bases: Sim.supporters.held(S).map(b => ({ id: b.id, name: Sim.supporters.defOf(b.id).name, delta: 4 * Sim.votes.directionEval(Sim.supporters.defOf(b.id).v, lever, dir) - 6 * Math.abs(tgt - Sim.votes.idealPlain(Sim.supporters.defOf(b.id).v, lever)) / ((d.max - d.min) || 1) })) };
+  }
+  // 公約修正の反応の見込み（年代・基盤・固定層・信頼・ぶれ）
+  function manifestoPreview(S, next) {
+    const old = me(S).manifesto || P(S).manifesto, awareK = clamp(Sim.supportModel.playerAwareness(S) / 60, .15, 1);
+    const soon = S.schedule.wind || (S.schedule.lowerElection - S.t <= 3) ? 1.35 : 1;
+    const segs = S.segments.map((seg, i) => {
+      const closer = Sim.supportModel.wDist(old, seg.v) - Sim.supportModel.wDist(next, seg.v);
+      return { name: seg.name, closer, recent: clamp(.55 * closer / 50 * awareK * soon, -.4, .4),
+        fixedLeave: clamp(.5 * Math.max(0, -closer) / 50 * soon, 0, .5) };
+    });
+    const bases = Sim.supporters.held(S).map(b => { const d = Sim.supporters.defOf(b.id);
+      const closer = Sim.supportModel.wDist(old, d.v) - Sim.supportModel.wDist(next, d.v);
+      return { id: b.id, name: d.name, delta: clamp(closer * .35, -12, 12) }; });
+    const moved = Sim.util.vecDist(old, next) / Math.sqrt(5);
+    return { segs, bases, moved, trustLoss: Math.min(8, moved * .4 * awareK * soon),
+      drift: Sim.util.vecDist(me(S).axes, next) / Math.sqrt(5) };
   }
 
   // 国政報告会の効き。議席が多いほど開ける会場と集まる人が増えるが、平方根で細らせる
@@ -122,7 +147,7 @@
       run: S => { const rf = repeatBefore(S, "zadankai");
         P(S).attention += 1; P(S).trust += R(S, 2, 4);
         for (const b of Sim.supporters.held(S)) Sim.supporters.gain(S, b.id, 3);
-        for (const seg of S.segments) P(S).segBonus[seg.name] = clamp((P(S).segBonus[seg.name] || 0) + .7 * rf, -15, 15);
+        Sim.supportModel.addRecent(S, "player", S.segments.map(() => .016 * rf));
         Sim.supportModel.shock(S, "player", R(S, .01, .04)); P(S).members += Math.round(R(S, 30, 90)); } },
     { id: "reviseManifesto", cat: "voice", name: "公約を修正する", desc: "党大会で公約の5軸を自分で調整する。画面には今の党の位置と支持層の位置が出る。大きく変えるほど信頼が下がる。12か月に1回。", cost: () => 500, screen: "manifesto",
       avail: S => P(S).manifestoAt != null && S.t - P(S).manifestoAt < 12 ? "12か月に1回まで" : null,
@@ -130,19 +155,33 @@
         const next = a.axes.map(x => clamp(+x || 0, 0, 100));
         const moved = Sim.util.vecDist(P(S).manifesto, next) / Math.sqrt(5);
         if (moved < 1) { S.log.push({ type: "fail", reason: "公約をほとんど変えていない" }); return; }
-        const trustLoss = Math.min(8, moved * .4);
-        P(S).manifesto = next; P(S).trust = clamp(P(S).trust - trustLoss, 0, 100); P(S).manifestoAt = S.t;
-        Sim.cabinet.markCause(S, "公約の修正"); // 13.2
+        const pv = manifestoPreview(S, next), trustLoss = pv.trustLoss;
+        const M = Sim.supportModel.ensure(S);
+        pv.segs.forEach((x, i) => { const leave = (M.fixed[i].player || 0) * x.fixedLeave;
+          M.fixed[i].player -= leave; M.floating[i].none = (M.floating[i].none || 0) + leave / (S.segments[i].w * Sim.supportModel.SEG_FLOAT[i] * 100 || 1); });
+        Sim.supportModel.addRecent(S, "player", pv.segs.map(x => x.recent));
+        for (const b of pv.bases) { const held = Sim.supporters.held(S).find(x => x.id === b.id); if (held) held.value = clamp(held.value + b.delta, 0, 100); }
+        me(S).manifestoHistory = [...(me(S).manifestoHistory || []), { t: S.t, from: [...P(S).manifesto], to: [...next], moved }];
+        me(S).anchorAxes = me(S).anchorAxes.map((x, i) => x + (next[i] - x) * .35);
+        me(S).manifesto = next; P(S).manifesto = next; me(S).manifestoAt = S.t;
+        P(S).trust = clamp(P(S).trust - trustLoss, 0, 100); P(S).manifestoAt = S.t;
+        Sim.supportModel.review(S, .25);
+        Sim.cabinet.markCause(S, "公約の修正");
         S.log.push({ type: "manifestoRevised", drift: Sim.review.drift(S), trustLoss }); } },
     { id: "policy", cat: "voice", name: "看板政策を発表", desc: "政策と向きを選んで打ち出す。支持層の反応は、選んだ政策と各年代の位置の距離で決まる。", cost: () => 300, needs: "leverDir",
       run: (S, a) => { const lever = a.lever || me(S).flagship[0]?.lever; if (!lever || !Data.levers[lever]) return; const dir = a.dir === -1 ? -1 : 1;
         // 支持層：年代と基盤の位置ベクトルが、上げる向きと下げる向きのどちらに近いかで動く（4.8）
-        const pv = policyPreview(S, lever, dir);
-        for (const seg of S.segments) P(S).segBonus[seg.name] = clamp((P(S).segBonus[seg.name] || 0) + 6 * Sim.votes.directionEval(seg.v, lever, dir), -15, 15);
-        for (const b of Sim.supporters.held(S)) b.value = clamp(b.value + 4 * Sim.votes.directionEval(Sim.supporters.defOf(b.id).v, lever, dir), 0, 100);
-        Sim.supportModel.shock(S, "player", pv.support);
+        const pv = policyPreview(S, lever, dir, a.target);
+        // 下ろす看板：目標に届いていない分だけ、その水準を好む年代・基盤の評価が下がる
+        const dropped = me(S).flagship.filter(f => f.lever !== lever).slice(1);
+        for (const f of dropped) { const dd = Data.levers[f.lever], miss = clamp(Math.abs(S.levers[f.lever].value - f.target) / ((dd.max - dd.min) || 1), 0, 1);
+          Sim.supportModel.addRecent(S, "player", S.segments.map(seg => -.12 * miss * Math.max(0, Sim.votes.directionEval(seg.v, f.lever, f.dir)))); }
+        Sim.supportModel.addRecent(S, "player", pv.segDelta);
+        for (const b of pv.bases) { const held = Sim.supporters.held(S).find(x => x.id === b.id); if (held) held.value = clamp(held.value + b.delta, 0, 100); }
+        if (pv.againstManifesto) P(S).trust = clamp(P(S).trust - 3, 0, 100);
+        Sim.supportModel.shock(S, "player", pv.support * .4, { segDeltas: S.segments.map(() => 0) });
         S.levers[lever].salience = clamp(S.levers[lever].salience + .1, 0, 1);
-        const target = Sim.votes.snap(lever, Sim.votes.idealPlain(me(S).axes, lever));
+        const target = pv.target;
         me(S).flagship = [{ lever, dir, target }, ...me(S).flagship.filter(f => f.lever !== lever)].slice(0, 2);
         Sim.cabinet.markCause(S, "看板政策の発表"); // 13.2 信を問う大義になる
         S.log.push({ type: "flagshipAnnounced", lever, dir, support: pv.support, bases: pv.bases }); } },
@@ -305,7 +344,7 @@
     P(S).actionHistory[id] = [...hist.filter(t => S.t - t < 12), S.t];
     const keys = ["attention", "trust", "members"];
     const basesBefore = Object.fromEntries(Sim.supporters.held(S).map(b => [b.id, b.value]));
-    const before = Object.fromEntries(keys.map(k => [k, P(S)[k]])); const sb = me(S).support; const recentBefore = me(S).recentEval || 0;
+    const before = Object.fromEntries(keys.map(k => [k, P(S)[k]])); const sb = me(S).support; const recentBefore = [...(me(S).recentEval || [])];
     const logLen = S.log.length;
     const fxBefore = new Map(S.bills.map(b => [b, b.supportFx?.player])); // 10.5 補正前の記録を後でそろえる
     a.run(S, args);
@@ -317,7 +356,7 @@
       const k = recent === 1 ? Data.TUNING.REPEAT_2ND : Data.TUNING.REPEAT_3RD;
       for (const key of keys) P(S)[key] = before[key] + (P(S)[key] - before[key]) * k;
       for (const b of Sim.supporters.held(S)) b.value = (basesBefore[b.id] || 0) + (b.value - (basesBefore[b.id] || 0)) * k;
-      me(S).recentEval = recentBefore + ((me(S).recentEval || 0) - recentBefore) * k;
+      me(S).recentEval = (me(S).recentEval || []).map((x, i) => (recentBefore[i] || 0) + (x - (recentBefore[i] || 0)) * k);
       Sim.supportModel.review(S, .15);
     }
     clampPlayer(S);
@@ -329,10 +368,10 @@
   function clampPlayer(S) {
     const p = P(S);
     for (const k of ["trust", "attention"]) p[k] = clamp(p[k], 0, 100);
-    p.bases = Sim.supporters.held(S).slice(0, Sim.supporters.MAX).map(b => ({ id: b.id, value: clamp(b.value, 0, 100) }));
+    p.bases = Sim.supporters.held(S).slice(0, Sim.supporters.MAX).map(b => ({ id: b.id, value: clamp(b.value, 0, 100) })); me(S).bases = p.bases;
     p.members = Math.max(0, Math.round(p.members)); p.branches = clamp(Math.round(p.branches), 0, 47 * Sim.stronghold.PREF_CAP_BRANCH);
     void 0;
   }
-  Sim.actions = { LIST, FX, repeatFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth, policyPreview, meetingPreview };
+  Sim.actions = { LIST, FX, repeatFactor, byId, lock, execute, clampPlayer, isPM, juniorPartner, hasSeats, campaignMonth, policyPreview, manifestoPreview, meetingPreview };
   void ym;
 })();

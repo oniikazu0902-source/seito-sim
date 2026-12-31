@@ -22,7 +22,7 @@
     const st = P(S).style, axes = me(S).axes;
     const tot = sum(S.segments.map(g => g.w * g.turnout));
     return sum(S.segments.map(g => {
-      const fit = Math.max(0, 1 - Sim.util.vecDist(axes, g.v) / 130) + (P(S).segBonus[g.name] || 0) / 100 + Sim.supporters.segmentBonus(S, g.name);
+      const fit = Math.max(0, 1 - Sim.util.vecDist(axes, g.v) / 130) + Sim.supporters.segmentBonus(S, g);
       return g.w * g.turnout * fit * (1 + .25 * (st - 50) / 50 * g.sns);
     })) / tot;
   }
@@ -38,10 +38,9 @@
       const decay = Data.TUNING.ATTENTION_DECAY_BASE + P(S).attention * Data.TUNING.ATTENTION_DECAY_RATE;
       P(S).attention = clamp(P(S).attention - decay * (1 - (P(S).style - 50) / 250) * (pr ? 1 - pr.popularity / 400 : 1) * Sim.state.orgK(S, "OPEN_ATTENTION_DECAY"), 0, 100);
       P(S).trust = clamp(P(S).trust + (50 - P(S).trust) * Data.TUNING.TRUST_REVERSION, 0, 100);
-      for (const k of Object.keys(P(S).segBonus)) P(S).segBonus[k] *= .9;
       Sim.supporters.monthly(S); // 4.8 基盤との関係は路線との近さへ寄る
       if (P(S).trustDrag) { P(S).trust -= P(S).trustDrag.amount; if (--P(S).trustDrag.months <= 0) P(S).trustDrag = null; }
-      if (Sim.review.drift(S) > 20) P(S).trust = clamp(P(S).trust - .5, 0, 100);
+      // ぶれの罰は浮動層の評価（認知度を掛ける）へ移した
     } },
     // 5章 党員は入る分と離れる分の差で動く。入る分は受け入れ上限への空きで細り、
     // 離れる分は人数に比例する（信頼が低いほど多い）。支持率が下がれば上限も下がり、人数も減っていく

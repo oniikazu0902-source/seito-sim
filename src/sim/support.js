@@ -14,20 +14,51 @@
   function ensurePartyFields(S, p) {
     if (p.trustVal === undefined) p.trustVal = p.id === "player" ? S.player.trust : clamp(42 + (p.organized ? 10 : 0) + seats(p) / 12, 30, 68);
     if (p.awareness === undefined) p.awareness = clamp(18 + Math.sqrt(seats(p)) * 5 + p.support * 1.2, 8, 97);
-    if (p.recentEval === undefined) p.recentEval = 0;
+    if (!Array.isArray(p.recentEval)) p.recentEval = S.segments.map(() => clamp(+p.recentEval || 0, -1.2, 1.2));
+    if (!Array.isArray(p.manifesto)) p.manifesto = [...(p.id === "player" && S.player.manifesto ? S.player.manifesto : p.axes)];
+    if (!Array.isArray(p.anchorAxes)) p.anchorAxes = [...p.manifesto];
+    if (p.manifestoAt === undefined) p.manifestoAt = p.id === "player" ? S.player.manifestoAt : null;
+    if (!Array.isArray(p.manifestoHistory)) p.manifestoHistory = [];
+    if (!Array.isArray(p.bases)) p.bases = p.id === "player" ? (S.player.bases || []) : Sim.supporters.basesForAxes(p.axes);
+    if (p.id === "player") { if (S.player.manifesto && S.player.manifesto !== p.manifesto && p.manifestoAt === null) p.manifesto = S.player.manifesto; else S.player.manifesto = p.manifesto; p.bases = S.player.bases || p.bases; }
     if (p.calib === undefined) p.calib = 0;
     if (p.pollBias === undefined) p.pollBias = 0;
   }
   // 組織の届き方 0〜1
-  function orgReach(S, p) {
+  function orgReach(S, p, seg) {
+    ensurePartyFields(S, p);
     let v = (p.local?.localPower || 0) / 160 + Math.min(.25, (p.local?.prefAssembly + p.local?.muniAssembly || 0) / 4000);
-    if (p.id === "player") {
-      v += Math.min(.35, S.player.branches / 60);
-      const held = Sim.supporters.held(S);
-      if (held.length) v += sum(held.map(b => b.value)) / held.length / 250;
-      v += Math.min(.1, S.player.members / 200000);
-    } else if (p.organized) v += .12;
+    if (p.id === "player") { v += Math.min(.35, S.player.branches / 60); v += Math.min(.1, S.player.members / 200000); }
+    // 基盤は年代との距離で届く。年代を指定しない場合は平均
+    if (seg) v += Sim.supporters.segmentBonus(S, seg, p.id) * 1.6;
+    else { const held = Sim.supporters.held(S, p.id); if (held.length) v += sum(held.map(b => b.value)) / held.length / 250; }
     return clamp(v, 0, 1);
+  }
+  const AXW = [1, 1, 1, 1, .3];
+  const wDist = (a, b) => Math.sqrt(a.reduce((s, x, i) => s + AXW[i] * (x - b[i]) ** 2, 0) / .86);
+  function manifestoWeight(S, p) {
+    const soon = S.schedule.wind || (S.schedule.lowerElection - S.t <= 3);
+    let a = soon ? .35 : .15 + .20 * Math.exp(-Math.max(0, S.t - (p.manifestoAt ?? S.t)) / 10);
+    const M = S.supportModel;
+    if (M?.migratedAt !== null && M?.migratedAt !== undefined && S.t - M.migratedAt < 12) a *= .3 + .7 * (S.t - M.migratedAt) / 12;
+    return a;
+  }
+  function flagshipTerm(S, seg, p) {
+    let v = 0;
+    for (const f of p.flagship || []) { const d = Data.levers[f.lever]; if (!d) continue;
+      const ideal = Sim.votes.idealPlain(seg.v, f.lever), range = (d.max - d.min) || 1;
+      const gap = Math.abs(f.target - ideal) / range;
+      v += (S.levers[f.lever]?.salience ?? .5) * (.10 * Math.max(0, 1 - gap * 2) - .16 * Math.min(1, gap));
+    }
+    return clamp(v, -.35, .25);
+  }
+  const recentOf = (p, i) => Array.isArray(p.recentEval) ? clamp(p.recentEval[i] || 0, -1.2, 1.2) : clamp(p.recentEval || 0, -1.2, 1.2);
+  function addRecent(S, id, deltas, segIndex, rec) {
+    const p = S.parties[id]; if (!p) return; ensurePartyFields(S, p);
+    const list = segIndex === undefined ? deltas : S.segments.map((_, i) => i === segIndex ? deltas[0] : 0);
+    list.forEach((d, i) => { if (!d) return; const next = clamp((p.recentEval[i] || 0) + d, -1.2, 1.2);
+      if (rec) { rec.recentEval = rec.recentEval || []; rec.recentEval[i] = (rec.recentEval[i] || 0) + next - p.recentEval[i]; }
+      p.recentEval[i] = next; });
   }
   // 自党の認知度は注目から求める。画面の表示もこの関数を使う
   const playerAwareness = S => clamp(24 + S.player.attention * .45, 5, 80);
@@ -40,16 +71,20 @@
   // 要素ごとの評価値。画面の内訳にも使う
   function components(S, seg, p) {
     ensurePartyFields(S, p);
-    const dist = Sim.util.vecDist(p.axes, seg.v);
-    let policy = -dist / 30;
-    if (p.id === "player") policy += ((S.player.segBonus[seg.name] || 0) / 15) * .35 + Sim.supporters.segmentBonus(S, seg.name) * 1.2;
+    const a = manifestoWeight(S, p);
+    const awareBase0 = p.id === "player" ? playerAwareness(S) : p.awareness;
+    const drift = wDist(p.axes, p.manifesto) / Math.sqrt(5);
+    const manifestoPart = -a * wDist(p.manifesto, seg.v) / 30;
+    const driftPart = -clamp(drift - 8, 0, 40) / 220 * clamp(awareBase0 / 60, .15, 1);
+    const flagshipPart = flagshipTerm(S, seg, p);
+    let policy = -(1 - a) * wDist(p.axes, seg.v) / 30 + manifestoPart + flagshipPart + driftPart;
     const trust = ((p.id === "player" ? S.player.trust : p.trustVal) - 50) / 55;
     const awareBase = p.id === "player" ? playerAwareness(S) : p.awareness;
     const awareness = Math.log(Math.max(4, awareBase) / 45) * .85;
-    const org = orgReach(S, p) * .9;
+    const org = orgReach(S, p, seg) * .9;
     const gov = govEval(S, p.id);
-    const recent = clamp(p.recentEval || 0, -1.2, 1.2);
-    return { policy, trust, awareness, org, gov, recent, calib: p.calib || 0,
+    const recent = recentOf(p, S.segments.indexOf(seg));
+    return { policy, manifesto: manifestoPart + driftPart, flagship: flagshipPart, trust, awareness, org, gov, recent, calib: p.calib || 0,
       total: policy + trust + awareness + org + gov + recent + (p.calib || 0) };
   }
   const noneUtility = S => .45 - (S.schedule.wind ? .12 : 0);
@@ -181,7 +216,7 @@
   }
   function playerFactors(S) {
     const me = S.parties.player; if (!me) return null;
-    const keys = ["policy", "trust", "awareness", "org", "gov", "recent"];
+    const keys = ["policy", "manifesto", "flagship", "trust", "awareness", "org", "gov", "recent"];
     const avg = Object.fromEntries(keys.map(k => [k, 0]));
     for (const g of S.segments) { const c = components(S, g, me); for (const k of keys) avg[k] += g.w * c[k]; }
     // 評価値1あたりの支持率の動きの目安で、ptに直す
@@ -198,7 +233,7 @@
     const before = p.support;
     const rec = opts.record || null;
     const set = (obj, key, next) => { if (rec) rec[key] = (rec[key] || 0) + (next - obj[key]); obj[key] = next; };
-    set(p, "recentEval", clamp((p.recentEval || 0) + delta * .32, -1.2, 1.2));
+    addRecent(S, id, opts.segDeltas || S.segments.map(() => delta * .32), undefined, rec);
     if (id !== "player") set(p, "trustVal", clamp(p.trustVal + delta * 2.2, 5, 95));
     set(p, "awareness", clamp(p.awareness + (delta > 0 ? delta * 2.5 : -delta * .5), 5, 97));
     if (id === "player" && delta > 0) set(S.player, "attention", clamp(S.player.attention + delta * 2, 0, 100));
@@ -209,7 +244,8 @@
   function unshock(S, id, rec) {
     const p = S.parties[id]; if (!p || !rec) return;
     ensurePartyFields(S, p);
-    if (rec.recentEval) p.recentEval = clamp((p.recentEval || 0) - rec.recentEval, -1.2, 1.2);
+    if (Array.isArray(rec.recentEval)) addRecent(S, id, rec.recentEval.map(x => -(x || 0)));
+    else if (rec.recentEval) addRecent(S, id, S.segments.map(() => -rec.recentEval));
     if (rec.trustVal && id !== "player") p.trustVal = clamp(p.trustVal - rec.trustVal, 5, 95);
     if (rec.awareness) p.awareness = clamp(p.awareness - rec.awareness, 5, 97);
     if (rec.attention && id === "player") S.player.attention = clamp(S.player.attention - rec.attention, 0, 100);
@@ -239,11 +275,12 @@
       for (const id of ids) {
         const p = S.parties[id];
         const floatPts = g.w * SEG_FLOAT[i] * 100 * (M.floating[i][id] || 0);
-        const org = orgReach(S, p);
-        const gain = floatPts * (.0008 + org * .0035) * (p.id === "player" && Sim.supporters.held(S).length ? 1.3 : 1);
+        const org = orgReach(S, p, g);
+        const baseNear = Sim.supporters.segmentBonus(S, g, id);
+        const gain = floatPts * (.0008 + org * .0035 + baseNear * .012);
         const trust = p.id === "player" ? S.player.trust : p.trustVal;
-        const dist = Sim.util.vecDist(p.axes, g.v);
-        let lossRate = .0032 + Math.max(0, 42 - trust) / 4000 + Math.max(0, dist - 62) / 8000 + Math.max(0, -(p.recentEval || 0)) * .01;
+        const dist = wDist(p.anchorAxes || p.axes, g.v);
+        let lossRate = .0032 + Math.max(0, 42 - trust) / 4000 + Math.max(0, dist - 62) / 8000 + Math.max(0, -recentOf(p, i)) * .01 + Math.max(0, .04 - baseNear) * .02;
         if (p.organized && Sim.util.ym(S.t).m === 1) lossRate += .0015; // 組織票の高齢化
         const loss = (M.fixed[i][id] || 0) * lossRate;
         M.fixed[i][id] = Math.max(0, (M.fixed[i][id] || 0) + gain - loss);
@@ -273,7 +310,7 @@
         if (Math.abs(dTrust) > .75 || Math.abs(dAware) > 1.6)
           M.rivalNotes.push({ party: id, trust: dTrust, awareness: dAware });
       }
-      p.recentEval = (p.recentEval || 0) * .82;
+      p.recentEval = p.recentEval.map(x => x * .82);
       // 基礎評価はゆっくり消える。移行直後は12か月で消す
       const decay = M.migratedAt !== null && S.t - M.migratedAt < 12 ? .88 : 1;
       p.calib = (p.calib || 0) * decay;
@@ -323,11 +360,11 @@
       const p = S.parties[id]; if (!p || !p.alive) continue;
       ensurePartyFields(S, p);
       p.awareness = clamp(p.awareness + Math.min(6, share / 6), 5, 97);
-      p.recentEval = clamp((p.recentEval || 0) + clamp((share - (p.voteForecast || share)) / 60, -.25, .35), -1.2, 1.2);
+      addRecent(S, id, S.segments.map(() => clamp((share - (p.voteForecast || share)) / 60, -.25, .35)));
     }
     recompute(S);
   }
   // 測定・テスト用：得票見込みを直接置く（月末の計算で消える）
   function override(S, id, forecast) { ensure(S); const p = S.parties[id]; p.forecastOverride = forecast; recompute(S); }
-  Sim.supportModel = { playerAwareness, override, SEG_FIXED, SEG_FLOAT, init, ensure, monthly, review, recompute, shock, unshock, transfer, register, remove, afterElection, components, orgReach };
+  Sim.supportModel = { playerAwareness, addRecent, recentOf, manifestoWeight, wDist, override, SEG_FIXED, SEG_FLOAT, init, ensure, monthly, review, recompute, shock, unshock, transfer, register, remove, afterElection, components, orgReach };
 })();

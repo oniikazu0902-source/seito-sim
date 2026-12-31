@@ -141,9 +141,10 @@
     // 支持層：自党に近い年代ほど重く数える（10.3 の年代ごとの近さ）
     const me = s.parties.player.axes;
     let w = 0, v = 0;
-    for (const g of s.segments) { const k = g.w * g.turnout * Math.max(0, 1 - Sim.util.vecDist(me, g.v) / 130 + (s.player.segBonus[g.name] || 0) / 100); w += k; v += k * Sim.votes.policyEval(s, { axes: g.v, flagship: [] }, b); }
+    for (const g of s.segments) { const k = g.w * g.turnout * Math.max(0, 1 - Sim.util.vecDist(me, g.v) / 130); w += k; v += k * Sim.votes.policyEval(s, { axes: g.v, flagship: [] }, b); }
     const c = w ? v / w : 0;
-    const base = c > .2 ? `<b class="up">支持層は賛成が多い</b>` : c < -.2 ? `<b class="warn">支持層は反対が多い</b>` : "支持層の意見は割れている";
+    const segSplit = s.segments.map(g => { const x = Sim.votes.policyEval(s, { axes: g.v, flagship: [] }, b); return `${g.name}${x > .2 ? "賛成が多い" : x < -.2 ? "反対が多い" : "割れている"}`; }).join("、");
+    const base = (c > .2 ? `<b class="up">支持層は賛成が多い</b>` : c < -.2 ? `<b class="warn">支持層は反対が多い</b>` : "支持層の意見は割れている") + `（${segSplit}）`;
     return `<div class="decide"><b>採決（${house === "upper" ? "参院" : "衆院"}・${Sim.util.dateText(b.voteAt)}）</b><p>「${esc(b.name)}」（${esc(UI.text.ps(s, b.sponsor))}提出）</p>
      <dl class="vote-kv"><div><dt>見込み</dt><dd>${(() => { const ty = Sim.votes.tally(s, { ...b, playerVote: "yes" }, house, { dry: true }), tn = Sim.votes.tally(s, { ...b, playerVote: "no" }, house, { dry: true }); return ty.passed === tn.passed ? `自党の票に関係なく${ty.passed ? "可決" : "否決"}` : `<b>自党の票で決まる</b>（賛成なら可決、反対なら否決）`; })()}</dd></div><div><dt>公約</dt><dd>${pledge}</dd></div><div><dt>支持層の反応</dt><dd>${base}</dd></div></dl>
      ${offers.map(o => offerHTML(o, true)).join("")}

@@ -152,7 +152,7 @@ ok("基盤の近さと反発、動員力（4.8）", () => {
   assert.ok(Sim.local.rates(withBase).pref > Sim.local.rates(none).pref, "動員力は統一地方選の当選率に効く");
   assert.ok(Sim.supporters.byeBonus(withBase) > 0, "動員力は補欠選挙に効く");
   const youth = Sim.state.newGame("africa", { seed: 1 });
-  assert.ok(Sim.supporters.segmentBonus(youth, "18〜29歳") > 0 && Sim.supporters.segmentBonus(youth, "75歳以上") === 0, "若年ネットは若い年代に上乗せ");
+  assert.ok(Sim.supporters.segmentBonus(youth, "18〜29歳") > 0 && Sim.supporters.segmentBonus(youth, "18〜29歳") > Sim.supporters.segmentBonus(youth, "75歳以上"), "若年ネットは若い年代に上乗せ");
 });
 ok("統一地方選の擁立の重点地域（22.4）", () => {
   const S = Sim.state.newGame("minsha", { seed: 1 });
@@ -287,12 +287,12 @@ ok("支持率は有権者の選択の結果（4.7、5章）：支持なしを含
   // 法案を出して取り下げると、認知度と注目も元に戻る
   const S3 = Sim.state.newGame("center", { seed: 7 });
   const bill = Sim.bills.createCustom(S3, [{ lever: "surname", steps: 1 }]).bill;
-  const aware0 = S3.parties.player.awareness, att0 = S3.player.attention, recent0 = S3.parties.player.recentEval;
+  const aware0 = S3.parties.player.awareness, att0 = S3.player.attention, recent0 = [...S3.parties.player.recentEval];
   Sim.stance.applySubmission(S3, bill, ["player"]);
   Sim.stance.revertSubmission(S3, bill);
   assert.ok(Math.abs(S3.parties.player.awareness - aware0) < 1e-9, "取り下げで認知度が戻る");
   assert.ok(Math.abs(S3.player.attention - att0) < 1e-9, "取り下げで注目が戻る");
-  assert.ok(Math.abs(S3.parties.player.recentEval - recent0) < 1e-9, "取り下げで最近の評価が戻る");
+  assert.ok(S3.parties.player.recentEval.every((x, i) => Math.abs(x - recent0[i]) < 1e-9), "取り下げで年代ごとの最近の評価が戻る");
   // 看板政策の見込みは、不人気な向きでは負になる
   const previews = Object.keys(Data.levers).flatMap(l => [Sim.actions.policyPreview(S3, l, 1).support, Sim.actions.policyPreview(S3, l, -1).support]);
   assert.ok(previews.some(x => x < 0), "不人気な看板政策は最近の評価が下がる");
@@ -1168,7 +1168,7 @@ ok("組閣の候補のプール（26.5）：他党が首相のときは自党議
 ok("大臣ポストの効果（26.5）：首班でなくても効き、就任で認知度・信頼・最近の評価が動く", () => {
   const S = Sim.state.newGame("center", { seed: 1 });
   Sim.cabinet.newGovernment(S, "ldp", ["ldp", "player"], [], { ldp: 16, player: 2 }, []);
-  const att0 = S.player.attention, trust0 = S.player.trust, recent0 = S.parties.player.recentEval || 0;
+  const att0 = S.player.attention, trust0 = S.player.trust, recent0 = Sim.supportModel.recentOf(S.parties.player, 0);
   const free = S.player.legislators.filter(m => !Object.values(S.player.officers).includes(m.id));
   const plan = { mhlw: { party: "player", memberId: free[0].id }, region: { party: "player", memberId: free[1].id } };
   for (const x of Object.values(plan)) { const m = S.player.legislators.find(z => z.id === x.memberId); m.policy = 9; }
@@ -1180,7 +1180,7 @@ ok("大臣ポストの効果（26.5）：首班でなくても効き、就任で
   // 就任で認知度・信頼・最近の評価が動く（支持率は直接増やさない）
   assert.ok(S.player.attention > att0, "認知度（注目）が上がる");
   assert.ok(S.player.trust > trust0, "政策の能力が高い人を起用すると信頼が上がる");
-  assert.ok((S.parties.player.recentEval || 0) > recent0, "最近の評価が上がる");
+  assert.ok(Sim.supportModel.recentOf(S.parties.player, 0) > recent0, "年代ごとの最近の評価が上がる");
   // 所管の閣法：担当大臣の政策の能力で審議が短くなり、他党の判定値に入る
   const post = Object.keys(plan).find(k => Sim.cabinet.POSTS[k].levers.length);
   const lever = Sim.cabinet.POSTS[post].levers[0];
@@ -1396,7 +1396,7 @@ ok("提出したときの支持率（7.6、10.5）", () => {
   const q0 = S2.parties.player.support;
   const bad = Sim.bills.makeLeverBill(S2, "player", [{ lever: "vatStd", steps: 3 }]);
   Sim.bills.submit(S2, bad);
-  assert.ok(S2.parties.player.recentEval < 0, "不人気な法案の提出で最近の評価が下がる");
+  assert.ok(S2.parties.player.recentEval.some(x => x < 0), "不人気な法案の提出で年代ごとの最近の評価が下がる");
   // 提出済みの法案に連名で加わっても動く
   const S3 = Sim.state.newGame("center", { seed: 1, difficulty: "hard" });
   const theirs = Sim.bills.makeLeverBill(S3, "cdp", [{ lever: "minWage", steps: 2 }]);
@@ -1907,7 +1907,7 @@ ok("看板政策の発表で基盤と支持率が反応する（4.8、5章）", 
     }
     // 反対向きは基盤の反応が逆になる（向きの選択が効く）
     const up = Sim.actions.policyPreview(S, "minWage", 1), dn = Sim.actions.policyPreview(S, "minWage", -1);
-    assert.ok(Math.abs(up.segAvg + dn.segAvg) < 1e-9 && up.support !== dn.support, `${preset}: 向きで反応が逆になる`);
+    assert.ok(up.support !== dn.support, `${preset}: 向きと目標で反応が変わる`);
   }
   // 選ぶ前に反応が見える（画面の選択肢に見込みを出す）
   const sheets = fs.readFileSync(path.join(__dirname, "..", "src/ui/sheets.js"), "utf8");
@@ -1942,9 +1942,9 @@ ok("行動は支持率を直接上げない（4.7、5章、18.2）：くり返�
   assert.strictEqual(Sim.actions.repeatFactor(S0, "sns"), .6, "3回目以降は0.6倍");
   // 1回の発信で動くのは認知度と最近の評価で、支持率の動きは小さい
   const S = Sim.state.newGame("center", { seed: 1 }); S.player.funds = 1e9; S.ap = 9;
-  const before = S.parties.player.support, recentBefore = S.parties.player.recentEval || 0;
+  const before = S.parties.player.support, recentBefore = Sim.supportModel.recentOf(S.parties.player, 0);
   assert.ok(Sim.actions.execute(S, "sns").ok);
-  assert.ok((S.parties.player.recentEval || 0) > recentBefore, "最近の評価が上がる");
+  assert.ok(Sim.supportModel.recentOf(S.parties.player, 0) > recentBefore, "年代ごとの最近の評価が上がる");
   assert.ok(S.parties.player.support - before < .35, `1回で支持率は跳ねない ${before} -> ${S.parties.player.support}`);
   const total = Sim.state.alive(S).reduce((a, id) => a + S.parties[id].support, 0) + S.supportModel.none;
   assert.ok(Math.abs(total - 100) < .01, "合計は100%のまま");
@@ -2647,7 +2647,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.2.1"'), "バージョン表示はv4.2.1");
+  assert.ok(index.includes('"v4.3.0"'), "バージョン表示はv4.3.0");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2678,12 +2678,12 @@ ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の
       const b = { sup: S.parties.player.support, trust: S.player.trust,
         ground: Object.values(S.player.prefBase || {}).reduce((x, y) => x + y, 0),
         base: Sim.supporters.held(S).reduce((x, y) => x + y.value, 0),
-        seg: S.segments.reduce((x, g) => x + (S.player.segBonus[g.name] || 0), 0) };
+        seg: S.segments.reduce((x, g, i) => x + Sim.supportModel.recentOf(S.parties.player, i) * 20, 0) };
       assert.ok(Sim.actions.execute(S, id).ok, `${id} が行える`);
       sup += S.parties.player.support - b.sup; trust += S.player.trust - b.trust;
       ground += Object.values(S.player.prefBase || {}).reduce((x, y) => x + y, 0) - b.ground;
       base += Sim.supporters.held(S).reduce((x, y) => x + y.value, 0) - b.base;
-      seg += S.segments.reduce((x, g) => x + (S.player.segBonus[g.name] || 0), 0) - b.seg; }
+      seg += S.segments.reduce((x, g, i) => x + Sim.supportModel.recentOf(S.parties.player, i) * 20, 0) - b.seg; }
     return { sup: sup / N, trust: trust / N, ground: ground / N, base: base / N, seg: seg / N }; };
   const rep = measure("reportMeeting"), zad = measure("zadankai"), speech = measure("speech"), sns = measure("sns");
   assert.ok(rep.ground > 1 && rep.trust > 1, `国政報告会は地盤と信頼に効く ground=${rep.ground.toFixed(2)} trust=${rep.trust.toFixed(2)}`);
@@ -2699,7 +2699,7 @@ ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の
     const g2 = Object.values(S.player.prefBase).reduce((x, y) => x + y, 0) - g0 - g1;
     assert.ok(g2 < g1 && Math.abs(g2 / g1 - .8) < .01, `国政報告会の地盤は2回目で0.8倍 ${g1.toFixed(2)}->${g2.toFixed(2)}`); }
   { const S = Sim.state.newGame("center", { seed: 3 }); S.player.funds = 1000000; S.ap = 99;
-    const segOf = () => S.segments.reduce((x, g) => x + (S.player.segBonus[g.name] || 0), 0);
+    const segOf = () => S.segments.reduce((x, g, i) => x + Sim.supportModel.recentOf(S.parties.player, i) * 20, 0);
     const s0 = segOf(); Sim.actions.execute(S, "zadankai"); const s1 = segOf() - s0;
     Sim.actions.execute(S, "zadankai"); const s2 = segOf() - s0 - s1;
     assert.ok(s2 < s1, `座談会の年代への届き方はくり返しで細る ${s1.toFixed(2)}->${s2.toFixed(2)}`); }
@@ -2713,7 +2713,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.2.1"'), "バージョン表示はv4.2.1");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.3.0"'), "バージョン表示はv4.3.0");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -2927,4 +2927,24 @@ ok("擁立状況の表示（23.13）：自党の区を太字にせず、予測�
   assert.ok(tabs.includes('class="pact-bar slate-pick-bar"') && tabs.includes("選択中の区：なし") && tabs.includes("区の行を押すと、ここにその区の候補が出る"), "擁立状況に選挙協力の固定バーを流用し、未選択でも出す");
   assert.ok(tabs.includes('<div class="slate-pick-head"><b>${esc(sel.id)}</b></div>') && !tabs.includes("見込み：<b>${verdict}</b>") && !tabs.includes("首位：${esc(sn(s, lead.party))}"), "固定バーには区名と詳細だけを出し、要約の行は出さない");
   assert.ok(css.includes(".pact-bar.slate-pick-bar{top:60px;left:0;z-index:20;flex-direction:column;") && css.includes(".pact-bar.slate-pick-bar .cands{display:flex;flex-wrap:wrap;") && !tabs.includes('class="pact-bar slate-bar"'), "固定バーは俯瞰図を送っても画面の上に残り、候補の札が折り返す");
+});
+
+ok("公約と支持層の反応：公約の距離・年代×党の最近の評価・基盤と固定層", () => {
+  const S = Sim.state.newGame("center", { seed: 1 }); S.player.funds = 1e9; S.ap = 99;
+  assert.ok(S.order.every(id => Array.isArray(S.parties[id].manifesto) && Array.isArray(S.parties[id].bases) && Array.isArray(S.parties[id].recentEval)), "全党が公約・基盤・年代別評価を持つ");
+  assert.ok(!("segBonus" in S.player), "segBonusは廃止");
+  const total = Sim.state.alive(S).reduce((a, id) => a + S.parties[id].support, 0) + S.supportModel.none;
+  assert.ok(Math.abs(total - 100) < .01, "合計100%");
+  const pv = Sim.actions.manifestoPreview(S, S.segments[0].v);
+  assert.ok(pv.segs[0].recent > pv.segs[4].recent, "近づく年代と離れる年代で反応が分かれる");
+  const fixedBefore = S.supportModel.fixed.map(r => r.player || 0);
+  assert.ok(Sim.actions.execute(S, "reviseManifesto", { axes: [...S.segments[0].v] }).ok);
+  assert.ok(S.supportModel.fixed.some((r, i) => (r.player || 0) < fixedBefore[i]), "固定層の一部が浮動層へ戻る");
+  const far = Sim.actions.policyPreview(S, "minWage", 1, 3000), near = Sim.actions.policyPreview(S, "minWage", 1, 1200);
+  assert.ok(far.support < near.support, "行き過ぎた看板政策の目標は反応が悪い");
+  const saved = JSON.parse(Sim.state.serialize(S)); saved.version = 12;
+  saved.state.player.segBonus = { "18〜29歳": 15 }; delete saved.state.parties.player.manifesto;
+  const loaded = Sim.state.deserialize(JSON.stringify(saved));
+  assert.strictEqual(loaded.version, 13); assert.ok(!("segBonus" in loaded.player));
+  assert.ok(Sim.supportModel.recentOf(loaded.parties.player, 0) > 0, "segBonusが年代別評価へ移る");
 });

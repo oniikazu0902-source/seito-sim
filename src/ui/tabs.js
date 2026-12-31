@@ -69,7 +69,14 @@
     const s = S(), P = s.player, me = s.parties.player;
     const hist = s.history.map(h => h.support);
     const M = Sim.supportModel.ensure(s);
-    const segs = s.segments.map(g => { const v = M.segSupport[g.name] || 0; return `<div class="seg"><span>${g.name}</span><div class="meter me"><i style="width:${Sim.util.clamp(v * 4, 0, 100)}%"></i></div><b>${v.toFixed(1)}%</b><small>${esc(g.trait)}。年代の中での自党の支持率</small></div>`; }).join("");
+    const segs = s.segments.map((g, i) => { const v = M.segSupport[g.name] || 0;
+      const fixed = M.fixed[i].player || 0, floating = g.w * Sim.supportModel.SEG_FLOAT[i] * 100 * (M.floating[i].player || 0);
+      return `<div class="seg"><span>${g.name}</span><div class="meter me"><i style="width:${Sim.util.clamp(v * 4, 0, 100)}%"></i></div><b>${v.toFixed(1)}%</b><small>固定層 ${fixed.toFixed(2)}pt・浮動層 ${floating.toFixed(2)}pt・最近の評価 ${Sim.supportModel.recentOf(me, i).toFixed(2)}・公約との距離 ${Math.round(Sim.supportModel.wDist(me.manifesto || P.manifesto, g.v))}。${esc(g.trait)}</small></div>`; }).join("");
+    const AXN = ["経済", "社会", "安全保障", "対外姿勢", "組織"];
+    const manifestoRows = AXN.map((n, i) => `${n} 公約${Math.round((me.manifesto || P.manifesto)[i])}／今の路線${Math.round(me.axes[i])}（差${Math.round(me.axes[i] - (me.manifesto || P.manifesto)[i])}）`);
+    const flagshipRows = me.flagship.map(fl => { const cur = s.levers[fl.lever].value, start = s.stats.flagshipStart["player:" + fl.lever] ?? cur;
+      const prog = Math.abs(fl.target - start) < 1e-9 ? 100 : Sim.util.clamp((cur - start) / (fl.target - start) * 100, 0, 100);
+      return `${Data.levers[fl.lever].name} 目標${fl.target}／いま${Math.round(cur * 10) / 10}（達成${Math.round(prog)}%）`; });
     const inc = Sim.partyFinance.monthlyIncome(s), cost = Sim.partyFinance.monthlyCost(s);
     const LIN = { dues: "党費", donations: "個人寄付", governor: "知事のいる県からの寄付", corporate: "企業・団体献金", subsidy: "政党交付金（4・7・10・12月）" }, LOUT = { hq: "本部の運営", branches: "支部", candidates: "候補者の活動", thinkTank: "政策研究所", focus: "重点地域の活動費", interest: "利息" };
     const fin = `<div class="grid2"><dl class="kv">${Object.entries(inc).map(([k, v]) => kv(LIN[k], money(v) + "円")).join("")}${kv("政党交付金（年額の見込み）", money(Sim.partyFinance.subsidyYear(s)) + "円")}</dl><dl class="kv">${Object.entries(cost).map(([k, v]) => kv(LOUT[k], money(v) + "円")).join("")}</dl></div>
@@ -91,7 +98,7 @@
     return `<div class="sec"><div class="sec-h"><h2>支持率の推移</h2><span class="meta">月ごと</span></div>${line(hist.length ? hist : [me.support], { label: "支持率" })}
      <p class="note">支持率は有権者が党を選んだ結果で、支持なしを含めて合計100%。行動は認知度・信頼・組織・最近の評価を動かし、浮動層の選択に表れる。</p>
      ${enumRow("支持率の内訳", [`調査の値 ${(me.pollSupport ?? me.support).toFixed(1)}%`, `3か月の平均 ${avg3.toFixed(1)}%`, `支持なし ${(M.pollNone ?? M.none).toFixed(1)}%`, `得票見込み ${(me.voteForecast || 0).toFixed(1)}%`, `固定層 ${f.fixed.toFixed(1)}pt`, `浮動層 ${f.floating.toFixed(1)}pt`, `認知度 ${Math.round(f.awareness)}`])}
-     ${enumRow("要素ごとの効き（目安）", [`政策の近さ ${sg(f.pts.policy || 0)}pt`, `信頼 ${sg(f.pts.trust || 0)}pt`, `認知度 ${sg(f.pts.awareness || 0)}pt`, `組織の届き方 ${sg(f.pts.org || 0)}pt`, `政権への評価 ${sg(f.pts.gov || 0)}pt`, `最近の評価 ${sg(f.pts.recent || 0)}pt`])}
+     ${enumRow("要素ごとの効き（目安）", [`政策の近さ ${sg(f.pts.policy || 0)}pt`, `公約とぶれ ${sg(f.pts.manifesto || 0)}pt`, `看板政策 ${sg(f.pts.flagship || 0)}pt`, `信頼 ${sg(f.pts.trust || 0)}pt`, `認知度 ${sg(f.pts.awareness || 0)}pt`, `組織の届き方 ${sg(f.pts.org || 0)}pt`, `政権への評価 ${sg(f.pts.gov || 0)}pt`, `最近の評価 ${sg(f.pts.recent || 0)}pt`])}
      ${flow ? enumRow("前月からの流れ", [`自党 ${sg(flow.player)}pt`, `支持なし ${sg(flow.none)}pt`, `最も増えた党 ${esc(sn(s, flow.gain.id))} ${sg(flow.gain.d)}pt`, `最も減った党 ${esc(sn(s, flow.lose.id))} ${sg(flow.lose.d)}pt`]) : ""}
      ${enumRow("信頼", ["ゆっくり動く評判", "浮動層の選択", "個人寄付", "他党の好感度", `${Sim.state.memberWord(s)}の定着`])}
      ${enumRow("注目", ["速く冷める話題", `認知度 ${Math.round(f.awareness)}`, "浮動層の選択"])}
@@ -99,7 +106,8 @@
      ${enumRow("言葉の違い", ["信頼：世間と支持者からの党全体の評判", "自党への信用：他党が「自党は約束を守る」と思う度合い（党ごと、約束を破ると下がる）", "協力関係：その党との選挙協力や交渉の積み重ね"])}</div>
      <div class="grid2 sec"><div><div class="sec-h"><h2>政党支持率</h2></div><div class="rank">${rank.map((id, i) => `<div class="r ${id === "player" ? "me" : ""}"><em>${i + 1}</em><span>${esc(sn(s, id))}</span><div class="meter"><i style="width:${pct(s.parties[id].pollSupport ?? s.parties[id].support, maxS)}%;${id === "player" ? "" : `background:${col(s, id)}`}"></i></div><b>${(s.parties[id].pollSupport ?? s.parties[id].support).toFixed(1)}%</b><small>固定${(s.parties[id].fixedSupport || 0).toFixed(1)}・認知${Math.round(s.parties[id].awareness || 0)}</small></div>`).join("")}</div></div>
       <div><div class="sec-h"><h2>年代ごとの支持率</h2><span class="meta">活動の傾向 ${Math.round(P.style)}（${P.style >= 60 ? "SNS型" : P.style <= 40 ? "地域型" : "中間"}）</span></div>${segs}
-      <div class="sec-h" style="margin-top:14px"><h2>基盤</h2><span class="meta">動員力 ${Math.round(Sim.supporters.mobilization(s))}（選挙区+${(Sim.supporters.districtBonus(s) * 100).toFixed(1)}%・比例+${(Sim.supporters.prBonus(s) * 100).toFixed(1)}%）</span></div>${Sim.supporters.held(s).length ? Sim.supporters.held(s).map(b => { const d = Sim.supporters.defOf(b.id); return `<div class="seg"><span>${esc(d.name)}</span><div class="meter me"><i style="width:${Sim.util.clamp(b.value, 0, 100)}%"></i></div><b>${Math.round(b.value)}</b><small>動員力×${d.mob}。${esc(d.desc)}</small></div>`; }).join("") : `<p class="note">基盤はない。行動「新しい基盤へ近づく」で作れる（2つまで）。</p>`}</div></div>
+      ${enumRow("公約と今の路線", manifestoRows)}${flagshipRows.length ? enumRow("看板政策の達成", flagshipRows) : ""}
+      <div class="sec-h" style="margin-top:14px"><h2>基盤</h2><span class="meta">動員力 ${Math.round(Sim.supporters.mobilization(s))}（選挙区+${(Sim.supporters.districtBonus(s) * 100).toFixed(1)}%・比例+${(Sim.supporters.prBonus(s) * 100).toFixed(1)}%）</span></div>${Sim.supporters.held(s).length ? Sim.supporters.held(s).map(b => { const d = Sim.supporters.defOf(b.id); return `<div class="seg"><span>${esc(d.name)}</span><div class="meter me"><i style="width:${Sim.util.clamp(b.value, 0, 100)}%"></i></div><b>${Math.round(b.value)}</b><small>動員力×${d.mob}・公約との距離 ${Math.round(Sim.supportModel.wDist(me.manifesto || P.manifesto, d.v))}・近い年代 ${s.segments.filter(g => Sim.supporters.segmentBonus(s, g) > .02).map(g => g.name).join("、") || "なし"}。${esc(d.desc)}</small></div>`; }).join("") : `<p class="note">基盤はない。行動「新しい基盤へ近づく」で作れる（2つまで）。</p>`}</div></div>
      ${UI.ground.section()}
      <div class="sec"><div class="sec-h"><h2>党の財政</h2><span class="meta">毎月の収入と支出（29.7）</span></div>${fin}</div>
      <div class="sec"><div class="sec-h"><h2>議員と人事</h2><span class="meta">結束 ${Math.round(P.cohesion)}</span></div>

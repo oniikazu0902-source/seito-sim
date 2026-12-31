@@ -12,11 +12,9 @@
     const parties = [bill.sponsor, ...(bill.cosponsors || [])].filter((id, i, a) => id && a.indexOf(id) === i);
     const targets = (ids || parties).filter(id => parties.includes(id) && S.parties[id] && !(id in bill.supportFx));
     if (!targets.length) return {};
+    const segEval = S.segments.map(seg => Sim.votes.policyEval(S, { axes: seg.v, flagship: [] }, bill));
     let wsum = 0, vsum = 0;
-    for (const seg of S.segments) {
-      const c = Sim.votes.policyEval(S, { axes: seg.v, flagship: [] }, bill);
-      wsum += seg.w * seg.turnout; vsum += seg.w * seg.turnout * c;
-    }
+    S.segments.forEach((seg, i) => { wsum += seg.w * seg.turnout; vsum += seg.w * seg.turnout * segEval[i]; });
     const appeal = wsum ? vsum / wsum : 0;
     const base = Data.TUNING.BILL_SUBMIT_SUPPORT * (bill.salience ?? .5) * appeal / Math.sqrt(parties.length);
     const deltas = {};
@@ -24,7 +22,7 @@
       const party = S.parties[id];
       const want = base * (id === bill.sponsor ? 1 : Data.TUNING.BILL_COSPONSOR_CREDIT);
       const before = party.support, rec = {};
-      Sim.supportModel.shock(S, id, want, { review: .5, record: rec });
+      Sim.supportModel.shock(S, id, want, { review: .5, record: rec, segDeltas: segEval.map(c => Data.TUNING.BILL_SUBMIT_SUPPORT * (bill.salience ?? .5) * c / Math.sqrt(parties.length) * (id === bill.sponsor ? 1 : Data.TUNING.BILL_COSPONSOR_CREDIT) * .32) });
       deltas[id] = party.support - before;
       bill.supportFx[id] = deltas[id]; bill.supportWant[id] = rec;
     }
@@ -55,10 +53,10 @@
     if (vote === "yes" && pm < -.3) { P.trust = clamp(P.trust - 10 * sal * Math.abs(pm) * k, 0, 100); S.log.push({ type: "pledgeBroken", name: bill.name }); }
     if (vote === "no" && pm > .5) { P.trust = clamp(P.trust - 6 * sal * pm * k, 0, 100); S.log.push({ type: "pledgeOpposed", name: bill.name }); }
     // 10.3 年代
-    for (const seg of S.segments) {
-      const c = Sim.votes.policyEval(S, { axes: seg.v, flagship: [] }, bill);
-      P.segBonus[seg.name] = clamp((P.segBonus[seg.name] || 0) + (vote === "yes" ? 6 : -3) * sal * c * k, -15, 15);
-    }
+    Sim.supportModel.addRecent(S, "player", S.segments.map(seg =>
+      (vote === "yes" ? .14 : -.07) * sal * Sim.votes.policyEval(S, { axes: seg.v, flagship: [] }, bill) * k
+      + ((vote === "yes" && pm < -.3) || (vote === "no" && pm > .5) ? -.05 * sal * k : 0)));
+    Sim.supportModel.review(S, .18);
     // 10.4 他党の好感度
     for (const id of Sim.state.rivals(S)) {
       const r = S.parties[id];
