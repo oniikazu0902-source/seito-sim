@@ -148,13 +148,13 @@
   function monthly(S) {
     const pl = P(S);
     if (!pl.legislators.length) { pl.cohesion += (70 - pl.cohesion) / 24; return; }
-    for (const m of heavies(S)) if (!m.post) pl.cohesion -= .5;
+    for (const m of heavies(S)) if (!m.post && !m.committeeRole) pl.cohesion -= .5;
     if (Sim.review.drift(S) > 20) pl.cohesion -= .5;
     const sg = officer(S, "sg"); if (sg) pl.cohesion += (ability(sg, "coord") - 5) * .2;
     pl.cohesion += (70 - pl.cohesion) / 24 + ((pl.gravity ?? 55) - 50) / 100;
     pl.cohesion = clamp(pl.cohesion, 0, 100);
     pl.gravity = clamp((pl.gravity ?? 55) + (pl.cohesion - 60) / 50 + (55 - (pl.gravity ?? 55)) / 36, 0, 100);
-    for (const m of pl.legislators) { m.loyalty += (50 - m.loyalty) / 24; if (m.postSince !== null && S.t - m.postSince >= 6) m.revealed = true; }
+    for (const m of pl.legislators) { m.loyalty += (50 - m.loyalty) / 24; if ((m.postSince !== null && S.t - m.postSince >= 6) || (m.committeeSince && S.t - m.committeeSince >= 6)) m.revealed = true; }
     // 離党：結束25未満が3か月
     pl.lowCohesion = pl.cohesion < 25 ? (pl.lowCohesion || 0) + 1 : 0;
     if (pl.lowCohesion >= 3) { defectParty(S); pl.lowCohesion = 0; }

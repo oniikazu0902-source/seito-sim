@@ -160,6 +160,7 @@
       const t = Sim.votes.tally(s, { ...b, playerVote: b.playerVote || "abstain" }, house, { dry: true });
       const maj = Math.floor((t.yes + t.no) / 2) + 1;
       return `<div class="card billbox"><h3>${esc(b.name)}</h3>${enumRow("提出", [`${esc(UI.text.ps(s, b.sponsor))}提出`, ...b.cosponsors.map(x => `連名 ${esc(sn(s, x))}`), `${{ committee: "委員会", second: "後議の院", override: "再可決" }[b.stage] || ""}`, `${house === "upper" ? "参院" : "衆院"}の採決 ${Sim.util.dateText(b.voteAt)}`].filter(Boolean))}
+       ${b.committee?.[house] ? enumRow("付託先", [`${esc(b.committee[house].name)}`, `委員長 ${esc(b.committee[house].chairName || "")}（${esc(sn(s, b.committee[house].chairParty))}）`, esc(b.committee[house].text)]) : ""}
        ${enumRow("票読み", [`賛成 <b>${t.yes}</b>`, `反対 <b>${t.no}</b>`, `保留 <b>${t.abstain}</b>`, t.passed ? "可決の見込み" : `可決まであと${Math.max(0, maj - t.yes)}`])}
        ${enumRow("保留の党", Object.entries(t.parties).filter(([, x]) => x.att === "abstain").map(([id]) => esc(sn(s, id))))}
        <p>自党：${b.playerVote ? { yes: "賛成", no: "反対", abstain: "棄権" }[b.playerVote] : "未定"} ${["yes", "no", "abstain"].map(v => `<button class="btn" data-act="vote" data-id="${b.id}" data-k="${v}" aria-pressed="${b.playerVote === v}">${{ yes: "賛成", no: "反対", abstain: "棄権" }[v]}</button>`).join(" ")} ${b.sponsor === "player" ? `<button class="btn ghost" data-act="withdraw" data-id="${b.id}">取り下げる</button>` : ""}</p></div>`;
@@ -169,6 +170,27 @@
     const axisOpts = AXES.map((a, i) => [i, a.name]);
     const levers = Object.entries(s.levers).map(([k, l]) => `<tr><td>${esc(Data.levers[k].name)}</td><td>${leverText(k, l.value)}</td><td>${leverText(k, s.firstSnapshot.levers[k])}</td><td>${l.salience.toFixed(2)}</td><td>${l.lastChanged !== null ? Sim.util.dateText(l.lastChanged) : "—"}</td></tr>`).join("");
     const cons = s.constitution;
+    Sim.committees.ensure(s);
+    const committeeSec = house => {
+      const list = Sim.committees.summary(s, house);
+      const counts = Sim.committees.chairCounts(s, house);
+      const rows = list.map(c => {
+        const dirs = Object.entries(c.directors || {}).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${esc(sn(s, id))}${n}`).join("　");
+        const members = Object.entries(c.members || {}).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${esc(sn(s, id))}${n}`).join("　");
+        const ev = Sim.committees.requestEval(s, house, c.id);
+        const req = c.chairParty === "player" ? `<span class="tag">自党の委員長</span>` : ev.ok ? `<button class="btn sm" data-act="committeeRequest" data-k="${house}" data-id="${esc(c.id)}">委員長を求める（${ev.accept ? "受けそう" : "断りそう"}）</button>` : `<span class="note">${esc(ev.reason)}</span>`;
+        return `<tr><td><b>${esc(c.name)}</b>${c.kind === "special" ? `<span class="tag line">特別</span>` : c.kind === "review" ? `<span class="tag line">審査会</span>` : ""}<br><small class="mut">所管：${esc(c.note)}${c.levers.length ? `（${c.levers.map(l => esc(Data.levers[l].name)).join("・")}）` : ""}</small>${c.bills.length ? `<br><small>審議中：${c.bills.map(esc).join("　")}</small>` : ""}</td>
+         <td>${esc(c.chairName || "—")}<br><small>${c.chairParty ? esc(sn(s, c.chairParty)) : ""}</small></td>
+         <td>筆頭 ${esc(c.leadName || "—")}（${c.leadParty ? esc(sn(s, c.leadParty)) : "—"}）<br><small class="mut">理事 ${dirs}</small></td>
+         <td><small class="mut">委員${c.size}人：${members}</small></td><td>${req}</td></tr>`;
+      }).join("");
+      const specials = Object.entries(Data.specialCommittees).filter(([k]) => k !== "majorBill" && !list.some(c => c.template === k))
+        .map(([k, d]) => { const t = Sim.committees.specialForecast(s, house, k); return `<button class="btn sm" data-act="specialCommittee" data-k="${house}" data-id="${k}">${esc(d.name)}の設置を諮る（賛成${t.yes}・反対${t.no}）</button>`; }).join(" ");
+      return `<div class="sec"><div class="sec-h"><h2>${house === "upper" ? "参院" : "衆院"}の委員会</h2><span class="meta">委員長 ${Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([id,n])=>`${esc(sn(s,id))}${n}`).join("　")}</span></div>
+       <p class="note">委員数は議席率で配分し、委員長は各派協議で決まる。委員長の党が提出した党に近いと所管法案の審議が1か月短く、遠いと1か月延びる。法案を通す力にはならない。特別委員会は議院の決議で設置し、会期が終われば消える。</p>
+       <div class="tscroll"><table class="ptable wide"><thead><tr><th>委員会・所管</th><th>委員長</th><th>理事</th><th>委員の配分</th><th>協議</th></tr></thead><tbody>${rows}</tbody></table></div>
+       ${specials ? `<h3>特別委員会の設置（議院の決議）</h3><div class="go-row">${specials}</div>` : ""}</div>`;
+    };
     return `<div class="sec"><div class="sec-h"><h2>政権</h2><span class="meta">内閣支持率 ${g.approval.toFixed(0)}%</span></div>
       <p>首相：${esc(UI.text.pn(s, g.pm))}。${g.coalition.includes("player") && g.pm !== "player" ? `首相の党の自党への満足度 ${Math.round(g.pmSat)}。` : ""}</p>
       ${enumRow("与党", g.coalition.map(id => `${esc(sn(s, id))}${id !== g.pm && id !== "player" ? `（満足度${Math.round(g.satisfaction[id] ?? 60)}）` : ""}`))}
@@ -179,6 +201,7 @@
      <div class="sec"><div class="sec-h"><h2>衆院</h2><span class="meta">${Sim.state.lowerQuota(s)}議席・過半数${Sim.cabinet.majority(s)}</span></div>${dietHemicycle(s, "lower")}</div>
      <div class="sec"><div class="sec-h"><h2>参院</h2><span class="meta">${uq}議席・与党${rulingUp}${rulingUp < Sim.state.half(uq) ? "（ねじれ）" : ""}${s.upperSystem.transitionUntil && s.upperSystem.transitionUntil > s.t ? `・移行中（${Sim.util.dateText(s.upperSystem.transitionUntil)}に完了）` : ""}</span></div>
       ${dietHemicycle(s, "upper")}</div>
+     ${committeeSec("lower")}${committeeSec("upper")}
      <div class="sec"><div class="sec-h"><h2>審議中の法案</h2><span class="meta">${s.bills.length}本</span></div>${bills}${deals ? `<h3>約束</h3><ul>${deals}</ul>` : ""}</div>
      <div class="sec"><div class="sec-h"><h2>政党</h2></div><div class="compass-ctl"><label>横軸${csel('data-in="cx"', axisOpts, V.compass.x)}</label><label>縦軸${csel('data-in="cy"', axisOpts, V.compass.y)}</label></div>
       <div class="grid2" style="align-items:start"><div>${compass()}</div><div><table class="ptable"><thead><tr><th>政党</th><th>衆</th><th>参</th><th>支持</th><th>固定層</th><th>認知度</th><th>距離</th><th>好感度</th><th>協力</th><th>制度観</th></tr></thead><tbody>${rows.map(({ id, p, d, fav, ties }) => `<tr><td><span class="dot" style="background:${col(s, id)}"></span>${esc(p.short)}${p.bloc ? `<span class="rel near">会派:${esc(sn(s, p.bloc))}</span>` : ""}${g.coalition.includes(id) ? `<span class="rel next">与党</span>` : ""}</td><td>${p.lower}</td><td>${p.upperA + p.upperB}</td><td>${(p.pollSupport ?? p.support).toFixed(1)}</td><td>${(p.fixedSupport || 0).toFixed(1)}</td><td>${Math.round(p.awareness || 0)}</td><td>${d}</td><td>${fav}</td><td>${ties}</td><td>${p.stance.toFixed(2)}</td></tr>`).join("")}</tbody></table>
@@ -679,6 +702,12 @@
     place() { const s = S(); if (Sim.campaign.place(s, V.pickC, V.pickD)) { const c = Sim.campaign.personById(s, V.pickC); if (c && !c.house) Sim.campaign.setPr(s, Sim.elections.buildDistricts(s).find(x => x.id === V.pickD)?.block, c.id, 1); } V.pickC = null; UI.c.bump(); UI.c.save(); UI.c.draw(); },
     autoPlace() { const s = S(), r = Sim.campaign.autoPlace(s); V.dispatch = { tag: "選挙対策", lines: [r.ok ? `選挙対策委員長が${r.placed}人を配置した（当選見込みの合計 約${r.expected}議席）。` : r.reason] }; UI.c.bump(); UI.c.save(); UI.c.draw(); },
     withdraw(d) { Sim.bills.withdraw(S(), d.id); UI.c.bump(); UI.c.save(); UI.c.draw(); },
+    committeeRequest(d) { const s = S(), n = s.log.length; const r = Sim.committees.requestChair(s, d.k, d.id);
+      V.dispatch = { tag: "委員長ポストの協議", lines: r.ok === false && !r.committee ? [r.reason] : UI.text.lines(s, s.log.slice(n)) };
+      UI.c.bump(); UI.c.save(); UI.c.draw(); },
+    specialCommittee(d) { const s = S(), n = s.log.length; const r = Sim.committees.proposeSpecial(s, d.k, d.id);
+      V.dispatch = { tag: "特別委員会の設置決議", lines: r.reason && !r.tally ? [r.reason] : UI.text.lines(s, s.log.slice(n)) };
+      UI.c.bump(); UI.c.save(); UI.c.draw(); },
     unplace(d) { Sim.campaign.unplace(S(), d.id); UI.c.bump(); UI.c.save(); UI.c.draw(); },
     lockToggle(d) { const s = S(), c = Sim.campaign.personById(s, d.id); if (c) Sim.campaign.setLock(s, d.id, d.k, Sim.campaign.locksOf(c)[d.k] ? null : d.v); UI.c.bump(); UI.c.save(); UI.c.draw(); },
     prRemove(d) { Sim.campaign.removePr(S(), d.id); UI.c.bump(); UI.c.save(); UI.c.draw(); },

@@ -61,7 +61,7 @@
     agreementDone: (S, e) => `政策合意（${Data.levers[e.lever].name}）が実現した。`,
     gaffe: (S, e) => `${e.post}の${e.name}が失言し、内閣支持率が下がった。`,
     forcedResignation: () => "続投させた閣僚への辞任要求が強まり、更迭に追い込まれた。",
-    demand: (S, e) => `連立相手への要求（${({ policy: "政策", budget: "予算", post: "ポスト", fire: "更迭", dissolve: "解散の時期" })[e.kind]}）は${e.accepted ? "受け入れられた" : "断られた"}。`,
+    demand: (S, e) => `連立相手への要求（${({ policy: "政策", budget: "予算", post: "ポスト", committee: "委員長ポスト", fire: "更迭", dissolve: "解散の時期" })[e.kind]}）は${e.accepted ? "受け入れられた" : "断られた"}。`,
     downgrade: () => "国債が格下げされた。長期金利が上がった。",
     rateSpike: () => "長期金利が急騰した。景気と内閣支持率に打撃。",
     budgetDraft: (S, e) => e.by === "player" ? "来年度予算案を組む時期になった。「予算を組む」で分野ごとの伸び率を決める。" : `${pn(S, e.by)}が来年度予算案をまとめた。1月に国会に出される。`,
@@ -94,6 +94,11 @@
     fail: (S, e) => `できなかった：${e.reason}。`,
     review: (S, e) => e.final ? "2037年の総決算の結果が出た。" : `${e.year}年の年次決算をまとめた。`,
     balloon: () => "解散の意向を報道に流した。来月、連立相手と野党の反応がわかる。",
+    committeeChair: (S, e) => `${hn(e.house)}の${e.committee}の委員長に${e.name ? `${e.name}（${ps(S, e.party)}）` : ps(S, e.party)}が就いた。`,
+    committeeChairRequest: (S, e) => `${hn(e.house)}の${e.committee}の委員長ポストを${ps(S, e.party)}に求め、${e.accepted ? `受け入れられた${e.exchanged ? `（${e.exchanged}の委員長と交換）` : ""}` : "断られた"}。`,
+    specialCommittee: (S, e) => e.accepted ? `${hn(e.house)}で${e.name}が設置された。委員長は${ps(S, e.chairParty)}。会期が終われば消える。` : `${hn(e.house)}で${e.name}の設置決議は否決された（賛成${e.yes}・反対${e.no}）。`,
+    specialCommitteeEnded: (S, e) => `会期が終わり、特別委員会${e.n}つが消えた。`,
+    committeeSystem: (S, e) => `${hn(e.house)}の常任委員会の構成が変わり、委員長と理事を配り直した。`,
   };
   function line(S, e) { const f = T[e.type]; if (!f) return null; try { return f(S, e) || null; } catch (err) { return null; } }
   const lines = (S, list) => list.flatMap(e => { const x = line(S, e); return Array.isArray(x) ? x : x ? [x] : []; });

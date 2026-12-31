@@ -131,7 +131,12 @@
     bill.firstHouse = house; bill.stage = "committee";
     // 所管の閣法は、担当大臣の政策の能力が8以上なら委員会審議が1か月短い（26.5。首班かどうかによらない）
     const bm = Sim.cabinet.billMinister(S, bill);
-    bill.voteAt = S.t + (bill.kind === "amendment" ? 3 : bill.kind === "supplementary" || (bm && bm.policy >= 8) ? 1 : 2);
+    Sim.committees.refer(S, bill, house); // 26.8 付託先の委員長との距離で審議期間が変わる
+    if (bill.kind !== "amendment" && bill.kind !== "budget" && bill.kind !== "supplementary" && (bill.salience || 0) >= .65 && (bill.changes || []).reduce((a, c) => a + Math.abs(c.steps), 0) >= 3) {
+      const sp = Sim.committees.proposeSpecial(S, house, "majorBill", { sponsor: bill.sponsor, billId: bill.id, levers: (bill.changes || []).map(c => c.lever), name: `${bill.name.replace(/法案.*$/, "")}特別委員会` });
+      if (sp.ok) Sim.committees.refer(S, bill, house);
+    }
+    bill.voteAt = S.t + Math.max(1, (bill.kind === "amendment" ? 3 : bill.kind === "supplementary" || (bm && bm.policy >= 8) ? 1 : 2) + (bill.committee?.[house]?.delta || 0));
     if (bill.sponsor === "player" || bill.cosponsors.includes("player")) bill.playerVote = "yes";
     if (!S.bills.includes(bill)) S.bills.push(bill);
     const supportFx = Sim.stance.applySubmission(S, bill); // 10.5 提出した時点で支持率が動く
@@ -157,7 +162,9 @@
         if (b.kind === "amendment") { amendmentVote(S, b); continue; }
         const t = Sim.votes.tally(S, b, b.firstHouse); b.firstTally = t;
         if (!t.passed) { finish(S, b, false, `${houseName(b.firstHouse)}で否決`); continue; }
-        b.stage = "second"; b.voteAt = S.t + 1;
+        b.stage = "second";
+        const ref2 = Sim.committees.refer(S, b, second);
+        b.voteAt = S.t + Math.max(1, 1 + ref2.delta);
         S.log.push({ type: "billPassedHouse", name: b.name, house: b.firstHouse, yes: t.yes, no: t.no });
         continue;
       }

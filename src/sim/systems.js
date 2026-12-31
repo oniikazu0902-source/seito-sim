@@ -115,6 +115,7 @@
     bill.allocSeq = sys.allocSeq;
   }
   function apply(S, key, bill) {
+    if (Sim.committees.isSystemKey(key)) return Sim.committees.applySystem(S, key);
     const f = lower[key] || upper[key]; if (!f) return false;
     const house = allocHouse(key), sys = house === "lower" ? L(S) : house === "upper" ? U(S) : null;
     let seq = house ? billSeq(bill) : null;
@@ -152,6 +153,7 @@
   }
   // 出せない理由（すでにその制度、憲法改正が要る）
   function lockReason(S, key) {
+    if (Sim.committees.isSystemKey(key)) return Sim.committees.lockReason(S, key);
     const d = Data.systemBills[key], l = L(S), u = U(S), q = quota(S);
     if (d.needs && !S.constitution.amended.includes(d.needs)) return "先に憲法改正（参院の構成）が要る";
     const same = {

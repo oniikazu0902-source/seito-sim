@@ -2647,7 +2647,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.3.0"'), "バージョン表示はv4.3.0");
+  assert.ok(index.includes('"v4.4.0"'), "バージョン表示はv4.4.0");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2713,7 +2713,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.3.0"'), "バージョン表示はv4.3.0");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.4.0"'), "バージョン表示はv4.4.0");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -2945,6 +2945,60 @@ ok("公約と支持層の反応：公約の距離・年代×党の最近の評�
   const saved = JSON.parse(Sim.state.serialize(S)); saved.version = 12;
   saved.state.player.segBonus = { "18〜29歳": 15 }; delete saved.state.parties.player.manifesto;
   const loaded = Sim.state.deserialize(JSON.stringify(saved));
-  assert.strictEqual(loaded.version, 13); assert.ok(!("segBonus" in loaded.player));
+  assert.strictEqual(loaded.version, 14); assert.ok(!("segBonus" in loaded.player));
   assert.ok(Sim.supportModel.recentOf(loaded.parties.player, 0) > 0, "segBonusが年代別評価へ移る");
+});
+
+ok("委員会のポスト（26.8）：常任17ずつ・議席率配分・委員長交渉・審議への効き", () => {
+  const S = Sim.state.newGame("center", { seed: 7 });
+  for (const house of ["lower", "upper"]) {
+    assert.strictEqual(S.committees[house].filter(c => c.kind === "standing").length, 17);
+    assert.ok(S.committees[house].some(c => c.id === "kenpou"));
+    for (const c of S.committees[house]) {
+      assert.strictEqual(Object.values(c.members).reduce((a, n) => a + n, 0), c.size);
+      assert.ok(c.chair?.party && c.chair.name && c.leadDirector?.party);
+      assert.ok(Object.values(c.directors).reduce((a, n) => a + n, 0) >= 3);
+    }
+  }
+  const gov = new Set([...S.government.coalition, ...S.government.outside]);
+  if ([...gov].reduce((a, id) => a + S.parties[id].lower, 0) <= Sim.state.lowerQuota(S) / 2)
+    assert.ok(!gov.has(Sim.committees.find(S, "lower", "yosan").chair.party), "少数与党では予算委員長は野党");
+  const bill = Sim.bills.makeLeverBill(S, "player", [{ lever: "minWage", steps: 1 }]);
+  const ref = Sim.committees.refer(S, bill, "lower");
+  assert.strictEqual(ref.committee.id, "korou");
+  assert.strictEqual(Sim.committees.deliberation(S, { ...bill, sponsor: ref.chairParty }, "lower").delta, -1);
+  const farId = Sim.state.alive(S).sort((a, b) => Sim.util.A2(S.parties[a].axes, S.parties[ref.chairParty].axes) - Sim.util.A2(S.parties[b].axes, S.parties[ref.chairParty].axes))[0];
+  assert.strictEqual(Sim.committees.deliberation(S, { ...bill, sponsor: farId }, "lower").delta, 1);
+  const target = Sim.committees.all(S, "lower").find(c => c.chair.party !== "player");
+  assert.ok(Sim.committees.requestEval(S, "lower", target.id).ok);
+  const r = Sim.committees.requestChair(S, "lower", target.id);
+  assert.ok(r.accepted === true || r.accepted === false);
+  assert.ok(!Sim.committees.requestEval(S, "lower", target.id).ok);
+});
+ok("特別委員会と常任委員会の改編（26.8）：決議・期限・国会法改正", () => {
+  const S = Sim.state.newGame("center", { seed: 11 });
+  const sp = Sim.committees.proposeSpecial(S, "lower", "disaster");
+  assert.ok(sp.accepted || sp.tally);
+  if (sp.ok) {
+    assert.ok(sp.committee.chair?.party && sp.committee.expiresAt > S.t);
+    S.t = sp.committee.expiresAt; Sim.committees.ensure(S);
+    assert.ok(!S.committees.special.some(c => c.id === sp.committee.id));
+    S.t = 0;
+  }
+  const chairsBefore = Object.values(Sim.committees.chairCounts(S, "lower")).reduce((a, n) => a + n, 0);
+  assert.ok(Sim.systems.apply(S, "commLowerAddDigital", null));
+  assert.strictEqual(S.committees.lower.filter(c => c.kind === "standing").length, 18);
+  assert.strictEqual(Object.values(Sim.committees.chairCounts(S, "lower")).reduce((a, n) => a + n, 0), chairsBefore + 1);
+  assert.ok(Sim.systems.lockReason(S, "commLowerAddDigital"));
+  assert.ok(Sim.systems.apply(S, "commLowerMergeEnv", null));
+  assert.ok(!S.committees.lower.some(c => c.id === "kankyo"));
+  assert.ok(Sim.committees.find(S, "lower", "keisan").levers.includes("nuclear"));
+  assert.ok(Sim.systems.apply(S, "commLowerRestore", null));
+  assert.strictEqual(S.committees.lower.filter(c => c.kind === "standing").length, 17);
+  const old = JSON.parse(Sim.state.serialize(Sim.state.newGame("center", { seed: 5 })));
+  old.version = 13; delete old.state.committees; old.state.version = 13;
+  const loaded = Sim.state.deserialize(JSON.stringify(old));
+  assert.strictEqual(loaded.version, 14);
+  assert.strictEqual(loaded.committees.lower.filter(c => c.kind === "standing").length, 17);
+  assert.ok(loaded.committees.upper.every(c => c.chair?.party));
 });

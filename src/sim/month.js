@@ -54,6 +54,7 @@
     { id: "partyFinance", spec: "29章", run: S => Sim.partyFinance.monthly(S) },
     { id: "stronghold", spec: "22.7", run: S => Sim.stronghold.monthly(S) },
     { id: "support", spec: "4.7, 5章", run: S => Sim.supportModel.monthly(S) },
+    { id: "committees", spec: "26.8", run: S => Sim.committees.monthly(S) },
     { id: "bills", spec: "7.6, 9章", run: S => Sim.bills.advance(S) },
     { id: "indicators", spec: "15章", run: S => Sim.indicators.monthly(S) },
     { id: "budget", spec: "8章", run: S => Sim.budget.monthly(S) },

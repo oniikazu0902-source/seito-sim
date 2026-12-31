@@ -123,6 +123,7 @@
     Sim.supportModel.init(S); // 4.7、5章 支持なし40%を含め、固定層・浮動層の分布から支持率を求める
     S.player.history = [me.support];
     S.schedule.lastLowerSupport = S.parties[sc.pm].support;
+    S.committees = Sim.committees.initial(); Sim.committees.ensure(S, { force: true, forceChairs: true, quiet: true }); // 26.8 常任委員会と委員長・理事
     S.fiscal.health = Sim.budget.health(S.fiscal);
     S.firstSnapshot = Sim.review.snapshot(S);
     S.log.unshift({ type: "founded", mode, from: S.foundedFrom || null });
@@ -153,8 +154,11 @@
   function addTies(S, id, d) { S.player.ties[id] = clamp((S.player.ties[id] || 0) + d, 0, 100); }
 
   // 25.7 保存。版を上げたら MIGRATIONS に「その版から次の版へ」の変換を足す
-  const SCHEMA = 13;
+  const SCHEMA = 14;
   const MIGRATIONS = {
+    13: st => { st.committees = Sim.committees.initial(); Sim.committees.ensure(st, { force: true, forceChairs: true, quiet: true });
+      for (const b of st.bills || []) if (b.stage === "committee" || b.stage === "second") Sim.committees.refer(st, b, b.stage === "second" ? (b.firstHouse === "upper" ? "lower" : "upper") : (b.firstHouse || "lower"));
+      st.version = 14; return st; },
     // 公約と支持層の反応：全党に公約・拠り所・基盤、年代×党の最近の評価へ移す
     12: st => {
       for (const p of Object.values(st.parties)) {
@@ -222,6 +226,7 @@
     Sim.local.normalizeGovernors(st); // 22.9 知事の持ち方をそろえる（配列のままの保存データも読める）
     Sim.local.syncGovernorCounts(st);
     Sim.cabinet.ensureCabinet(st); // 26.5 他党の大臣が記録されていない内閣を埋める
+    Sim.committees.ensure(st, { noReallocate: true }); // 26.8 読み込みでは配分し直さない（再現性を保つ）
     return { version: SCHEMA, state: st };
   }
   const deserialize = json => migrate(typeof json === "string" ? JSON.parse(json) : json).state;
