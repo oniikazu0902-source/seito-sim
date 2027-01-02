@@ -111,6 +111,43 @@
     specialSession: () => "特別国会が開かれた。首班指名だけを行い、法案の提出と採決は行わない。",
   };
   function line(S, e) { const f = T[e.type]; if (!f) return null; try { return f(S, e) || null; } catch (err) { return null; } }
-  const lines = (S, list) => list.flatMap(e => { const x = line(S, e); return Array.isArray(x) ? x : x ? [x] : []; });
+  // 26.8 月末報告では委員長就任を院ごとに党別人数へまとめる（詳しい一覧は国会タブ）
+  const KEY_CHAIRS = ["予算委員会", "議院運営委員会"];
+  function chairSummary(S, evs) {
+    const counts = {};
+    for (const e of evs) if (e.party) counts[e.party] = (counts[e.party] || 0) + 1;
+    const tally = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${ps(S, id)}${n}`).join("・");
+    const out = [`${hn(evs[0].house)}の委員会委員長が決まった（${tally}）。`];
+    const named = evs.filter(e => KEY_CHAIRS.includes(e.committee) || e.party === "player");
+    if (named.length) out.push(named.map(e => `${e.committee}は${e.name ? `${e.name}（${ps(S, e.party)}）` : ps(S, e.party)}`).join("、") + "。詳しい一覧は国会タブで見られる。");
+    return out;
+  }
+  function governorSummary(S, evs) {
+    const label = { won: "当選", lost: "敗北", kept: "現職当選", changed: "新知事" };
+    const counts = {};
+    for (const e of evs) counts[e.result] = (counts[e.result] || 0) + 1;
+    const tally = Object.entries(counts).map(([k, n]) => `${label[k] || k}${n}県`).join("・");
+    const mine = evs.filter(e => e.mode);
+    return [`知事選が${evs.length}県で行われた（${tally}）。` + (mine.length ? mine.map(e => `${e.pref}は${e.result === "won" ? "当選" : "敗れた"}`).join("、") + "。" : "")];
+  }
+  const lines = (S, list) => {
+    const chairs = list.filter(e => e.type === "committeeChair" && e.party);
+    const govs = list.filter(e => e.type === "governor");
+    const groupChairs = chairs.length >= 3, groupGovs = govs.length >= 3;
+    const doneHouse = new Set(); let govDone = false;
+    return list.flatMap(e => {
+      if (groupChairs && e.type === "committeeChair") {
+        if (doneHouse.has(e.house)) return [];
+        doneHouse.add(e.house);
+        return chairSummary(S, chairs.filter(x => x.house === e.house));
+      }
+      if (groupGovs && e.type === "governor") {
+        if (govDone) return [];
+        govDone = true;
+        return governorSummary(S, govs);
+      }
+      const x = line(S, e); return Array.isArray(x) ? x : x ? [x] : [];
+    });
+  };
   UI.text = { line, lines, pn, ps };
 })();

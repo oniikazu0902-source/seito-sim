@@ -2684,7 +2684,7 @@ ok("知事の国政進出（22.9）：辞めた県の知事選と、画面・仕
   assert.ok(game.includes("知事の国政進出の表明") && game.includes("衆院へ送り出す") && game.includes("参院へ送り出す") && game.includes("慰留する"), "表明がカードで出て、判断の選択肢が分かる");
   assert.ok(tabs.includes("任期満了") && tabs.includes("知事出身"), "党勢の地方に知事の名前と任期、経歴に知事出身が出る");
   assert.ok(spec.includes("版：第4版") && spec.includes("### 22.9 知事の国政進出") && spec.includes("党名の固定表では決めない"), "仕様書は第4版で、国政進出の章がある");
-  assert.ok(index.includes('"v4.8.1"'), "バージョン表示はv4.8.1");
+  assert.ok(index.includes('"v4.8.2"'), "バージョン表示はv4.8.2");
   assert.ok(tabs.includes("enumRow") && game.includes("enumRow"), "列挙は見出しと札の行で出す");
 });
 ok("国政報告会と座談会（5章、6.1）：役割を分け、支持率の伸びは既存の発信を超えない", () => {
@@ -2750,7 +2750,7 @@ ok("パラメータの選挙への効き（5章、案A）：動員・信頼・�
   assert.ok(spec.includes("**パラメータの選挙への効き**") && spec.includes("信頼はゆっくり動く評判") && spec.includes("注目は速く冷める話題"), "仕様書5章に案Aと信頼・注目の分け方がある");
   assert.ok(!spec.includes("補欠選挙、争点の注目度"), "仕様書5章の表に、実物にない注目の効きが残っていない");
   assert.ok(game.includes("trustNote") && game.includes("attNote") && tabs.includes("言葉の違い") && tabs.includes("能力の効き先") && tabs.includes("政策：政調会長"), "画面に効きと違いと能力の効き先が出る");
-  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.8.1"'), "バージョン表示はv4.8.1");
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('"v4.8.2"'), "バージョン表示はv4.8.2");
   // 係数の上限
   { const S = Sim.state.newGame("center", { seed: 1 });
     S.player.bases = [{ id: "union", value: 100 }, { id: "religion", value: 100 }];
@@ -3598,4 +3598,29 @@ ok("共闘の機運（12.4、28.5）：与党が強いほど選挙協力と候�
   assert.ok(sheets.includes("共闘の機運") && sheets.includes("Sim.deals.kyoto"), "交渉画面に機運の大きさと理由が出る");
   const spec = fs.readFileSync(path.join(__dirname, "..", "docs", "spec.md"), "utf8");
   assert.ok(spec.includes("共闘の機運"), "仕様書に決まりがある");
+});
+
+ok("月末報告の省略（26.8）：委員長就任は院ごとに党別人数へまとめる", () => {
+  const fs = require("fs"), path = require("path"), vm = require("vm");
+  const S = Sim.state.newGame("center", { seed: 1 });
+  const ctx = { UI: {}, Sim, Data, console };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "src/ui/text.js"), "utf8"), ctx);
+  const ev = (house, committee, party, name) => ({ type: "committeeChair", house, committee, party, name });
+  const list = [
+    ev("lower", "予算委員会", "ldp", "村上 恵美"), ev("lower", "議院運営委員会", "ldp", "小島 浩二"),
+    ev("lower", "財務金融委員会", "cdp", "高木 彩"), ev("lower", "外務委員会", "cdp", "清水 正人"),
+    ev("lower", "農林水産委員会", "player", "山田 花"),
+    ev("upper", "予算委員会", "cdp", "佐藤 一"), ev("upper", "総務委員会", "ldp", "鈴木 二"), ev("upper", "法務委員会", "ldp", "田中 三"),
+  ];
+  const out = ctx.UI.text.lines(S, list);
+  assert.ok(out.length <= 4, `衆参それぞれ2行以内（${out.length}行）`);
+  assert.ok(out[0].includes("衆院の委員会委員長が決まった") && out[0].includes("自民2") && out[0].includes("立憲2"), out[0]);
+  assert.ok(out[1].includes("予算委員会は村上 恵美（自民）") && out[1].includes("農林水産委員会は山田 花"), out[1]);
+  assert.ok(!out.join("").includes("高木 彩"), "重いポストと自党以外は名前を出さない");
+  assert.ok(out.some(x => x.includes("参院の委員会委員長が決まった")), "参院も別にまとめる");
+  const few = ctx.UI.text.lines(S, list.slice(0, 2));
+  assert.strictEqual(few.length, 2, "2件以下はそのまま出す");
+  const govs = ["青森県", "岩手県", "宮城県"].map(pref => ({ type: "governor", pref, result: "kept", mode: null, name: "現職" }));
+  assert.strictEqual(ctx.UI.text.lines(S, govs).length, 1, "知事選も3県以上でまとめる");
 });
